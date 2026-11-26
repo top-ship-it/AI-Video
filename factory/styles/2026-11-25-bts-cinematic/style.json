@@ -1,0 +1,24 @@
+{
+  "id": "2026-11-25-bts-cinematic",
+  "name": "BTS Cinematic (from ref1)",
+  "source": "reference/reels/ref1.mp4",
+  "summary": "Warm black-and-white documentary look: grainy B&W photos, heavy high-contrast serif titles (one thin word between bold ones), clean frame with no tech chrome, very fast beat-cut energy (median shot 0.23 s, ~165 BPM), warm beige accent.",
+  "measured": { "cutsPerSecond": 1.67, "medianShot": 0.23, "brightness": 0.44, "saturation": 0.26, "contrast": 0.81, "motion": "lively", "bpm": 165 },
+  "theme": { "ink": "#0C0908", "ink2": "#2E2B25", "graphite": "#635440", "ash": "#AB9279", "bone": "#F6F1E7", "signal": "#E3C08F", "ember": "#F4DEBE" },
+  "fonts": {
+    "display": { "family": "Playfair Display", "file": "PlayfairDisplay-VF.ttf", "upper": false },
+    "caption": { "family": "Montserrat", "file": "Montserrat-VF.ttf", "upper": false }
+  },
+  "captionStyle": "glow",
+  "transitions": ["flash", "none", "sweep", "none"],
+  "chrome": { "grid": false, "ticker": false, "brackets": false, "embers": false, "chapter": false },
+  "look": { "photoFilter": "grayscale(1) contrast(1.18) brightness(1.05)", "photoDark": 0.75, "grain": 0.085, "vignette": 0.5, "bloom": 0.35, "halation": 0.15, "ca": 0.6 },
+  "punch": 0.08,
+  "music": { "mood": ["energetic", "fast"], "energyMin": 4, "preferred": ["trap-electro", "need-for-speed"] },
+  "pacing": { "note": "Reference cuts every ~0.25 s on the beat. Voice-driven reels can't cut that fast: keep scenes short (2–4 s), use statement / gallery / reveal templates with many photo pops, and hard cuts.", "preferTemplates": ["statement", "gallery", "reveal", "stats", "seal", "outro"] },
+  "notes": [
+    "Titles: bold serif words with a lighter word between them (e.g. BEHIND / the / SCENES): in statement lines, make the small connecting word its own non-accent line.",
+    "No captions in the reference (music only): use the minimal glow captions so the Hinglish voice still reads.",
+    "Copies the LOOK only: none of the reference's footage, logos (Leadraft, Vlaasam, CAMAC), music or words are used."
+  ]
+}

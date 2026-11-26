@@ -1,0 +1,80 @@
+// Usage: node scripts/voice.mjs reels/<slug>/script.md [--dry-run]
+// Reads the script, sends it to ElevenLabs "with timestamps", and saves
+//   reels/<slug>/voice.mp3, reels/<slug>/alignment.json
+//   public/reels/<slug>/voice.mp3  (copy Remotion can load with staticFile)
+// The API key is read from .env.local and is never printed.
+
+import fs from "node:fs";
+import path from "node:path";
+import dotenv from "dotenv";
+import { ElevenLabsClient } from "@elevenlabs/elevenlabs-js";
+
+dotenv.config({ path: ".env.local", quiet: true });
+
+const scriptPath = process.argv[2];
+const dryRun = process.argv.includes("--dry-run");
+if (!scriptPath) {
+  console.error("Usage: node scripts/voice.mjs reels/<slug>/script.md [--dry-run]");
+  process.exit(1);
+}
+
+const raw = fs.readFileSync(scriptPath, "utf8");
+// Only lines under a "## Voice" heading are spoken (if present); otherwise the whole file
+// minus markdown headings/comments.
+const voiceSection = raw.split(/^## Voice\s*$/m)[1]?.split(/^## /m)[0] ?? raw;
+const lines = voiceSection
+  .split(/\r?\n/)
+  .filter((l) => l.trim() && !l.startsWith("#") && !l.startsWith("<!--"));
+const starred = lines.join(" ");
+const keyWords = [...starred.matchAll(/\*([^*]+)\*/g)].flatMap((m) => m[1].split(/\s+/));
+const text = starred.replace(/\*/g, "").replace(/\s+/g, " ").trim();
+
+console.log(`Characters to generate: ${text.length} (about ${text.length} ElevenLabs credits)`);
+if (dryRun) process.exit(0);
+
+const apiKey = process.env.ELEVENLABS_API_KEY;
+if (!apiKey || apiKey.includes("paste")) {
+  console.error("No ElevenLabs key found. Open .env.local and paste your key after ELEVENLABS_API_KEY=");
+  process.exit(1);
+}
+// --voice=<id> overrides the default voice (must be a voice in the user's own account)
+const voiceArg = process.argv.find((a) => a.startsWith("--voice="));
+const voiceId = voiceArg ? voiceArg.split("=")[1] : process.env.ELEVENLABS_VOICE_ID;
+if (!voiceId || voiceId.includes("paste")) {
+  console.error("No voice chosen. Put a voice ID from your ElevenLabs account in .env.local (ELEVENLABS_VOICE_ID=)");
+  process.exit(1);
+}
+const modelArg = process.argv.find((a) => a.startsWith("--model="));
+const modelId = (modelArg ? modelArg.split("=")[1] : "") || process.env.ELEVENLABS_MODEL_ID || "eleven_v3";
+
+const client = new ElevenLabsClient({ apiKey });
+const res = await client.textToSpeech.convertWithTimestamps(voiceId, {
+  text,
+  modelId,
+  // 192 kbps needs Creator tier; 128 kbps works on every plan. Override with ELEVENLABS_OUTPUT_FORMAT.
+  outputFormat: process.env.ELEVENLABS_OUTPUT_FORMAT || "mp3_44100_128",
+});
+
+const dir = path.dirname(scriptPath);
+const slug = path.basename(dir);
+const audio = Buffer.from(res.audioBase64, "base64");
+fs.writeFileSync(path.join(dir, "voice.mp3"), audio);
+
+const a = res.alignment;
+const alignment = {
+  characters: a.characters,
+  character_start_times_seconds: a.characterStartTimesSeconds,
+  character_end_times_seconds: a.characterEndTimesSeconds,
+  key_words: keyWords,
+};
+fs.writeFileSync(path.join(dir, "alignment.json"), JSON.stringify(alignment, null, 2));
+
+// the public/ copy is only for the older Remotion reels (staticFile); factory reels don't need it
+if (!/[\\/]factory[\\/]reels[\\/]/.test(path.resolve(dir))) {
+  const pub = path.join("public", "reels", slug);
+  fs.mkdirSync(pub, { recursive: true });
+  fs.copyFileSync(path.join(dir, "voice.mp3"), path.join(pub, "voice.mp3"));
+}
+
+const dur = a.characterEndTimesSeconds.at(-1) ?? 0;
+console.log(`Saved voice.mp3 (${dur.toFixed(1)} s) and alignment.json in ${dir}`);

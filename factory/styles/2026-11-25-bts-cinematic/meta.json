@@ -1,0 +1,33 @@
+{
+  "id": "2026-11-25-bts-cinematic",
+  "createdAt": "2026-11-25T15:44:20.888Z",
+  "status": "ready",
+  "name": "BTS Cinematic (from ref1)",
+  "previews": [
+    "factory/styles/2026-11-25-bts-cinematic/preview/01-myth.jpg",
+    "factory/styles/2026-11-25-bts-cinematic/preview/02-statement.jpg",
+    "factory/styles/2026-11-25-bts-cinematic/preview/03-compare.jpg",
+    "factory/styles/2026-11-25-bts-cinematic/preview/04-seal.jpg",
+    "factory/styles/2026-11-25-bts-cinematic/preview/05-reveal.jpg",
+    "factory/styles/2026-11-25-bts-cinematic/preview/06-outro.jpg"
+  ],
+  "previewReel": "2026-11-26-ss316-vs-ss304",
+  "summary": "Warm black-and-white documentary look: grainy B&W photos, heavy high-contrast serif titles (one thin word between bold ones), clean frame with no tech chrome, very fast beat-cut energy (median shot 0.23 s, ~165 BPM), warm beige accent.",
+  "updatedAt": "2026-11-25T15:44:20.889Z",
+  "file": "reference/reels/ref1.mp4",
+  "palette": [
+    "#AB9279",
+    "#847669",
+    "#635440",
+    "#2E2B25",
+    "#0C0908",
+    "#C5B4A2"
+  ],
+  "pacing": "very fast (beat-cut)",
+  "motion": "lively",
+  "sheets": [
+    "factory/styles/2026-11-25-bts-cinematic/sheets/sheet_1.jpg",
+    "factory/styles/2026-11-25-bts-cinematic/sheets/sheet_2.jpg",
+    "factory/styles/2026-11-25-bts-cinematic/sheets/sheet_3.jpg"
+  ]
+}

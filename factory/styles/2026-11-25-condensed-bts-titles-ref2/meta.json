@@ -1,0 +1,32 @@
+{
+  "id": "2026-11-25-condensed-bts-titles-ref2",
+  "name": "Condensed BTS titles (ref2)",
+  "file": "factory/styles/2026-11-25-condensed-bts-titles-ref2/reference.mp4",
+  "status": "ready",
+  "createdAt": "2026-11-25T15:46:07.790Z",
+  "updatedAt": "2026-11-25T15:50:01.564Z",
+  "palette": [
+    "#CBBE9E",
+    "#B19569",
+    "#826D51",
+    "#514331",
+    "#2B271C",
+    "#0A0F0D"
+  ],
+  "pacing": "fast",
+  "motion": "very busy",
+  "sheets": [
+    "factory/styles/2026-11-25-condensed-bts-titles-ref2/sheets/sheet_1.jpg",
+    "factory/styles/2026-11-25-condensed-bts-titles-ref2/sheets/sheet_2.jpg"
+  ],
+  "previews": [
+    "factory/styles/2026-11-25-condensed-bts-titles-ref2/preview/01-myth.jpg",
+    "factory/styles/2026-11-25-condensed-bts-titles-ref2/preview/02-statement.jpg",
+    "factory/styles/2026-11-25-condensed-bts-titles-ref2/preview/03-compare.jpg",
+    "factory/styles/2026-11-25-condensed-bts-titles-ref2/preview/04-seal.jpg",
+    "factory/styles/2026-11-25-condensed-bts-titles-ref2/preview/05-reveal.jpg",
+    "factory/styles/2026-11-25-condensed-bts-titles-ref2/preview/06-outro.jpg"
+  ],
+  "previewReel": "2026-11-26-ss316-vs-ss304",
+  "summary": "Warm natural-colour behind-the-scenes look: tall white condensed ALL-CAPS titles, glitchy slice cuts, a golden light-leak whiteout between sections, busy handheld energy (86 BPM, cut every ~0.7 s), camera-viewfinder feel."
+}

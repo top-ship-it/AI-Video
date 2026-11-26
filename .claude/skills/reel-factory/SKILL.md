@@ -1,0 +1,109 @@
+---
+name: reel-factory
+description: Run the Top Grills daily reel factory: pick the next job, write the Hinglish script + scene spec for a new reel from its brief, review QA stills, fix requested changes, and drive factory/run.mjs to a finished, reviewed reel. Use when asked to make the next / daily reel, process the reel queue, continue or fix a factory reel, or when a scheduled factory run starts.
+---
+
+# Reel factory (Top Grills)
+
+Everything lives in `D:\AI Video\factory` (overview: `factory/README.md`). The runner does every mechanical step;
+**you** do the creative step (script + spec), the visual QA, and fixes. Never invent facts.
+
+## 0. Nightly / scheduled run (the "Top Grills reel factory" scheduled task)
+1. `node factory/run.mjs plan` → JSON. If `enabled` is false or `tasks` is empty: write the report (step 3) and stop.
+2. Do the tasks **in order** (each one with the steps below):
+   - `finish-reel` / `review-stills-and-render`: step 3 + 4 (if a queue `job` file is named, delete it when you start).
+   - `fix-reel`: step 5. `repair-reel`: read `run.log` / `meta.json` error, fix, `continue <id>`.
+   - `analyse-style` / `write-style-pack`: step 6.
+   - `render-reel`: Claude already approved its stills (status `render-queued`) but the dashboard isn't running:
+     `node factory/run.mjs continue <id>` in the background (final render) and wait for it.
+   - The plan also repairs crash leftovers by itself (`recovered`: reels whose render was interrupted are back to
+     "stills ready" and show up as `review-stills-and-render`).
+   - `write-script`: step 2 for that reel. `new-reel` / `new-reel-from-queue`: step 1 (`new` or `queue`) then step 2,
+     then `continue <id>` (it stops at needs-voice when the voice is recorded on the website).
+   Renders take 50–150 min: run `continue` in the background and wait for it (don't poll in a loop; use a Monitor
+   until-loop on the reel's run.log for "Ready for review" / "failed"). Never start two renders at once.
+3. Always finish by writing `factory/runs/reports/<YYYY-MM-DD>.md`: what you did, what's ready for review, what waits
+   for the user (e.g. "record the voice for <reel>: script is in the dashboard"), problems. Plain simple English.
+4. Guardrails: never post anything, never change settings / topics status by hand except as the runner does, never
+   touch `.env.local`, never delete reels. If something is unclear, leave it and say so in the report.
+
+## 1. Pick the work
+```
+node factory/run.mjs status            # is something running / what happened last
+node factory/run.mjs queue             # takes the next queued job and prints JSON
+```
+- `status: "needs-script"` + `reel` → a new reel was created; go to step 2.
+- `type: "fix"` → the user asked for changes (note in the JSON / meta.json statusHistory); go to step 5.
+- `status: "empty"` and you were asked for a daily reel → `node factory/run.mjs new` (or `new --topic <id>`).
+- A reel in `needs-voice` waits for the user to record the voice (voice mode "manual-website"): nothing to do.
+
+## 2. Write script.md + spec.json (in factory/reels/<id>/)
+Read `brief.md` (recipe, allowed facts, rules, scene plan with examples, photos) and `factory/brand/facts.json`.
+Look at `factory/templates/catalog.json` for every template's params and a working example.
+
+**script.md** must have `## Voice`, `## Caption`, `## Hashtags` (see brief). Voice rules:
+- Hinglish in Roman script, 110–150 words, one short line per row, hook in line 1, CTA last ("… visit kijiye *topgrills dot in*").
+- Only facts from facts.json (use the brief's list). Numbers as Hindi words (chaar sau tees, do point paanch, saat saal, ek sau pachaas).
+- Key words in *stars* (they get the accent colour in captions). ElevenLabs tags allowed: [excited] [curious] [short pause].
+- Never: iron bars / pinjra / replacing grills, Mumbai, competitor names, fake customers, the red-kurta presenter.
+
+**spec.json**: copy the recipe fields (`theme`, `captionStyle`, `transitions`, `music`, `format`, `hook`, `topic`, `title`).
+`scenes[]` from the plan; you may swap scenes that don't suit the topic (keep variety: don't fall back to the first
+reel's plan). Rules the validator enforces:
+- scene 1 has no `cue`; every later scene has `cue` = the first words of the line where it starts (in order).
+- every `at` word (and every list item's `at`) must be spoken **inside that scene**; prefer distinctive words.
+- photos only from the catalog's `photos`; last scene = `outro` (contact block is filled from brand facts).
+- A scene should last ≥ 2.5 s; the outro needs ≥ 2 lines of voice (logo, tagline, phone, Instagram, website).
+- Something must land on the scene's **first** spoken words: give the first item / title an `at` word from the cue
+  line's first 2–3 words (lesson from reel 2026-11-26: "Aam taur par do grade milte hain" showed an empty frame for
+  1.5 s before "SS 304" appeared).
+
+## Approved reels (references for tone and pacing)
+- 2026-11-24 "Safety jo dikhti nahi" (ink-signal, hand-built) · 2026-11-26 "SS 316 vs SS 304" (royal-gold,
+  myth → statement → compare → seal → reveal → outro, first factory reel, approved "Looks good").
+Then: `node factory/run.mjs validate <id>` until it prints no errors.
+
+## 3. Run to QA stills, then LOOK
+```
+node factory/run.mjs continue <id> --pause-after-stills
+```
+If it stops at `needs-voice`, stop: the user records it (dashboard shows the steps). When the voice is uploaded the
+dashboard queues a `continue` job. Otherwise open **every** image in `factory/reels/<id>/stills/` with Read and check:
+text cut off or overlapping, captions over important content, empty/blank frames, wrong numbers, unreadable text on
+bright photos, a scene that shows nothing yet (cue too late). Fix spec.json (texts, `at` words, photos, bg darkness)
+and re-run `continue <id> --from data --pause-after-stills` until clean.
+
+## 4. Render
+```
+node factory/run.mjs continue <id>                 # quality from settings (final ≈ 80 min, draft ≈ 15 min)
+```
+Run it in the background and wait for it. It ends with status `ready`; the dashboard shows the reel for review.
+If it fails, read `factory/reels/<id>/run.log`, fix the cause, re-run `continue <id>` (it resumes at the failed stage).
+
+## 5. Fixes the user requested
+Read the note (queue JSON / meta.json `statusHistory`). Change only what was asked (script → the voice must be
+re-recorded: tell the user; spec/look → `continue <id> --from data --pause-after-stills`, check, then render).
+Save style rules the user approves into this skill or `factory/brand/facts.json` rules.
+
+## 6. Style Clone (a `style-clone` job, or the user drops a reference reel in the dashboard)
+1. `node factory/run.mjs queue` measures it (`factory/style/analyze.mjs`) → `factory/styles/<id>/analysis.json`,
+   `sheets/sheet_N.jpg` (every 0.5 s, timestamped) and `shots/shot_NN.jpg` (middle of every shot). Status needs-claude.
+2. Open the sheets and several shots with Read. Work out: title + caption fonts (pick the closest in
+   `motion-as-code/app/public/fonts/extra/fonts.json`, or Archivo / Cormorant / Plex), caption look (closest of
+   orange-tile, glass-pill, underline, giant, typewriter, glow + whether UPPERCASE), the colour grade (B&W? warm? teal?),
+   which background extras fit (grid, ticker, brackets, embers, chapter labels), transitions (closest of sweep, iris,
+   slats, flash, glitch, shutter, none) and energy (`punch`, grain, bloom, vignette).
+3. Write `factory/styles/<id>/style.json` like `factory/styles/2026-11-25-bts-cinematic/style.json`: id, name, source,
+   summary, measured, theme (ink, ink2, graphite, ash, bone, signal, ember from the measured palette: ink = darkest,
+   bone = lightest text colour, signal = the accent), fonts {display, caption: {family, file, upper}}, captionStyle,
+   transitions, chrome, look {photoFilter (CSS filter), photoDark, grain, vignette, bloom, halation, ca}, punch, music
+   {mood, energyMin, preferred: library ids}, pacing {note, preferTemplates}, notes[].
+4. `node factory/run.mjs style-preview <id>` renders the style on the newest finished reel → `preview/`. Look at every
+   preview: unreadable text (thin serif on busy photos → raise photoDark), wrong colours, missing fonts. Fix and re-run.
+5. A reel uses it with `"style": "<id>"` in spec.json (the dashboard's "Use for next reel" queues that).
+Copy the LOOK only: never their footage, logos, music, exact words or watermark text.
+
+## Never
+- Post anything anywhere. Posting is manual (the user approves in the dashboard).
+- Paste or print API keys; never ask for them in chat (they live in `.env.local`, managed in the dashboard).
+- Delete reels or other files the user made. Test folders start with `_`.

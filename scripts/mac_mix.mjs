@@ -1,0 +1,140 @@
+// Usage (from D:\AI Video): node scripts/mac_mix.mjs <reel dir>      e.g. factory/reels/2026-11-24-safety-jo-dikhti-nahi
+// Builds <reel dir>/mix.wav = voice + music bed (ducked under the voice) + SFX, normalised to -14 LUFS, writes
+// <reel dir>/cues.json and copies the mix to motion-as-code/audio/track.mp3 for the preview / render.
+// Everything is derived from <reel dir>/spec.json + motion-as-code/data/lyrics.json (run mac_data.mjs first):
+//  - music: spec.music (a file from factory/music/library.json), level from factory/settings.json audio.musicDb
+//  - a transition sound at every cut, matching the scene's transition
+//  - hits / pops / clicks / ticks on the cue words in each scene's params.at and on list items' `at`
+// Each SFX's own peak is measured so the loudest moment lands exactly on its cue.
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+
+const dir = process.argv[2];
+if (!dir) { console.error("Usage: node scripts/mac_mix.mjs <reel dir>"); process.exit(1); }
+const spec = JSON.parse(fs.readFileSync(path.join(dir, "spec.json"), "utf8"));
+const settings = fs.existsSync("factory/settings.json") ? JSON.parse(fs.readFileSync("factory/settings.json", "utf8")) : {};
+const MUSIC = spec.music ?? "audio/mixkit/doc/curiosity.mp3";
+const MUSIC_DB = settings.audio?.musicDb ?? -21;
+const S = {
+  hit: ["audio/sfx-drive/03_Grand_Hit_A.wav", -9],
+  impact: ["audio/mixkit/v2/impact.mp3", -10],
+  whoosh: ["audio/sfx-drive/17._Whoosh_Swoosh.wav", -14],
+  swoosh: ["audio/mixkit/v2/swoosh.mp3", -12],
+  riser: ["audio/sfx-drive/Cinematic_riser.mp3", -14],
+  pop: ["audio/mixkit/pop.mp3", -13],
+  click: ["audio/sfx-drive/Click_Digital_01.wav", -12],
+  tick: ["audio/mixkit/v2/tick.mp3", -16],
+  shutter: ["audio/mixkit/v2/shutter.mp3", -12],
+  glitch: ["audio/mixkit/v2/glitch.mp3", -14],
+};
+
+// ---- timing (same rules as motion-as-code/app/src/timeline.ts and tg-kit wordAt)
+const words = JSON.parse(fs.readFileSync("motion-as-code/data/lyrics.json", "utf8")).lines.flatMap((l) => l.words);
+const bare = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+function cueStart(cue, from) {
+  const q = cue.split(/\s+/).map(bare).filter(Boolean);
+  for (let i = 0; i < words.length; i++) {
+    if (words[i].start < from) continue;
+    if (q.every((t, j) => words[i + j] && bare(words[i + j].w) === t)) return words[i].start;
+  }
+  throw new Error(`cue not found: "${cue}"`);
+}
+const wordAt = (q, from) => {
+  const w = words.find((x) => x.start >= from - 0.25 && bare(x.w) === bare(q));
+  return w ? w.start : null;
+};
+
+const starts = [];
+let from = 0;
+spec.scenes.forEach((s, i) => {
+  if (i === 0) { starts.push(0); return; }
+  const w = cueStart(s.cue ?? "", from);
+  starts.push(w - 0.18); from = w + 0.01;
+});
+const transitionFor = (i) => spec.scenes[i].transition ?? (spec.transitions?.length ? spec.transitions[i % spec.transitions.length] : "sweep");
+
+// ---- cues: [time the sound should PEAK, sound, extra dB, priority]
+const TRANSITION_SFX = { sweep: ["whoosh", 0.22], slats: ["whoosh", 0.25], iris: ["swoosh", 0.2], shutter: ["shutter", 0.15], flash: ["impact", 0.05], glitch: ["glitch", 0.08] };
+const KEY_SFX = { title: ["hit", 0, 3], big: ["impact", -2, 3], slam: ["hit", -2, 3], word1: ["impact", -6, 2], word2: ["impact", -6, 2], stamp: ["impact", -4, 2],
+  logo: ["impact", -3, 3], url: ["pop", 0, 2], chip: ["click", 0, 1], dim: ["click", 0, 1], phone: ["click", 0, 1], insta: ["click", 0, 1], hot: ["swoosh", 0, 1],
+  myth: ["impact", -6, 2], busted: ["hit", -4, 3], fact: ["pop", 0, 2], price: ["hit", -3, 3], win: ["impact", -4, 2], value: ["hit", -4, 3] };
+const cues = [];
+spec.scenes.forEach((s, i) => {
+  const t0 = starts[i], end = starts[i + 1] ?? 1e9;
+  if (i > 0) { const [k, lead] = TRANSITION_SFX[transitionFor(i)] ?? ["whoosh", 0.2]; cues.push([t0 + lead, k, 0, 1]); }
+  const at = s.params?.at ?? {};
+  for (const [key, word] of Object.entries(at)) {
+    const t = wordAt(word, t0);
+    if (t === null || t >= end) continue;
+    if (key === "grow") cues.push([t + 0.4, "riser", -4, 1]);
+    else if (KEY_SFX[key]) { const [k, db, pr] = KEY_SFX[key]; cues.push([t, k, db, pr]); }
+  }
+  // counting numbers: ticks between count0 and count1
+  if (at.count0 && at.count1) {
+    const a = wordAt(at.count0, t0), b = wordAt(at.count1, t0);
+    if (a !== null && b !== null && b > a) for (let k = 0; k < 8; k++) cues.push([a + (k * (b - a)) / 8, "tick", -4, 0]);
+  }
+  // list items with their own cue words (cards, steps, items, tiles, photos, bubbles, milestones, lines …)
+  for (const v of Object.values(s.params ?? {})) {
+    if (!Array.isArray(v)) continue;
+    let f = t0;
+    for (const item of v) {
+      if (!item || typeof item !== "object" || !item.at) continue;
+      const t = wordAt(item.at, f);
+      if (t === null || t >= end) continue;
+      f = t + 0.01;
+      cues.push([t, item.photo || item.src ? "shutter" : s.plate === "steps" ? "click" : "pop", 0, 1]);
+    }
+  }
+});
+// de-clutter: within 0.25 s keep only the strongest sound
+cues.sort((a, b) => a[0] - b[0] || b[3] - a[3]);
+const kept = [];
+for (const c of cues) {
+  if (c[1] === "tick") { if (!kept.some((k) => k[1] !== "tick" && Math.abs(k[0] - c[0]) < 0.1)) kept.push(c); continue; } // ticks are meant to be rapid
+  const near = kept.find((k) => k[1] !== "tick" && Math.abs(k[0] - c[0]) < 0.25);
+  if (!near) kept.push(c); else if (c[3] > near[3]) kept.splice(kept.indexOf(near), 1, c);
+}
+
+// ---- mix
+function pcm(file) {
+  const out = spawnSync("ffmpeg", ["-v", "error", "-i", file, "-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1"], { maxBuffer: 1 << 28 }).stdout;
+  return new Int16Array(out.buffer, out.byteOffset, out.byteLength >> 1);
+}
+const used = [...new Set(kept.map((c) => c[1]))];
+const peak = {};
+for (const k of used) {
+  const s = pcm(S[k][0]); let m = 0, at = 0;
+  for (let i = 0; i < s.length; i++) if (Math.abs(s[i]) > m) { m = Math.abs(s[i]); at = i; }
+  peak[k] = at / 8000;
+}
+const voice = fs.existsSync(path.join(dir, "voice.mp3")) ? path.join(dir, "voice.mp3") : path.join(dir, "voice.wav");
+const dur = +spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", voice]).stdout.toString();
+const total = dur + 1.2;
+const args = ["-v", "error", "-y", "-i", voice, "-i", MUSIC];
+for (const k of used) args.push("-i", S[k][0]);
+const fx = [
+  `[0:a]aresample=48000,pan=stereo|c0=c0|c1=c0,apad=pad_dur=1.2[v]`,
+  `[v]asplit=2[vmix][vkey]`,
+  `[1:a]aresample=48000,atrim=0:${total},volume=${MUSIC_DB}dB,afade=t=in:d=0.8,afade=t=out:st=${Math.max(0, total - 2.5)}:d=2.5[m0]`,
+  `[m0][vkey]sidechaincompress=threshold=0.04:ratio=4:attack=20:release=400[m]`,
+];
+const counts = {};
+for (const c of kept) counts[c[1]] = (counts[c[1]] ?? 0) + 1;
+for (const k of used) { const idx = used.indexOf(k) + 2, n = counts[k]; fx.push(`[${idx}:a]asplit=${n}${Array.from({ length: n }, (_, j) => `[${k}${j}]`).join("")}`); }
+const nextIdx = {};
+const labels = ["[vmix]", "[m]"];
+kept.forEach(([t, k, db], i) => {
+  const j = (nextIdx[k] = (nextIdx[k] ?? -1) + 1);
+  const start = Math.max(0, t - peak[k]);
+  fx.push(`[${k}${j}]aresample=48000,pan=stereo|c0=c0|c1=c0,volume=${S[k][1] + db}dB,adelay=${Math.round(start * 1000)}:all=1[s${i}]`);
+  labels.push(`[s${i}]`);
+});
+fx.push(`${labels.join("")}amix=inputs=${labels.length}:normalize=0:duration=longest,atrim=0:${total},loudnorm=I=${settings.audio?.targetLufs ?? -14}:TP=-1.5:LRA=11,aresample=48000[out]`);
+args.push("-filter_complex", fx.join(";"), "-map", "[out]", "-c:a", "pcm_s16le", path.join(dir, "mix.wav"));
+const r = spawnSync("ffmpeg", args, { stdio: "inherit" });
+if (r.status !== 0) process.exit(r.status ?? 1);
+spawnSync("ffmpeg", ["-v", "error", "-y", "-i", path.join(dir, "mix.wav"), "-c:a", "libmp3lame", "-b:a", "320k", "motion-as-code/audio/track.mp3"], { stdio: "inherit" });
+fs.writeFileSync(path.join(dir, "cues.json"), JSON.stringify({ music: MUSIC, musicDb: MUSIC_DB, cues: kept.map(([t, k, db]) => ({ t: +t.toFixed(3), sfx: k, db })) }, null, 1));
+console.log(`mix.wav: ${total.toFixed(2)} s, music ${path.basename(MUSIC)}, ${kept.length} SFX cues → motion-as-code/audio/track.mp3`);

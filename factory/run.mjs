@@ -1,0 +1,768 @@
+#!/usr/bin/env node
+// Top Grills reel factory runner.  Run from anywhere:  node factory/run.mjs <command>
+//
+//   new [--topic <id>] [--style '<json>']   pick a fresh recipe (scripts/variety.mjs), create factory/reels/<date>-<topic>/
+//                                           with recipe.json + brief.md, status "needs-script". Claude then writes
+//                                           script.md + spec.json (see .claude/skills/reel-factory/SKILL.md).
+//   continue <id> [--pause-after-stills] [--quality draft|final] [--from <stage>] [--force]
+//                                           run the remaining stages: validate → voice → align → data → mix → stills →
+//                                           render → export → done. Stops (exit 0) when it needs a person (voice in
+//                                           "manual-website" mode) or Claude (stills review with --pause-after-stills).
+//   validate <id>                           only check script.md + spec.json (exit 1 on errors)
+//   queue                                   take the next job from factory/queue and run it (prints a JSON summary)
+//   status [<id>]                           show a reel's stage, or the last runs
+//
+// Progress for the dashboard: factory/runs/current.json (live), factory/runs/<stamp>-<id>.json (history),
+// factory/reels/<id>/run.log (full log). Only one run at a time (factory/runs/lock).
+import fs from "node:fs";
+import path from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+process.chdir(ROOT);
+const F = (...p) => path.join(ROOT, "factory", ...p);
+const APP = path.join(ROOT, "motion-as-code", "app");
+const BUN = process.env.BUN_EXE ?? "C:\\Users\\Manthan\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Oven-sh.Bun_Microsoft.Winget.Source_8wekyb3d8bbwe\\bun-windows-x64\\bun.exe";
+const PORT = Number(process.env.FACTORY_RENDER_PORT ?? 5195);
+const STAGES = ["script", "validate", "voice", "align", "data", "mix", "stills", "render", "export", "done"];
+const LABEL = { script: "Script + spec", validate: "Check facts & spec", voice: "Voice", align: "Word timing", data: "Timing data", mix: "Music + SFX", stills: "QA stills", render: "Render", export: "Exports + caption", done: "Ready for review" };
+
+// ------------------------------------------------------------------ small helpers
+const readJson = (p, fb) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return fb; } };
+const writeJson = (p, d) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p + ".tmp", JSON.stringify(d, null, 2) + "\n"); fs.renameSync(p + ".tmp", p); };
+const now = () => new Date().toISOString();
+const today = () => new Date().toLocaleDateString("en-CA"); // local date (India), YYYY-MM-DD
+const slug = (s) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50);
+const bare = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+const args = process.argv.slice(2);
+const flag = (n) => args.includes(`--${n}`);
+const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
+const settings = () => readJson(F("settings.json"), {});
+const reelDir = (id) => F("reels", id);
+
+function log(id, msg) {
+  const line = `[${new Date().toLocaleTimeString("en-IN")}] ${msg}`;
+  console.log(line);
+  if (id) fs.appendFileSync(path.join(reelDir(id), "run.log"), line + "\n");
+}
+function setMeta(id, patch, note) {
+  const p = path.join(reelDir(id), "meta.json");
+  const m = readJson(p, { id });
+  Object.assign(m, patch);
+  if (patch.status) m.statusHistory = [...(m.statusHistory ?? []), { at: now(), status: patch.status, note: note ?? "" }];
+  writeJson(p, m);
+  return m;
+}
+/** Run a command, streaming output to the reel log. Resolves { code, out }. */
+function run(id, cmd, argv, opts = {}) {
+  return new Promise((resolve) => {
+    log(id, `$ ${path.basename(cmd)} ${argv.join(" ")}`);
+    const p = spawn(cmd, argv, { cwd: opts.cwd ?? ROOT, env: { ...process.env, ...(opts.env ?? {}) }, windowsHide: true });
+    let out = "";
+    const onData = (d) => { const s = d.toString(); out += s; if (id) fs.appendFileSync(path.join(reelDir(id), "run.log"), s.replace(/\r(?!\n)/g, "\n")); };
+    p.stdout.on("data", onData); p.stderr.on("data", onData);
+    p.on("close", (code) => resolve({ code, out }));
+    p.on("error", (e) => resolve({ code: -1, out: String(e) }));
+  });
+}
+
+// ------------------------------------------------------------------ progress (dashboard) + lock
+let progress = null;
+function startProgress(id) {
+  progress = { reel: id, startedAt: now(), status: "running", steps: STAGES.map((s) => ({ name: LABEL[s], stage: s, status: "pending", note: "" })) };
+  writeJson(F("runs", "current.json"), progress);
+}
+function step(stage, status, note = "") {
+  if (!progress) return;
+  const s = progress.steps.find((x) => x.stage === stage);
+  if (s) { s.status = status; s.note = note; s.at = now(); }
+  writeJson(F("runs", "current.json"), progress);
+}
+function endProgress(status, note = "") {
+  if (!progress) return;
+  progress.status = status; progress.note = note; progress.endedAt = now();
+  writeJson(F("runs", `${progress.startedAt.replace(/[:.]/g, "-")}-${progress.reel}.json`), progress);
+  try { fs.unlinkSync(F("runs", "current.json")); } catch {}
+  progress = null;
+}
+let locked = false;
+/** Is this process still running? (signal 0 only checks; works on Windows, macOS and Linux) */
+const pidAlive = (pid) => { if (!pid) return false; try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
+function lock() {
+  if (locked) return; // already held by this process (queue → continue)
+  const p = F("runs", "lock");
+  fs.mkdirSync(F("runs"), { recursive: true });
+  const data = JSON.stringify({ pid: process.pid, at: now(), reel: args[1] ?? null });
+  // "wx" creates the file only if it doesn't exist: two runs started at the same moment can't both get the lock
+  for (let attempt = 0; attempt < 2 && !locked; attempt++) {
+    try { fs.writeFileSync(p, data, { flag: "wx" }); locked = true; }
+    catch (e) {
+      if (e.code !== "EEXIST") throw e;
+      const l = readJson(p, {});
+      if (pidAlive(l.pid)) throw new Error(`Another run is active (pid ${l.pid}, reel ${l.reel}). Wait for it to finish.`);
+      try { fs.unlinkSync(p); } catch {} // left behind by a crashed run
+    }
+  }
+  if (!locked) throw new Error("could not take the run lock");
+  const release = () => { try { fs.unlinkSync(p); } catch {} };
+  process.on("exit", release);
+  process.on("SIGINT", () => { release(); process.exit(130); });
+}
+
+// ------------------------------------------------------------------ recovery + disk
+/**
+ * After a crash, power cut or closed laptop: when no run is really going on, reels left "rendering" go back to
+ * "stills ready" (so they are rendered again) and the stale live progress is closed. Safe to call any time.
+ */
+function recover() {
+  const lp = F("runs", "lock"), l = readJson(lp, null);
+  if (l?.pid && pidAlive(l.pid)) return { recovered: [], note: "a run is going on" };
+  if (l) try { fs.unlinkSync(lp); } catch {}
+  const cur = readJson(F("runs", "current.json"), null);
+  if (cur) {
+    Object.assign(cur, { status: "interrupted", note: "The run stopped unexpectedly (crash, power cut or closed laptop).", endedAt: now() });
+    writeJson(F("runs", `${String(cur.startedAt ?? now()).replace(/[:.]/g, "-")}-${cur.reel ?? "run"}.json`), cur);
+    try { fs.unlinkSync(F("runs", "current.json")); } catch {}
+  }
+  const recovered = [];
+  for (const d of fs.readdirSync(F("reels")).filter((x) => !x.startsWith("_"))) {
+    if (readJson(path.join(reelDir(d), "meta.json"), {}).status !== "rendering") continue;
+    setMeta(d, { status: "stills-ready", stage: "render" }, "The render was interrupted (crash, power cut or closed laptop): it will be rendered again");
+    try { fs.rmSync(path.join(reelDir(d), "master.new.mp4"), { force: true }); } catch {}
+    recovered.push(d);
+  }
+  return { recovered, closedProgress: !!cur };
+}
+const freeGB = () => { try { const st = fs.statfsSync(ROOT); return (st.bavail * st.bsize) / 1e9; } catch { return Infinity; } };
+function dirBytes(p) {
+  let n = 0;
+  try { for (const e of fs.readdirSync(p, { withFileTypes: true })) { const q = path.join(p, e.name); n += e.isDirectory() ? dirBytes(q) : fs.statSync(q).size; } } catch {}
+  return n;
+}
+
+// ------------------------------------------------------------------ voice script parsing (same rules as align.mjs / mac_data.mjs)
+function scriptParts(id) {
+  const raw = fs.readFileSync(path.join(reelDir(id), "script.md"), "utf8");
+  const sec = (name) => raw.split(new RegExp(`^## ${name}\\s*$`, "m"))[1]?.split(/^## /m)[0]?.trim() ?? "";
+  const voice = sec("Voice");
+  const lines = voice.split(/\r?\n/).filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.replace(/\[[^\]]*\]/g, "").replace(/\*/g, "").replace(/\s+/g, " ").trim()).filter(Boolean);
+  const words = lines.join(" ").split(" ").filter(Boolean);
+  return { raw, voice, lines, words, caption: sec("Caption"), hashtags: sec("Hashtags") };
+}
+
+// ------------------------------------------------------------------ validation
+function validate(id) {
+  const dir = reelDir(id), errors = [], warnings = [];
+  const facts = readJson(F("brand", "facts.json"), {});
+  if (!fs.existsSync(path.join(dir, "script.md"))) errors.push("script.md is missing");
+  if (!fs.existsSync(path.join(dir, "spec.json"))) errors.push("spec.json is missing");
+  if (errors.length) return { errors, warnings };
+  const sp = scriptParts(id);
+  const n = sp.words.length;
+  if (!sp.voice) errors.push('script.md needs a "## Voice" section');
+  if (n < 70 || n > 185) errors.push(`voice script has ${n} words: aim for 110–150 (40–60 s)`);
+  else if (n < 95 || n > 165) warnings.push(`voice script has ${n} words (≈ ${Math.round(n / 2.45)} s); 110–150 is the sweet spot`);
+  const banned = sp.voice.match(/\b(pinjra|pinjre|iron|lohe|loha|lohey|mumbai)\b/gi);
+  if (banned) errors.push(`banned words in the script: ${[...new Set(banned.map((x) => x.toLowerCase()))].join(", ")} (see brand rules)`);
+  const digits = sp.voice.replace(/SS\s?3[01][46]/gi, "").match(/\d[\d.,]*/g);
+  if (digits) warnings.push(`digits in the voice script (${digits.join(", ")}): write numbers as Hindi words so the voice says them the Indian way`);
+  if (!/top\s*grills/i.test(sp.voice)) warnings.push("the voice never says “Top Grills”");
+  if (!sp.caption) warnings.push('no "## Caption" section: post.md will have no caption text');
+
+  let spec;
+  try { spec = JSON.parse(fs.readFileSync(path.join(dir, "spec.json"), "utf8")); } catch (e) { errors.push(`spec.json is not valid JSON: ${e.message}`); return { errors, warnings }; }
+  if (!Array.isArray(spec.scenes) || spec.scenes.length < 3) errors.push("spec needs at least 3 scenes");
+  else {
+    if (spec.scenes.at(-1).plate !== "outro") warnings.push("the last scene is not the outro (contact block)");
+    const W = sp.words.map(bare);
+    const findSeq = (q, from) => { const t = q.split(/\s+/).map(bare).filter(Boolean); for (let i = from; i < W.length; i++) if (t.every((x, j) => W[i + j] === x)) return i; return -1; };
+    const starts = [];
+    let from = 0;
+    spec.scenes.forEach((s, i) => {
+      if (!fs.existsSync(path.join(APP, "src", "scenes", `tg-${s.plate}.ts`))) errors.push(`scene ${i + 1}: unknown template "${s.plate}"`);
+      if (i === 0) { starts.push(0); return; }
+      if (!s.cue) { errors.push(`scene ${i + 1} (${s.plate}): missing "cue"`); starts.push(from); return; }
+      const k = findSeq(s.cue, from);
+      if (k < 0) { errors.push(`scene ${i + 1} (${s.plate}): cue "${s.cue}" is not in the script after the previous cue`); starts.push(from); return; }
+      starts.push(k); from = k + 1;
+    });
+    spec.scenes.forEach((s, i) => {
+      const a = starts[i], b = starts[i + 1] ?? W.length;
+      const inScene = (w) => { const q = bare(w); for (let j = Math.max(0, a - 1); j < b; j++) if (W[j] === q) return true; return false; };
+      const cues = [...Object.entries(s.params?.at ?? {}).map(([k, w]) => [`at.${k}`, w])];
+      for (const [k, v] of Object.entries(s.params ?? {})) if (Array.isArray(v)) v.forEach((it, j) => { if (it?.at) cues.push([`${k}[${j}].at`, it.at]); });
+      for (const [k, w] of cues) if (typeof w === "string" && w && !inScene(w)) errors.push(`scene ${i + 1} (${s.plate}): ${k} = "${w}" is not spoken during this scene`);
+      const photos = JSON.stringify(s.params ?? {}).match(/"tg\/[^"]+\.(?:jpe?g|png)"/g) ?? [];
+      for (const ph of photos) if (!fs.existsSync(path.join(APP, "public", ph.slice(1, -1)))) errors.push(`scene ${i + 1}: photo ${ph} does not exist`);
+    });
+  }
+  if (spec.style) {
+    const sp2 = F("styles", spec.style, "style.json");
+    if (!fs.existsSync(sp2)) errors.push(`style pack "${spec.style}" has no style.json (factory/styles/${spec.style}/)`);
+    else {
+      const st = readJson(sp2, {});
+      for (const role of ["display", "caption"]) { const fr = st.fonts?.[role]; if (fr?.file && !fs.existsSync(path.join(APP, "public", "fonts", "extra", fr.file))) errors.push(`style font ${fr.file} is missing`); }
+    }
+  }
+  // contact block always from brand facts
+  const c = facts.company ?? {};
+  const contact = { phone: c.phone, phoneLabel: c.phoneLabel, instagram: c.instagram, website: c.website };
+  if (JSON.stringify(spec.contact) !== JSON.stringify(contact)) { spec.contact = contact; writeJson(path.join(dir, "spec.json"), spec); warnings.push("contact block set from brand facts"); }
+  // variety
+  const v = spawnSync("node", ["scripts/variety.mjs", "check", path.join(dir, "spec.json")], { cwd: ROOT, encoding: "utf8" });
+  let vr = null; try { vr = JSON.parse(v.stdout); } catch {}
+  if (vr && !vr.ok) (flag("force") ? warnings : errors).push(`too similar to a recent reel (${Math.round(vr.worst * 100)}% shared ingredients, limit ${Math.round(vr.limit * 100)}%)`);
+  return { errors, warnings, words: n, scenes: spec.scenes?.length ?? 0 };
+}
+
+// ------------------------------------------------------------------ render server (no live reload)
+let server = null;
+async function ensureServer(id) {
+  const url = `http://localhost:${PORT}`;
+  const up = async () => { try { return (await fetch(url)).ok; } catch { return false; } };
+  if (await up()) return url;
+  log(id, `starting render server on ${url}`);
+  server = spawn(BUN, ["x", "vite", "--port", String(PORT), "--strictPort"], { cwd: APP, env: { ...process.env, PDOOM_NO_HMR: "1" }, windowsHide: true });
+  server.stdout.on("data", () => {}); server.stderr.on("data", () => {});
+  for (let i = 0; i < 90; i++) { if (await up()) return url; await new Promise((r) => setTimeout(r, 1000)); }
+  throw new Error("render server did not start");
+}
+function stopServer() {
+  if (!server) return;
+  spawnSync("taskkill", ["/PID", String(server.pid), "/T", "/F"], { windowsHide: true });
+  server = null;
+}
+process.on("exit", stopServer);
+
+// ------------------------------------------------------------------ scene times (same rules as timeline.ts)
+function sceneWindows(spec) {
+  const words = readJson(path.join(ROOT, "motion-as-code", "data", "lyrics.json"), { lines: [] }).lines.flatMap((l) => l.words);
+  const dur = readJson(path.join(ROOT, "motion-as-code", "data", "audio.json"), {}).duration;
+  const cueStart = (cue, from) => { const q = cue.split(/\s+/).map(bare).filter(Boolean); for (let i = 0; i < words.length; i++) { if (words[i].start < from) continue; if (q.every((t, j) => words[i + j] && bare(words[i + j].w) === t)) return words[i].start; } return null; };
+  const st = []; let from = 0;
+  spec.scenes.forEach((s, i) => { if (i === 0) return st.push(0); const w = cueStart(s.cue ?? "", from); st.push(w - 0.18); from = w + 0.01; });
+  return spec.scenes.map((s, i) => ({ plate: s.plate, start: st[i], end: st[i + 1] ?? dur }));
+}
+
+// ------------------------------------------------------------------ logo
+/** settings.logo → ffmpeg overlay graph for the upper corner ([v] + logo input 1 → [out]); null when off or missing. */
+function logoOverlay(id) {
+  const L = { enabled: true, file: "factory/brand/logo.png", corner: "top-right", height: 150, margin: 44, top: 70, opacity: 1, hideOnOutro: true, backdrop: true, ...(settings().logo ?? {}) };
+  const file = path.resolve(ROOT, L.file);
+  if (!L.enabled || !fs.existsSync(file)) return null;
+  const x = L.corner === "top-left" ? `${L.margin}` : `W-w-${L.margin}`;
+  let until = null;
+  if (L.hideOnOutro) { // the outro already shows the big logo
+    const meta = readJson(path.join(reelDir(id), "meta.json"), {});
+    until = meta.scenes?.find((s) => s.plate === "outro")?.start ?? null;
+    // a wrong time (cue not found → negative, or past the end) would hide the logo for the whole reel
+    if (!(typeof until === "number" && until > 1 && (!meta.durationSec || until < meta.durationSec))) until = null;
+  }
+  const en = until ? `:enable='lt(t,${until.toFixed(2)})'` : "";
+  const h = Math.round(L.height);
+  let graph;
+  if (L.backdrop) { // dark rounded glass badge behind the logo: readable on bright photos, hides the old corner label
+    const bw = Math.round(h * 1.75), bh = Math.round(h * 1.24), r = Math.round(h * 0.22), bm = Math.max(16, L.margin - 20);
+    const a = `242*clip((${r}-hypot(max(abs(X-W/2)-(W/2-${r})\,0)\,max(abs(Y-H/2)-(H/2-${r})\,0)))/1.5\,0\,1)`;
+    const bx = L.corner === "top-left" ? `${bm}` : `W-w-${bm}`;
+    graph = `color=c=black:s=${bw}x${bh}:d=1,format=rgba,geq=r=10:g=10:b=12:a='${a}'[bd];[1:v]scale=-1:${h},format=rgba,colorchannelmixer=aa=${L.opacity}[lg];[bd][lg]overlay=(W-w)/2:(H-h)/2:format=auto[badge];[v][badge]overlay=${bx}:${Math.max(0, L.top - Math.round((bh - h) / 2))}:format=auto${en},format=yuv420p[out]`;
+  } else graph = `[1:v]scale=-1:${h},format=rgba,colorchannelmixer=aa=${L.opacity}[lg];[v][lg]overlay=${x}:${L.top}:format=auto${en},format=yuv420p[out]`;
+  return { file, graph, corner: L.corner, until: until ? +until.toFixed(2) : null };
+}
+
+// ------------------------------------------------------------------ stages
+const STAGE_FN = {
+  async script(id) {
+    const dir = reelDir(id);
+    if (!fs.existsSync(path.join(dir, "script.md")) || !fs.existsSync(path.join(dir, "spec.json"))) {
+      setMeta(id, { status: "needs-script", stage: "script" }, "waiting for Claude to write script.md + spec.json");
+      return { stop: "needs-script", note: "Claude writes script.md + spec.json from brief.md" };
+    }
+  },
+  async validate(id) {
+    const r = validate(id);
+    for (const w of r.warnings) log(id, `warning: ${w}`);
+    if (r.errors.length) {
+      for (const e of r.errors) log(id, `ERROR: ${e}`);
+      setMeta(id, { status: "invalid", stage: "validate", problems: r.errors }, r.errors[0]);
+      return { stop: "invalid", note: r.errors.join(" · ") };
+    }
+    setMeta(id, { problems: [], warnings: r.warnings });
+    return { note: `${r.words} words, ${r.scenes} scenes${r.warnings.length ? `, ${r.warnings.length} warnings` : ""}` };
+  },
+  async voice(id) {
+    const dir = reelDir(id);
+    if (fs.existsSync(path.join(dir, "voice.mp3")) || fs.existsSync(path.join(dir, "voice.wav"))) return { note: "voice file present" };
+    const s = settings();
+    if (s.voice?.mode !== "api") {
+      setMeta(id, { status: "needs-voice", stage: "voice" }, "record the voice on the ElevenLabs website and upload it in the dashboard");
+      return { stop: "needs-voice", note: "upload the voice MP3 in the dashboard" };
+    }
+    const chars = scriptParts(id).voice.replace(/\*/g, "").length;
+    const el = await elevenCredits();
+    if (el && el.left < chars + (s.voice.minCreditsToRun ?? 0)) {
+      setMeta(id, { status: "needs-voice", stage: "voice" }, `not enough ElevenLabs credits (${el.left} left, need ~${chars})`);
+      return { stop: "needs-voice", note: `only ${el.left} credits left` };
+    }
+    const r = await run(id, "node", ["scripts/voice.mjs", path.join("factory", "reels", id, "script.md"), `--voice=${s.voice.voiceId}`, ...(s.voice.model ? [`--model=${s.voice.model}`] : [])]);
+    if (r.code !== 0) throw new Error(`ElevenLabs voice failed: ${r.out.trim().split("\n").pop()}`);
+    return { note: `${chars} characters` };
+  },
+  async align(id) {
+    const dir = reelDir(id);
+    const al = path.join(dir, "alignment.json"), vo = fs.existsSync(path.join(dir, "voice.mp3")) ? path.join(dir, "voice.mp3") : path.join(dir, "voice.wav");
+    if (fs.existsSync(al) && fs.statSync(al).mtimeMs >= fs.statSync(vo).mtimeMs && !flag("realign")) return { note: "timings already match the voice" };
+    if (vo.endsWith(".wav")) { const r0 = await run(id, "ffmpeg", ["-v", "error", "-y", "-i", vo, "-b:a", "192k", path.join(dir, "voice.mp3")]); if (r0.code) throw new Error("could not convert voice.wav"); }
+    const el = await elevenCredits();
+    if (el) log(id, `ElevenLabs credits left before word timing: ${el.left}`);
+    const r = await run(id, "node", ["scripts/align.mjs", path.join("factory", "reels", id, "script.md")]);
+    if (r.code !== 0) {
+      const last = r.out.trim().split("\n").pop();
+      if (/quota|credit|402|insufficient|limit/i.test(r.out)) throw new Error(`not enough ElevenLabs credits for word timing${el ? ` (${el.left} left)` : ""}: wait for the monthly reset or upgrade the plan`);
+      throw new Error(`forced alignment failed: ${last}`);
+    }
+    return { note: r.out.trim().split("\n").pop() };
+  },
+  async data(id) {
+    const r = await run(id, "node", ["scripts/mac_data.mjs", path.join("factory", "reels", id)]);
+    if (r.code !== 0) throw new Error(`timing data failed: ${r.out.trim().split("\n").pop()}`);
+    const engSpec = readJson(path.join(reelDir(id), "spec.json"), {});
+    if (logoOverlay(id)) engSpec.brand = ""; // the logo sits in that corner instead of the small "brand" text
+    writeJson(path.join(ROOT, "motion-as-code", "data", "spec.json"), engSpec);
+    const st = engSpec.style;
+    if (st) fs.copyFileSync(F("styles", st, "style.json"), path.join(ROOT, "motion-as-code", "data", "style.json"));
+    const dur = readJson(path.join(ROOT, "motion-as-code", "data", "audio.json"), {}).duration;
+    let scenes = null; try { scenes = sceneWindows(readJson(path.join(reelDir(id), "spec.json"), {})).map((w) => ({ plate: w.plate, start: +w.start.toFixed(2), end: +w.end.toFixed(2) })); } catch {}
+    setMeta(id, { durationSec: dur, ...(scenes ? { scenes } : {}) });
+    if (dur > 75) log(id, `warning: the reel is ${dur.toFixed(0)} s long`);
+    return { note: `${dur?.toFixed(1)} s` };
+  },
+  async mix(id) {
+    const r = await run(id, "node", ["scripts/mac_mix.mjs", path.join("factory", "reels", id)]);
+    if (r.code !== 0) throw new Error(`mix failed: ${r.out.trim().split("\n").pop()}`);
+    return { note: r.out.trim().split("\n").pop().replace(/ → .*/, "") };
+  },
+  async stills(id) {
+    const dir = reelDir(id);
+    const spec = readJson(path.join(dir, "spec.json"));
+    const wins = sceneWindows(spec);
+    // near the end of each scene, when every element of the scene is on screen (but before the next cut)
+    const times = wins.map((w) => +Math.max(w.start + 0.8, w.end - 0.35).toFixed(2));
+    const url = await ensureServer(id);
+    const raw = path.join(dir, "stills_raw");
+    fs.rmSync(raw, { recursive: true, force: true });
+    const r = await run(id, BUN, ["scripts/render.ts", "stills", "--url", url, "--t", times.join(","), "--out", raw], { cwd: APP });
+    if (r.code !== 0) throw new Error(`stills failed: ${r.out.trim().split("\n").slice(-3).join(" ")}`);
+    if (/SCENE ERRORS/.test(r.out)) throw new Error(`a scene failed to load: ${(r.out.split("SCENE ERRORS:")[1] ?? "").trim().split("\n")[0]}`);
+    const out = path.join(dir, "stills");
+    fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
+    const files = fs.readdirSync(raw).filter((f) => f.endsWith(".png")).sort();
+    files.forEach((f, i) => spawnSync("ffmpeg", ["-v", "error", "-y", "-i", path.join(raw, f), "-vf", "scale=360:640", "-q:v", "4", path.join(out, `${String(i + 1).padStart(2, "0")}-${wins[i]?.plate ?? "scene"}.jpg`)]));
+    setMeta(id, { stills: times });
+    if (flag("pause-after-stills")) {
+      setMeta(id, { status: "stills-ready", stage: "render" }, "QA stills ready for review");
+      return { stop: "stills-ready", note: `${files.length} stills in ${path.relative(ROOT, raw)}` };
+    }
+    return { note: `${files.length} stills` };
+  },
+  async render(id) {
+    const q = opt("quality", settings().automation?.quality ?? "final");
+    setMeta(id, { status: "rendering" }, `${q} render`);
+    const url = await ensureServer(id);
+    const master = path.join(reelDir(id), "master.mp4"), fresh = path.join(reelDir(id), "master.new.mp4");
+    const minFree = settings().storage?.minFreeGB ?? 5;
+    if (freeGB() < minFree) throw new Error(`only ${freeGB().toFixed(1)} GB free on the disk (need ${minFree} GB): free up space in the dashboard (Overview → Disk), then try again`);
+    const extra = q === "draft" ? ["--samples", "4", "--preset", "veryfast"] : ["--samples", "auto", "--shutter", "0.2"];
+    const t0 = Date.now();
+    // This laptop's GPU sometimes resets at the very start of a headless render ("fence wait failed",
+    // CONTEXT_LOST_WEBGL). It is transient: wait and try again (up to 3 tries) before giving up.
+    let r;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try { fs.rmSync(fresh, { force: true }); } catch {}
+      // render into master.new.mp4: the old master is replaced only when the new one is complete
+      r = await run(id, BUN, ["scripts/render.ts", "video", "--url", url, "--workers", "1", ...extra, "--out", fresh], { cwd: APP });
+      if (/SCENE ERRORS/.test(r.out)) { try { fs.rmSync(fresh, { force: true }); } catch {} throw new Error(`a scene failed to load: ${(r.out.split("SCENE ERRORS:")[1] ?? "").trim().split("\n")[0]}`); }
+      if (r.code === 0 && fs.existsSync(fresh)) { fs.renameSync(fresh, master); break; }
+      const gpu = /fence wait failed|CONTEXT_LOST|context lost/i.test(r.out);
+      log(id, `render attempt ${attempt} failed${gpu ? " (GPU reset)" : ""}`);
+      if (!gpu || attempt === 3) {
+        const why = r.out.split("\n").map((l) => l.trim()).filter((l) => /error|failed/i.test(l) && !/Failed to load resource/.test(l)).pop() ?? r.out.trim().split("\n").slice(-3).join(" ");
+        throw new Error(`render failed: ${why}`);
+      }
+      await new Promise((res) => setTimeout(res, 15000));
+    }
+    const mins = (Date.now() - t0) / 60000;
+    setMeta(id, { renderMinutes: +mins.toFixed(1), quality: q });
+    return { note: `${q}, ${mins.toFixed(0)} min` };
+  },
+  async export(id) {
+    const dir = reelDir(id), master = path.join(dir, "master.mp4");
+    if (!fs.existsSync(master)) throw new Error("master.mp4 is missing: render the reel again");
+    // each file is made under a .tmp name and only replaces the old one when ffmpeg succeeded,
+    // so a failed export never leaves an old (e.g. logo-less) video looking finished
+    const ff = (a, label) => {
+      const r = spawnSync("ffmpeg", ["-v", "error", "-y", ...a], { windowsHide: true, encoding: "utf8" });
+      if (r.status !== 0) throw new Error(`export failed (${label}): ${(r.stderr ?? "").trim().split("\n").pop() || "ffmpeg error"}`);
+    };
+    const tmp = (f) => path.join(dir, f.replace(/(\.\w+)$/, ".tmp$1"));
+    const color = ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"];
+    const dur = readJson(path.join(dir, "meta.json"), {}).durationSec ?? 30;
+    // brand logo in the upper corner of every export (settings.logo; master.mp4 stays clean for re-exports)
+    const lg = logoOverlay(id);
+    const vf = (pre) => (lg ? ["-i", lg.file, "-filter_complex", `[0:v]${pre}[v];${lg.graph}`, "-map", "[out]", "-map", "0:a?"] : ["-vf", pre]);
+    ff(["-i", master, ...vf("fps=30"), "-c:v", "libx264", "-profile:v", "high", "-preset", "slow", "-crf", "18", "-maxrate", "20M", "-bufsize", "40M", "-pix_fmt", "yuv420p", ...color, "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-movflags", "+faststart", tmp("instagram.mp4")], "Instagram file");
+    ff(["-i", master, ...vf("null"), "-c:v", "libx264", "-profile:v", "high", "-preset", "slow", "-crf", "17", "-maxrate", "40M", "-bufsize", "80M", "-pix_fmt", "yuv420p", ...color, "-c:a", "aac", "-b:a", "320k", "-ar", "48000", "-movflags", "+faststart", tmp("youtube.mp4")], "YouTube file");
+    const at = (dur * 0.45).toFixed(2);
+    ff(lg ? ["-ss", at, "-i", master, "-i", lg.file, "-filter_complex", `[0:v]null[v];${lg.graph.replace(/:enable='[^']*'/, "")};[out]scale=540:960[o]`, "-map", "[o]", "-frames:v", "1", "-q:v", "3", tmp("poster.jpg")]
+      : ["-ss", at, "-i", master, "-frames:v", "1", "-vf", "scale=540:960", "-q:v", "3", tmp("poster.jpg")], "cover image");
+    if (lg) log(id, `logo: ${path.relative(ROOT, lg.file)} ${lg.corner}${lg.until ? `, hidden from ${lg.until}s (outro)` : ""}`);
+    for (const f of ["instagram.mp4", "youtube.mp4", "poster.jpg"]) {
+      if (!fs.existsSync(tmp(f)) || fs.statSync(tmp(f)).size < 1000) throw new Error(`export failed: ${f} was not made`);
+    }
+    for (const f of ["instagram.mp4", "youtube.mp4", "poster.jpg"]) fs.renameSync(tmp(f), path.join(dir, f));
+    // post.md: caption from the script + contact + hashtags + credits
+    const sp = scriptParts(id), facts = readJson(F("brand", "facts.json"), {}), c = facts.company ?? {};
+    const spec = readJson(path.join(dir, "spec.json"), {});
+    const track = readJson(F("music", "library.json"), { tracks: [] }).tracks.find((t) => t.file === spec.music);
+    const tags = (sp.hashtags.match(/#[\p{L}\p{N}_]+/gu) ?? ["#invisiblegrill", "#balconysafety", "#ss316", "#homesafety", "#topgrills"]).slice(0, 5);
+    const post = [`# ${spec.title ?? id}`, "", "## Instagram caption", (sp.caption || spec.title || "").trim(), "",
+      `📞 ${c.phone} (${c.phoneLabel ?? "Call / WhatsApp"})`, `🌐 ${c.website}`, `📸 ${c.instagram}`, "", tags.join(" "), "",
+      "## Files", "- instagram.mp4: upload to Instagram Reels (30 fps)", "- youtube.mp4: YouTube Shorts (60 fps)", "- master.mp4: full-quality master", "",
+      "## Credits", `Music: ${track ? `"${track.title}"${track.artist ? ` by ${track.artist}` : ""} (Mixkit, Mixkit Music Free License)` : spec.music}`,
+      `Voice: ElevenLabs (${settings().voice?.voiceName ?? "your account"})`, "Visual engine: pdoom-video by mexicat (MIT)", ""].join("\n");
+    fs.writeFileSync(path.join(dir, "post.md"), post);
+    setMeta(id, { files: { instagram: `factory/reels/${id}/instagram.mp4`, youtube: `factory/reels/${id}/youtube.mp4`, master: `factory/reels/${id}/master.mp4`, poster: `factory/reels/${id}/poster.jpg`, voice: `factory/reels/${id}/voice.mp3` } });
+    fs.rmSync(path.join(dir, "stills_raw"), { recursive: true, force: true });
+    return { note: "instagram.mp4, youtube.mp4, poster, post.md" };
+  },
+  async done(id) {
+    const meta = setMeta(id, { status: "ready", stage: "done" }, "ready for your review");
+    if (meta.topic && !id.startsWith("_")) {
+      const tp = F("topics", "topics.json"), doc = readJson(tp, { topics: [] });
+      const t = doc.topics.find((x) => x.id === meta.topic);
+      if (t) { t.status = "used"; t.usedOn = today(); writeJson(tp, doc); }
+    }
+    return { note: "open it in the dashboard" };
+  },
+};
+
+async function elevenCredits() {
+  const env = fs.existsSync(".env.local") ? fs.readFileSync(".env.local", "utf8") : "";
+  const key = env.match(/^ELEVENLABS_API_KEY=(.+)$/m)?.[1]?.trim();
+  if (!key) return null;
+  try { const r = await fetch("https://api.elevenlabs.io/v1/user/subscription", { headers: { "xi-api-key": key } }); if (!r.ok) return null; const s = await r.json(); return { left: s.character_limit - s.character_count }; } catch { return null; }
+}
+
+// ------------------------------------------------------------------ commands
+async function cmdContinue(id) {
+  if (!id || !fs.existsSync(reelDir(id))) throw new Error(`no reel "${id}" in factory/reels`);
+  lock();
+  const meta = readJson(path.join(reelDir(id), "meta.json"), {});
+  const fromStage = opt("from", meta.stage && meta.stage !== "done" ? meta.stage : "script");
+  let i = STAGES.indexOf(fromStage === "render" && ["stills-ready", "render-queued"].includes(meta.status) ? "render" : fromStage);
+  if (i < 0) throw new Error(`unknown stage "${fromStage}"`);
+  // a fresh run always re-checks the script and spec first
+  if (i > STAGES.indexOf("validate") && !flag("skip-validate")) i = STAGES.indexOf("validate");
+  startProgress(id);
+  STAGES.slice(0, i).forEach((s) => step(s, "done"));
+  log(id, `=== continue ${id} from "${STAGES[i]}" ===`);
+  for (; i < STAGES.length; i++) {
+    const s = STAGES[i];
+    setMeta(id, { stage: s });
+    step(s, "running");
+    try {
+      const res = (await STAGE_FN[s](id)) ?? {};
+      if (res.stop) { step(s, "waiting", res.note); endProgress(res.stop, res.note); stopServer(); return { reel: id, status: res.stop, note: res.note }; }
+      step(s, "done", res.note ?? "");
+      log(id, `✓ ${LABEL[s]}${res.note ? `: ${res.note}` : ""}`);
+    } catch (e) {
+      log(id, `✗ ${LABEL[s]} failed: ${e.message}`);
+      step(s, "failed", e.message);
+      setMeta(id, { status: "failed", stage: s, error: e.message }, e.message);
+      endProgress("failed", e.message); stopServer();
+      return { reel: id, status: "failed", stage: s, error: e.message };
+    }
+  }
+  endProgress("ready"); stopServer();
+  return { reel: id, status: "ready" };
+}
+
+function cmdNew() {
+  const sug = spawnSync("node", ["scripts/variety.mjs", "suggest"], { cwd: ROOT, encoding: "utf8" });
+  if (sug.status !== 0) throw new Error(sug.stderr.trim() || "suggest failed");
+  const recipe = JSON.parse(sug.stdout);
+  const topics = readJson(F("topics", "topics.json"), { topics: [] }).topics;
+  const want = opt("topic");
+  if (want) {
+    const t = topics.find((x) => x.id === want);
+    if (!t) throw new Error(`no topic "${want}"`);
+    Object.assign(recipe, { topic: t.id, topicTitle: t.title, angle: t.angle, category: t.category, hook: t.hook });
+  }
+  const style = opt("style"); if (style) Object.assign(recipe, JSON.parse(style));
+  const topic = topics.find((x) => x.id === recipe.topic) ?? {};
+  let id = `${today()}-${slug(recipe.topic)}`;
+  for (let k = 2; fs.existsSync(reelDir(id)); k++) id = `${today()}-${slug(recipe.topic)}-${k}`;
+  fs.mkdirSync(reelDir(id), { recursive: true });
+  writeJson(path.join(reelDir(id), "recipe.json"), recipe);
+  fs.writeFileSync(path.join(reelDir(id), "brief.md"), brief(id, recipe, topic));
+  setMeta(id, { id, title: recipe.topicTitle, topic: recipe.topic, createdAt: now(), stage: "script", status: "needs-script", recipe }, "brief written");
+  writeJson(F("runs", "state.json"), { ...readJson(F("runs", "state.json"), {}), lastNewAt: now(), lastNewReel: id });
+  return { reel: id, status: "needs-script", brief: `factory/reels/${id}/brief.md`, recipe };
+}
+
+function brief(id, r, topic) {
+  const facts = readJson(F("brand", "facts.json"), {});
+  const cat = readJson(F("templates", "catalog.json"), { templates: [], photos: [] });
+  const pick = (k) => facts.product?.[k] ?? facts.pricing?.[k] ?? facts.company?.[k] ?? facts[k];
+  const allowed = (topic.facts ?? []).map((k) => `- ${k}: ${JSON.stringify(pick(k))}`).join("\n");
+  const plan = r.scenes.map((p, i) => {
+    const t = cat.templates.find((x) => x.id === p) ?? {};
+    return `${i + 1}. **${p}**: ${t.use ?? ""}\n   params: ${t.params ?? ""}\n   example: \`${JSON.stringify(t.example ?? {})}\``;
+  }).join("\n");
+  return `# Brief: ${r.topicTitle}  (reel ${id})
+
+Topic: **${r.topicTitle}** (${r.category}) · hook style: **${r.hook}**
+Angle: ${r.angle}
+
+## Recipe (picked for variety, do not change without reason)
+- format: **${r.format}** · theme: **${r.theme}** · captions: **${r.captionStyle}**
+- transitions: ${r.transitions.join(", ")} · music: ${r.musicTitle} (\`${r.music}\`)${r.style ? `
+- **style pack: ${r.style}**: put \`"style": "${r.style}"\` in spec.json. Its fonts, theme, captions, photo grade and
+  transitions replace the ones above. Read factory/styles/${r.style}/style.json (pacing + notes) before writing.` : ""}
+
+## Facts you may use (only these, from factory/brand/facts.json)
+${allowed || "- (no specific facts listed: use only factory/brand/facts.json)"}
+- Contact block is added automatically from brand facts.
+
+## Brand rules
+${(facts.rules ?? []).map((x) => `- ${x}`).join("\n")}
+
+## Scene plan (you may swap one scene for another template if the script needs it)
+${plan}
+
+## Photos you can use (\`bg\`, \`photo\`, \`card\`, \`photos[]\`, \`thumb\`)
+${cat.photos.map((p) => `- \`${p.src}\`: ${p.shows}`).join("\n")}
+
+## What to write (in this folder)
+1. **script.md** with three sections:
+   - \`## Voice\`: Hinglish (Roman script), 110–150 words (40–60 s), one short line per row, strong hook in the first
+     line, ElevenLabs tags allowed ([excited] [curious] [short pause]), key words in *stars*, numbers as Hindi words
+     (chaar sau tees, do point paanch, saat saal). Last line: call to action ending with "topgrills dot in".
+   - \`## Caption\`: the Instagram caption (2–6 short lines, emojis ok, searchable words in the first line).
+   - \`## Hashtags\`: exactly 5 hashtags.
+2. **spec.json**: copy the recipe fields (theme, captionStyle, transitions, music, format, hook, topic) and write
+   \`scenes\` from the plan. Each scene after the first needs \`cue\` = the first words of the line where it starts.
+   Every \`at\` word must be spoken inside that scene. Last scene = outro.
+3. Run \`node factory/run.mjs continue ${id} --pause-after-stills\`, look at every still in \`stills/\`, fix problems,
+   then \`node factory/run.mjs continue ${id}\`.
+`;
+}
+
+async function cmdQueue() {
+  const files = fs.existsSync(F("queue")) ? fs.readdirSync(F("queue")).filter((f) => f.endsWith(".json")).sort() : [];
+  for (const f of files) {
+    const p = F("queue", f), job = readJson(p, {});
+    if (job.status && job.status !== "queued") continue;
+    if (job.type === "reel") {
+      const res = cmdNewWith(job);
+      writeJson(p, { ...job, status: "needs-script", reel: res.reel, startedAt: now() });
+      return { job: f, ...res };
+    }
+    if (job.type === "continue") { fs.unlinkSync(p); return { job: f, ...(await cmdContinue(job.reel)) }; }
+    if (job.type === "fix") { writeJson(p, { ...job, status: "needs-claude" }); setMeta(job.reel, { status: "changes-requested" }, job.note); return { job: f, type: "fix", reel: job.reel, note: job.note, status: "needs-claude" }; }
+    if (job.type === "style-clone") {
+      const res = await cmdStyleAnalyze(job.style);
+      writeJson(p, { ...job, status: res.status, startedAt: now() });
+      return { job: f, type: "style-clone", ...res };
+    }
+  }
+  return { status: "empty" };
+}
+
+// ------------------------------------------------------------------ nightly plan
+/**
+ * What a scheduled (nightly) run should do now, in order. Read-only. Respects the dashboard's Automation settings:
+ * when automation is off, tasks is empty. At most one new reel per run, and only when no reel is still waiting for
+ * a script or a voice (so reels don't pile up while the user hasn't recorded the last one).
+ */
+async function cmdPlan() {
+  const s = settings(), a = s.automation ?? {};
+  const state = readJson(F("runs", "state.json"), {});
+  const freqDays = { daily: 1, "every-2-days": 2, "every-3-days": 3, weekly: 7 }[a.frequency] ?? 2;
+  const daysSince = state.lastNewAt ? (Date.now() - Date.parse(state.lastNewAt)) / 864e5 : 99;
+  const reels = fs.readdirSync(F("reels")).filter((d) => !d.startsWith("_")).map((d) => ({ id: d, ...readJson(path.join(reelDir(d), "meta.json"), {}) }));
+  const by = (...st) => reels.filter((r) => st.includes(r.status)).map((r) => r.id);
+  const jobs = fs.existsSync(F("queue")) ? fs.readdirSync(F("queue")).filter((f) => f.endsWith(".json")).sort().map((f) => ({ file: f, ...readJson(F("queue", f), {}) })) : [];
+  const styles = fs.existsSync(F("styles")) ? fs.readdirSync(F("styles")).map((d) => ({ id: d, ...readJson(F("styles", d, "meta.json"), {}) })) : [];
+  const out = { enabled: !!a.enabled, frequency: a.frequency, quality: a.quality, daysSinceLastNewReel: +daysSince.toFixed(1), waitingForVoice: by("needs-voice"), tasks: [] };
+  if (!a.enabled) { out.note = "Automation is paused in the dashboard: do nothing."; return out; }
+  // only one scheduler may run the factory: the Claude app task, or the dashboard's own timer (never both)
+  if (a.runner === "dashboard" && process.env.REEL_FACTORY_ENGINE !== "dashboard") {
+    out.enabled = false; out.note = "The dashboard runs the schedule now (Claude engine page): this run does nothing."; return out;
+  }
+  const rec = recover(); // crash / power cut leftovers (reels stuck in "rendering" go back to "stills ready")
+  if (rec.recovered.length) { out.recovered = rec.recovered; for (const r of reels) if (rec.recovered.includes(r.id)) r.status = "stills-ready"; }
+  const T = out.tasks;
+  // reels whose stills Claude approved: the dashboard renders them; if it isn't running, the scheduled run does
+  const hb = readJson(F("runs", "engine", "heartbeat.json"), {});
+  const dashboardUp = hb.at && Date.now() - Date.parse(hb.at) < 3 * 60e3;
+  if (!dashboardUp) for (const id of by("render-queued")) T.push({ do: "render-reel", reel: id, how: `node factory/run.mjs continue ${id} (final render, 1–3 h: run it in the background and wait)` });
+  for (const id of by("voice-received")) T.push({ do: "finish-reel", reel: id, how: `continue ${id} --pause-after-stills → review stills → continue ${id}` });
+  for (const j of jobs.filter((j) => j.type === "continue" && (!j.status || j.status === "queued"))) if (!T.some((t) => t.reel === j.reel)) T.push({ do: "finish-reel", reel: j.reel, job: j.file, how: `continue ${j.reel} --pause-after-stills → review → continue` });
+  for (const id of by("stills-ready")) T.push({ do: "review-stills-and-render", reel: id, how: `look at stills/, fix spec if needed, then continue ${id}` });
+  for (const id of by("changes-requested")) T.push({ do: "fix-reel", reel: id, note: reels.find((r) => r.id === id)?.statusHistory?.at(-1)?.note ?? "" });
+  for (const id of by("failed", "invalid")) T.push({ do: "repair-reel", reel: id, error: reels.find((r) => r.id === id)?.error ?? reels.find((r) => r.id === id)?.problems?.[0] ?? "" });
+  for (const j of jobs.filter((j) => j.type === "style-clone" && (!j.status || j.status === "queued"))) T.push({ do: "analyse-style", style: j.style, how: "node factory/run.mjs queue" });
+  for (const st of styles.filter((x) => x.status === "needs-claude")) T.push({ do: "write-style-pack", style: st.id });
+  for (const id of by("needs-script")) T.push({ do: "write-script", reel: id });
+  const queuedReel = jobs.find((j) => j.type === "reel" && (!j.status || j.status === "queued"));
+  const pending = by("needs-script", "needs-voice").length + T.filter((t) => t.do === "write-script").length;
+  // new reels only in the main (night) run: within 1 h of automation.runTime, or when forced
+  const runHour = Number(String(a.runTime ?? "01:00").split(":")[0]), hour = new Date().getHours();
+  const mainRun = flag("main-run") || Math.min(Math.abs(hour - runHour), 24 - Math.abs(hour - runHour)) <= 1;
+  out.mainRun = mainRun;
+  if (queuedReel && !pending) T.push({ do: "new-reel-from-queue", job: queuedReel.file, how: "node factory/run.mjs queue → write script + spec → continue (stops at needs-voice)" });
+  else if (!pending && mainRun && daysSince >= freqDays - 0.25) T.push({ do: "new-reel", how: "node factory/run.mjs new → write script + spec → continue (stops at needs-voice)" });
+  if (s.voice?.mode === "api") { const el = await elevenCredits(); out.elevenCreditsLeft = el?.left ?? null; }
+  if (!T.length) out.note = pending ? `Waiting for you: record the voice for ${by("needs-voice").join(", ") || "the reel being written"}.` : `Nothing due (next new reel in ${Math.max(0, freqDays - daysSince).toFixed(1)} days).`;
+  return out;
+}
+
+// ------------------------------------------------------------------ Style Clone
+function setStyleMeta(sid, patch) {
+  const p = F("styles", sid, "meta.json"), m = readJson(p, { id: sid, createdAt: now() });
+  Object.assign(m, patch, { updatedAt: now() });
+  writeJson(p, m);
+  return m;
+}
+/** Measure the reference video (factory/style/analyze.mjs); then Claude writes style.json (status needs-claude). */
+async function cmdStyleAnalyze(sid) {
+  const sdir = F("styles", sid);
+  if (!sid || !fs.existsSync(sdir)) throw new Error(`no style "${sid}" in factory/styles`);
+  const meta = readJson(path.join(sdir, "meta.json"), {});
+  const video = meta.file ? path.join(ROOT, meta.file) : fs.readdirSync(sdir).map((f) => path.join(sdir, f)).find((f) => /^reference\.(mp4|mov|webm)$/i.test(path.basename(f)));
+  if (!video || !fs.existsSync(video)) throw new Error(`style "${sid}" has no reference video`);
+  setStyleMeta(sid, { status: "analysing" });
+  const r = spawnSync("node", ["factory/style/analyze.mjs", video, sdir], { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 26 });
+  if (r.status !== 0) { setStyleMeta(sid, { status: "failed", error: r.stderr.trim().split("\n").pop() }); return { style: sid, status: "failed", error: r.stderr.trim().split("\n").pop() }; }
+  const a = readJson(path.join(sdir, "analysis.json"), {});
+  setStyleMeta(sid, { status: "needs-claude", palette: a.color?.palette?.slice(0, 6).map((p) => p.hex), pacing: a.pacing?.feel, motion: a.motion?.feel, sheets: a.sheets?.map((s) => `factory/styles/${sid}/${s}`) });
+  return { style: sid, status: "needs-claude", note: "Claude: read analysis.json + sheets/ + shots/, write style.json, then run style-preview", analysis: `factory/styles/${sid}/analysis.json` };
+}
+/** Render preview stills of a style pack on an existing reel (its voice + spec), into factory/styles/<id>/preview/. */
+async function cmdStylePreview(sid) {
+  lock();
+  const sdir = F("styles", sid);
+  if (!fs.existsSync(path.join(sdir, "style.json"))) throw new Error(`style "${sid}" has no style.json yet`);
+  const reels = fs.readdirSync(F("reels")).filter((d) => !d.startsWith("_") && fs.existsSync(path.join(reelDir(d), "alignment.json")) && fs.existsSync(path.join(reelDir(d), "spec.json")));
+  const base = opt("reel") ?? reels.sort().reverse().find((d) => ["ready", "approved", "posted"].includes(readJson(path.join(reelDir(d), "meta.json"), {}).status));
+  if (!base) throw new Error("no finished reel to preview the style on");
+  const sid0 = null;
+  log(sid0, `style preview of ${sid} on reel ${base}`);
+  const r = await run(sid0, "node", ["scripts/mac_data.mjs", path.join("factory", "reels", base)]);
+  if (r.code !== 0) throw new Error(`timing data failed: ${r.out.trim().split("\n").pop()}`);
+  const spec = { ...readJson(path.join(reelDir(base), "spec.json")), style: sid };
+  writeJson(path.join(ROOT, "motion-as-code", "data", "spec.json"), spec);
+  fs.copyFileSync(path.join(sdir, "style.json"), path.join(ROOT, "motion-as-code", "data", "style.json"));
+  const wins = sceneWindows(spec);
+  const times = wins.map((w) => +Math.max(w.start + 0.8, w.end - 0.35).toFixed(2));
+  const url = await ensureServer(sid0);
+  const raw = path.join(sdir, "preview_raw");
+  fs.rmSync(raw, { recursive: true, force: true });
+  const rr = await run(sid0, BUN, ["scripts/render.ts", "stills", "--url", url, "--t", times.join(","), "--out", raw], { cwd: APP });
+  if (rr.code !== 0 || /SCENE ERRORS/.test(rr.out)) throw new Error(`preview failed: ${(rr.out.split("SCENE ERRORS:")[1] ?? rr.out).trim().split("\n")[0]}`);
+  const out = path.join(sdir, "preview");
+  fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
+  const files = fs.readdirSync(raw).filter((f) => f.endsWith(".png")).sort();
+  const previews = files.map((f, i) => { const o = path.join(out, `${String(i + 1).padStart(2, "0")}-${wins[i]?.plate ?? "scene"}.jpg`); spawnSync("ffmpeg", ["-v", "error", "-y", "-i", path.join(raw, f), "-vf", "scale=360:640", "-q:v", "4", o]); return `factory/styles/${sid}/preview/${path.basename(o)}`; });
+  fs.rmSync(raw, { recursive: true, force: true });
+  stopServer();
+  const st = readJson(path.join(sdir, "style.json"), {});
+  setStyleMeta(sid, { status: "ready", name: st.name ?? sid, previews, previewReel: base, summary: st.summary ?? "" });
+  return { style: sid, status: "ready", previews };
+}
+function cmdNewWith(job) {
+  if (job.topic) args.push("--topic", job.topic);
+  if (job.style) args.push("--style", JSON.stringify(job.style));
+  return cmdNew();
+}
+
+/**
+ * Disk report and clean-up. Removable by the factory: master.mp4 + mix.wav of reels POSTED more than
+ * settings.storage.keepMasterDays ago (default 14). Their Instagram / YouTube files and cover stay.
+ * Other big folders are only listed (the owner decides). --apply deletes the removable files.
+ */
+function cmdCleanup() {
+  const days = settings().storage?.keepMasterDays ?? 14;
+  const removable = [];
+  for (const d of fs.readdirSync(F("reels")).filter((x) => !x.startsWith("_"))) {
+    const m = readJson(path.join(reelDir(d), "meta.json"), {});
+    if (m.status !== "posted") continue;
+    const postedAt = Date.parse([...(m.statusHistory ?? [])].reverse().find((h) => h.status === "posted")?.at ?? "");
+    if (!postedAt || (Date.now() - postedAt) / 864e5 < days) continue;
+    for (const f of ["master.mp4", "mix.wav"]) { const q = path.join(reelDir(d), f); if (fs.existsSync(q)) removable.push({ reel: d, file: `factory/reels/${d}/${f}`, bytes: fs.statSync(q).size }); }
+  }
+  const GB = (b) => +(b / 1e9).toFixed(2);
+  if (flag("apply")) {
+    lock();
+    for (const it of removable) { fs.rmSync(path.join(ROOT, it.file), { force: true }); if (it.file.endsWith("master.mp4")) setMeta(it.reel, { masterRemoved: now() }); }
+  }
+  const other = [["motion-as-code/out", "old renders and test videos from the Motion-as-Code skill"], ["public/reels", "voice and media copies of the older Remotion reels"], ["exports", "older exported videos (the first reel's originals are here)"]]
+    .map(([p, what]) => ({ folder: p, what, gb: GB(dirBytes(path.join(ROOT, p))) })).filter((x) => x.gb > 0.05);
+  return { freeGB: +freeGB().toFixed(1), reelsGB: GB(dirBytes(F("reels"))), keepMasterDays: days, removable, removableGB: GB(removable.reduce((a, b) => a + b.bytes, 0)), applied: flag("apply"), otherFolders: other };
+}
+
+/** Re-make the exports of a rendered reel (e.g. after the logo changed). Keeps its status. */
+async function cmdExport(id) {
+  const dir = reelDir(id);
+  if (!id || !fs.existsSync(path.join(dir, "master.mp4"))) throw new Error(`reel "${id}" has no master.mp4 (not rendered yet, or removed by a disk clean-up)`);
+  lock();
+  const meta = readJson(path.join(dir, "meta.json"), {});
+  if (!meta.scenes && fs.existsSync(path.join(dir, "alignment.json"))) { // older reels: work out the scene times once
+    const r = await run(id, "node", ["scripts/mac_data.mjs", path.join("factory", "reels", id)]);
+    if (r.code === 0) try { setMeta(id, { scenes: sceneWindows(readJson(path.join(dir, "spec.json"), {})).map((w) => ({ plate: w.plate, start: +w.start.toFixed(2), end: +w.end.toFixed(2) })) }); } catch {}
+  }
+  await STAGE_FN.export(id);
+  return { reel: id, status: readJson(path.join(dir, "meta.json"), {}).status, note: "exports re-made" };
+}
+
+/** Claude (dashboard mode) approves a reel's stills: the dashboard worker then runs the long final render itself. */
+function cmdApproveRender(id) {
+  if (!id || !fs.existsSync(reelDir(id))) throw new Error(`no reel "${id}" in factory/reels`);
+  const m = readJson(path.join(reelDir(id), "meta.json"), {});
+  if (m.status !== "stills-ready") throw new Error(`reel "${id}" is "${m.status}", not "stills-ready": run continue ${id} --pause-after-stills first`);
+  setMeta(id, { status: "render-queued", stage: "render" }, "Stills approved, final render queued for the dashboard worker");
+  return { reel: id, status: "render-queued" };
+}
+
+function cmdStatus(id) {
+  if (id) { const m = readJson(path.join(reelDir(id), "meta.json"), null); return m ? { reel: id, status: m.status, stage: m.stage, problems: m.problems, error: m.error } : { error: "no such reel" }; }
+  const runs = fs.existsSync(F("runs")) ? fs.readdirSync(F("runs")).filter((f) => f.endsWith(".json")).sort().slice(-5).map((f) => readJson(F("runs", f), {})).map((r) => ({ reel: r.reel, status: r.status, note: r.note })) : [];
+  return { current: readJson(F("runs", "current.json"), null), recent: runs };
+}
+
+// ------------------------------------------------------------------ main
+const [cmd, id] = args;
+try {
+  let out;
+  if (cmd === "new") out = cmdNew();
+  else if (cmd === "continue") out = await cmdContinue(id);
+  else if (cmd === "validate") { out = validate(id); if (out.errors.length) { console.log(JSON.stringify(out, null, 2)); process.exit(1); } }
+  else if (cmd === "queue") { lock(); out = await cmdQueue(); }
+  else if (cmd === "status") out = cmdStatus(id);
+  else if (cmd === "style-analyze") out = await cmdStyleAnalyze(id);
+  else if (cmd === "style-preview") out = await cmdStylePreview(id);
+  else if (cmd === "plan") out = await cmdPlan();
+  else if (cmd === "approve-render") out = cmdApproveRender(id);
+  else if (cmd === "export") out = await cmdExport(id);
+  else if (cmd === "recover") out = recover();
+  else if (cmd === "cleanup") out = cmdCleanup();
+  else { console.log("Usage: node factory/run.mjs new|continue <id>|validate <id>|queue|status [<id>]|style-analyze <style>|style-preview <style> [--reel <id>]|plan|approve-render <id>|export <id>|recover|cleanup [--apply]"); process.exit(2); }
+  console.log(JSON.stringify(out, null, 2));
+  process.exit(out?.status === "failed" || out?.status === "invalid" ? 1 : 0);
+} catch (e) {
+  console.error(`factory: ${e.message}`);
+  stopServer();
+  process.exit(1);
+}

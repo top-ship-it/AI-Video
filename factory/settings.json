@@ -1,0 +1,44 @@
+{
+  "automation": {
+    "enabled": true,
+    "runTime": "01:00",
+    "frequency": "every-2-days",
+    "quality": "final",
+    "maxRetries": 1,
+    "runner": "claude-app"
+  },
+  "voice": {
+    "mode": "manual-website",
+    "voiceId": "8re6K5bW5keUyIP58qVH",
+    "voiceName": "Raju - Classic Ad Narrator",
+    "model": "eleven_v3",
+    "minCreditsToRun": 800
+  },
+  "variety": {
+    "topicCooldownDays": 30,
+    "maxOverlapWithRecent": 0.5,
+    "recentWindow": 14
+  },
+  "audio": {
+    "musicDb": -21,
+    "targetLufs": -14
+  },
+  "posting": {
+    "mode": "manual",
+    "instagramHandle": "@topgrillsindia"
+  },
+  "logo": {
+    "enabled": true,
+    "file": "factory/brand/logo.png",
+    "corner": "top-right",
+    "height": 150,
+    "margin": 44,
+    "top": 70,
+    "opacity": 1,
+    "hideOnOutro": true
+  },
+  "storage": {
+    "keepMasterDays": 14,
+    "minFreeGB": 5
+  }
+}

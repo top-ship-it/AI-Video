@@ -1,0 +1,25 @@
+{
+  "id": "2026-11-25-condensed-bts-titles-ref2",
+  "name": "Condensed BTS titles (ref2)",
+  "source": "reference/reels/ref2.mp4",
+  "summary": "Warm natural-colour behind-the-scenes look: tall white condensed ALL-CAPS titles, glitchy slice cuts, a golden light-leak whiteout between sections, busy handheld energy (86 BPM, cut every ~0.7 s), camera-viewfinder feel.",
+  "measured": { "cutsPerSecond": 1.1, "medianShot": 0.7, "brightness": 0.45, "saturation": 0.38, "contrast": 0.82, "motion": "very busy", "bpm": 86 },
+  "theme": { "ink": "#0A0F0D", "ink2": "#2B271C", "graphite": "#514331", "ash": "#B19569", "bone": "#F4F0E2", "signal": "#F2B65A", "ember": "#FFE3B0" },
+  "fonts": {
+    "display": { "family": "Bebas Neue", "file": "BebasNeue-Regular.ttf", "upper": true, "tracking": 1 },
+    "caption": { "family": "Bebas Neue", "file": "BebasNeue-Regular.ttf", "upper": true }
+  },
+  "captionStyle": "giant",
+  "transitions": ["glitch", "flash", "slats", "flash"],
+  "chrome": { "grid": false, "ticker": false, "brackets": true, "embers": false, "chapter": false },
+  "look": { "photoFilter": "saturate(1.12) contrast(1.08) sepia(0.12)", "photoDark": 0.7, "grain": 0.06, "vignette": 0.35, "bloom": 0.75, "halation": 0.35, "ca": 2 },
+  "punch": 0.09,
+  "music": { "mood": ["energetic", "bold"], "energyMin": 3, "preferred": ["trap-electro", "need-for-speed", "motivating"] },
+  "pacing": { "note": "Short punchy scenes (2–3 s) with hard glitch / flash cuts. Prefer big single-word titles and photo-heavy scenes.", "preferTemplates": ["statement", "gallery", "reveal", "stats", "cards", "outro"] },
+  "notes": [
+    "Titles: tall condensed caps, white, stacked tight (BEHIND / THE SCENE): statement lines of 1–2 words each.",
+    "Golden light-leak whiteout between sections → 'flash' transition + high bloom/halation.",
+    "Viewfinder brackets with REC dot fit the behind-the-camera feel; no grid, no ticker.",
+    "Copies the LOOK only: none of the reference's footage, the 'Zara Not Zero' wordmark, music or words are used."
+  ]
+}

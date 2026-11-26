@@ -1,0 +1,717 @@
+{
+  "_note": "Topic bank for the daily reel factory. status: 'new' | 'used' | 'pinned' | 'off'. facts = keys from brand/facts.json the script may use. The factory never repeats a topic within 30 days.",
+  "topics": [
+    {
+      "id": "invisible-safety",
+      "category": "Invisible Grill Technology",
+      "title": "Safety jo dikhti nahi",
+      "angle": "How a thin cable can be real safety",
+      "hook": "question",
+      "facts": [
+        "material",
+        "cableDiameterMm",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "used",
+      "usedOn": "2026-11-24"
+    },
+    {
+      "id": "ss316-vs-ss304",
+      "category": "Material Metallurgy & Coastal Climate",
+      "title": "SS 316 vs SS 304",
+      "angle": "Why molybdenum matters in monsoon and coastal air; why Top Grills refuses SS 304",
+      "hook": "myth",
+      "facts": [
+        "material",
+        "refusals"
+      ],
+      "status": "used",
+      "usedOn": "2026-11-25"
+    },
+    {
+      "id": "why-2-5mm",
+      "category": "Invisible Grill Technology",
+      "title": "2.5 mm, not 2.0 mm",
+      "angle": "Thicker cable carries about a third more load; why 2.0 mm is refused on balconies",
+      "hook": "number",
+      "facts": [
+        "cableDiameterMm",
+        "refusals"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "7x7-rope",
+      "category": "Invisible Grill Technology",
+      "title": "7x7 wire rope kya hota hai?",
+      "angle": "49 wires twisted into one cable, explained visually",
+      "hook": "question",
+      "facts": [
+        "cableConstruction",
+        "cableDiameterMm"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "430-kgf",
+      "category": "Invisible Grill Technology",
+      "title": "Ek line, 430 kgf",
+      "angle": "Load test visual: what 430 kgf per line means in daily life",
+      "hook": "number",
+      "facts": [
+        "breakingLoadKgfPerLine"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "anchor-12kn",
+      "category": "High-Rise Engineering",
+      "title": "Asli strength anchor mein hai",
+      "angle": "Concrete anchors with more than 12 kN pull-out force",
+      "hook": "myth",
+      "facts": [
+        "anchorPullOut",
+        "track"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "aluminium-track",
+      "category": "Invisible Grill Technology",
+      "title": "Track bhi utna hi zaroori",
+      "angle": "6063-T6 anodised aluminium track holds the system",
+      "hook": "question",
+      "facts": [
+        "track"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "20-year-life",
+      "category": "Material Metallurgy & Coastal Climate",
+      "title": "20 saal coastal air mein",
+      "angle": "Rated service life explained",
+      "hook": "number",
+      "facts": [
+        "ratedServiceLifeYears",
+        "material"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "monsoon-rust",
+      "category": "Material Metallurgy & Coastal Climate",
+      "title": "Monsoon aur jung",
+      "angle": "Why ordinary steel rusts in Gujarat monsoon and SS 316 does not",
+      "hook": "question",
+      "facts": [
+        "material",
+        "refusals"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "kids-balcony",
+      "category": "Child & Pet Safety",
+      "title": "Bachche aur balcony",
+      "angle": "Peace of mind when children play near the balcony",
+      "hook": "stop-scroll",
+      "facts": [
+        "breakingLoadKgfPerLine",
+        "material"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "pets-balcony",
+      "category": "Child & Pet Safety",
+      "title": "Pet parents, suniye",
+      "angle": "Cats and dogs on high balconies; safe without a cage look",
+      "hook": "stop-scroll",
+      "facts": [
+        "cableDiameterMm",
+        "breakingLoadKgfPerLine"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "toddler-window",
+      "category": "Child & Pet Safety",
+      "title": "Khidki ke paas toddler",
+      "angle": "Windows need safety too, not only balconies",
+      "hook": "question",
+      "facts": [
+        "uses"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "pigeons",
+      "category": "Avian Health & Pigeon Protection",
+      "title": "Kabootar se pareshaan?",
+      "angle": "Pigeon protection while keeping the balcony open",
+      "hook": "question",
+      "facts": [
+        "uses"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "pigeon-health",
+      "category": "Avian Health & Pigeon Protection",
+      "title": "Pigeon droppings aur health",
+      "angle": "Why keeping pigeons out matters for a clean, healthy home",
+      "hook": "myth",
+      "facts": [
+        "uses"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "view-open",
+      "category": "Unobstructed Views & Architectural Living",
+      "title": "View ko kaid mat kijiye",
+      "angle": "Safety with an unobstructed view",
+      "hook": "stop-scroll",
+      "facts": [
+        "cableDiameterMm"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "sunset-view",
+      "category": "Unobstructed Views & Architectural Living",
+      "title": "Sunset bina kisi rukawat ke",
+      "angle": "Evening on the balcony, nothing in the way",
+      "hook": "story",
+      "facts": [
+        "cableDiameterMm",
+        "material"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "architect-pick",
+      "category": "Unobstructed Views & Architectural Living",
+      "title": "Architects ki pasand",
+      "angle": "Minimal lines that keep the facade clean",
+      "hook": "question",
+      "facts": [
+        "material",
+        "track"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "villa-facade",
+      "category": "Unobstructed Views & Architectural Living",
+      "title": "Luxury villa, clean facade",
+      "angle": "Safety that does not change how the villa looks",
+      "hook": "story",
+      "facts": [
+        "uses",
+        "material"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "nets-vs-grills",
+      "category": "Safety Nets vs Invisible Grills",
+      "title": "Net ya invisible grill?",
+      "angle": "Compare a safety net with SS 316 cable: life, look, strength (no competitor names)",
+      "hook": "myth",
+      "facts": [
+        "ratedServiceLifeYears",
+        "breakingLoadKgfPerLine",
+        "material"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "net-sun-damage",
+      "category": "Safety Nets vs Invisible Grills",
+      "title": "Dhoop mein net ka kya hota hai?",
+      "angle": "Why steel lasts longer outdoors",
+      "hook": "question",
+      "facts": [
+        "ratedServiceLifeYears",
+        "material"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "fire-exit",
+      "category": "Building Bylaws & Fire Safety",
+      "title": "Fire safety aur grills",
+      "angle": "Why building rules care about openings (general awareness, no legal claims)",
+      "hook": "question",
+      "facts": [
+        "uses"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "society-rules",
+      "category": "Building Bylaws & Fire Safety",
+      "title": "Society rules aur facade",
+      "angle": "A uniform, clean look that suits apartment facades",
+      "hook": "question",
+      "facts": [
+        "material"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "rate-150",
+      "category": "Pricing & Quality Standards",
+      "title": "₹150 per sq ft, sabke liye",
+      "angle": "One published rate, no bargaining",
+      "hook": "number",
+      "facts": [
+        "ratePerSqFtInr",
+        "note"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "min-80sqft",
+      "category": "Pricing & Quality Standards",
+      "title": "Kitna kharcha aayega?",
+      "angle": "How the price is calculated per sq ft, minimum 80 sq ft",
+      "hook": "question",
+      "facts": [
+        "ratePerSqFtInr",
+        "minimumSqFt"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "site-assessment",
+      "category": "Pricing & Quality Standards",
+      "title": "₹2,500 ki site assessment, free",
+      "angle": "What happens in a site assessment, waived on approval",
+      "hook": "number",
+      "facts": [
+        "siteAssessment",
+        "process"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "written-spec",
+      "category": "Pricing & Quality Standards",
+      "title": "Kaam se pehle written specification",
+      "angle": "You get the spec in writing before work begins",
+      "hook": "story",
+      "facts": [
+        "process"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "named-installer",
+      "category": "Pricing & Quality Standards",
+      "title": "Aapka installer, naam ke saath",
+      "angle": "Named installer and laser-levelled fitting",
+      "hook": "story",
+      "facts": [
+        "process"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "serial-registered",
+      "category": "Pricing & Quality Standards",
+      "title": "Serial number wali installation",
+      "angle": "Every installation recorded against your address",
+      "hook": "question",
+      "facts": [
+        "process",
+        "warrantyType"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "warranty-7",
+      "category": "Pricing & Quality Standards",
+      "title": "7 saal ki warranty, aapke naam",
+      "angle": "Unconditional written warranty certificate",
+      "hook": "number",
+      "facts": [
+        "warrantyYears",
+        "warrantyType"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "high-rise-wind",
+      "category": "High-Rise Engineering",
+      "title": "15th floor pe hawa",
+      "angle": "High-rise balconies face strong wind; tensioned cables stay put",
+      "hook": "stop-scroll",
+      "facts": [
+        "breakingLoadKgfPerLine",
+        "anchorPullOut"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "high-rise-kids",
+      "category": "High-Rise Engineering",
+      "title": "High-rise flat, chhote bachche",
+      "angle": "Why height changes the safety question",
+      "hook": "question",
+      "facts": [
+        "breakingLoadKgfPerLine",
+        "cableDiameterMm"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "install-day",
+      "category": "Invisible Grill Technology",
+      "title": "Installation ka din",
+      "angle": "Step by step: track, anchors, cables, tension, check",
+      "hook": "story",
+      "facts": [
+        "process",
+        "track"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "tension-spacing",
+      "category": "Invisible Grill Technology",
+      "title": "Sahi doori, sahi tension",
+      "angle": "Why cable spacing and tension matter",
+      "hook": "question",
+      "facts": [
+        "cableDiameterMm"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "cleaning",
+      "category": "Invisible Grill Technology",
+      "title": "Saaf kaise karein?",
+      "angle": "Easy care: a cloth and water, no painting ever",
+      "hook": "question",
+      "facts": [
+        "material"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "no-paint",
+      "category": "Material Metallurgy & Coastal Climate",
+      "title": "Paint ki zaroorat hi nahi",
+      "angle": "Stainless steel needs no repainting",
+      "hook": "myth",
+      "facts": [
+        "material",
+        "ratedServiceLifeYears"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "myth-weak",
+      "category": "Invisible Grill Technology",
+      "title": "Myth: patli cable kamzor hoti hai",
+      "angle": "Bust the myth with 430 kgf and 7x7 construction",
+      "hook": "myth",
+      "facts": [
+        "breakingLoadKgfPerLine",
+        "cableConstruction"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "myth-cut",
+      "category": "Invisible Grill Technology",
+      "title": "Myth: koi bhi kaat dega",
+      "angle": "High-tensile steel rope vs a household tool (no exaggerated claims)",
+      "hook": "myth",
+      "facts": [
+        "cableConstruction",
+        "material"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "myth-rust",
+      "category": "Material Metallurgy & Coastal Climate",
+      "title": "Myth: steel hai toh jung lagega",
+      "angle": "Marine-grade SS 316 explained",
+      "hook": "myth",
+      "facts": [
+        "material"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "myth-costly",
+      "category": "Pricing & Quality Standards",
+      "title": "Myth: bahut mehenga hai",
+      "angle": "Transparent ₹150 per sq ft rate",
+      "hook": "myth",
+      "facts": [
+        "ratePerSqFtInr"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "school-safety",
+      "category": "Child & Pet Safety",
+      "title": "Schools mein safety",
+      "angle": "Corridors and balconies in schools",
+      "hook": "story",
+      "facts": [
+        "uses"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "hospital-corridor",
+      "category": "Unobstructed Views & Architectural Living",
+      "title": "Hospital corridors",
+      "angle": "Light and air for patients, with safety",
+      "hook": "story",
+      "facts": [
+        "uses"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "commercial",
+      "category": "Unobstructed Views & Architectural Living",
+      "title": "Offices aur commercial buildings",
+      "angle": "Clean facade for business buildings",
+      "hook": "story",
+      "facts": [
+        "uses"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "staircase",
+      "category": "Child & Pet Safety",
+      "title": "Staircase gaps",
+      "angle": "Open staircase sides made safe",
+      "hook": "question",
+      "facts": [
+        "uses"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "duplex",
+      "category": "Unobstructed Views & Architectural Living",
+      "title": "Duplex ka double-height view",
+      "angle": "Tall openings, one clean system",
+      "hook": "story",
+      "facts": [
+        "track",
+        "material"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "new-home",
+      "category": "Child & Pet Safety",
+      "title": "Naya ghar liya hai?",
+      "angle": "First thing to plan for a new flat's balcony",
+      "hook": "question",
+      "facts": [
+        "process",
+        "warrantyYears"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "hubs-gujarat",
+      "category": "Pricing & Quality Standards",
+      "title": "8 hubs, poora Gujarat",
+      "angle": "Surat, Ahmedabad, Gandhinagar, Vadodara, Rajkot, Morbi, Anand, Navsari",
+      "hook": "number",
+      "facts": [
+        "serviceHubs"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "surat",
+      "category": "Material Metallurgy & Coastal Climate",
+      "title": "Surat ki coastal hawa",
+      "angle": "Coastal city, coastal-grade steel",
+      "hook": "question",
+      "facts": [
+        "material",
+        "ratedServiceLifeYears",
+        "serviceHubs"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "ahmedabad-heat",
+      "category": "Material Metallurgy & Coastal Climate",
+      "title": "Ahmedabad ki garmi",
+      "angle": "Steel in strong sun and heat (no unverified temperature claims)",
+      "hook": "question",
+      "facts": [
+        "material"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "gift-city",
+      "category": "High-Rise Engineering",
+      "title": "Gandhinagar ke high-rises",
+      "angle": "Modern towers, modern safety",
+      "hook": "story",
+      "facts": [
+        "anchorPullOut",
+        "serviceHubs"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "how-to-book",
+      "category": "Pricing & Quality Standards",
+      "title": "Booking kaise karein?",
+      "angle": "Call or WhatsApp → site assessment → spec → install",
+      "hook": "question",
+      "facts": [
+        "process",
+        "phone"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "3-checks",
+      "category": "Pricing & Quality Standards",
+      "title": "Grill lagwane se pehle 3 sawaal",
+      "angle": "Ask about grade, thickness, warranty",
+      "hook": "list",
+      "facts": [
+        "material",
+        "cableDiameterMm",
+        "warrantyYears"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "5-reasons",
+      "category": "Invisible Grill Technology",
+      "title": "Invisible grill ke 5 fayde",
+      "angle": "View, safety, no rust, no paint, warranty",
+      "hook": "list",
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears",
+        "ratedServiceLifeYears"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "numbers-only",
+      "category": "Invisible Grill Technology",
+      "title": "Sirf numbers: 316, 2.5, 430, 7, 20",
+      "angle": "A fast countdown of the five key numbers",
+      "hook": "number",
+      "facts": [
+        "material",
+        "cableDiameterMm",
+        "breakingLoadKgfPerLine",
+        "warrantyYears",
+        "ratedServiceLifeYears"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "night-balcony",
+      "category": "Unobstructed Views & Architectural Living",
+      "title": "Raat ko balcony",
+      "angle": "City lights, nothing in the way",
+      "hook": "story",
+      "facts": [
+        "cableDiameterMm"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "plants-balcony",
+      "category": "Unobstructed Views & Architectural Living",
+      "title": "Plants wali balcony",
+      "angle": "Garden balcony, safe and open to sun",
+      "hook": "story",
+      "facts": [
+        "uses"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "elders",
+      "category": "Child & Pet Safety",
+      "title": "Ghar ke bade bhi safe",
+      "angle": "Peace of mind for elderly family members",
+      "hook": "story",
+      "facts": [
+        "breakingLoadKgfPerLine"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "laser-level",
+      "category": "Pricing & Quality Standards",
+      "title": "Laser-levelled fitting",
+      "angle": "Straight, even lines on every installation",
+      "hook": "question",
+      "facts": [
+        "process"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "what-is-it",
+      "category": "Invisible Grill Technology",
+      "title": "Invisible grill hota kya hai?",
+      "angle": "The basics in 45 seconds",
+      "hook": "question",
+      "facts": [
+        "material",
+        "cableDiameterMm",
+        "track"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "checklist",
+      "category": "Pricing & Quality Standards",
+      "title": "Quality checklist",
+      "angle": "SS 316 ✓ 2.5 mm ✓ 7x7 ✓ written spec ✓ warranty ✓",
+      "hook": "list",
+      "facts": [
+        "material",
+        "cableDiameterMm",
+        "cableConstruction",
+        "process",
+        "warrantyYears"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "rain-day",
+      "category": "Material Metallurgy & Coastal Climate",
+      "title": "Baarish ka din",
+      "angle": "Rain on the cables, nothing changes",
+      "hook": "story",
+      "facts": [
+        "material",
+        "ratedServiceLifeYears"
+      ],
+      "status": "new"
+    }
+  ]
+}

@@ -1,0 +1,158 @@
+// Shared UI: API client, icons, modal, confirm, toasts, small components.
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+
+// ------------------------------------------------------------------ API
+export async function api<T = any>(path: string, opts: { method?: string; body?: any; form?: FormData } = {}): Promise<T> {
+  const r = await fetch(`/api${path}`, {
+    method: opts.method ?? (opts.body || opts.form ? 'POST' : 'GET'),
+    headers: opts.body ? { 'content-type': 'application/json' } : undefined,
+    body: opts.form ?? (opts.body ? JSON.stringify(opts.body) : undefined),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error ?? `Request failed (${r.status})`);
+  return data as T;
+}
+export const media = (rel?: string | null) => (rel ? `/media/${rel.split('/').map(encodeURIComponent).join('/')}` : '');
+
+/** Load data from the API; reload() to refresh; polls when `every` ms is given. */
+export function useApi<T>(path: string | null, every?: number) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const reload = useCallback(async () => {
+    if (!path) return;
+    try { setData(await api<T>(path)); setError(null); } catch (e) { setError((e as Error).message); }
+  }, [path]);
+  useEffect(() => {
+    reload();
+    if (!every) return;
+    const id = setInterval(reload, every);
+    return () => clearInterval(id);
+  }, [reload, every]);
+  return { data, error, reload, setData };
+}
+
+// ------------------------------------------------------------------ toasts
+type Toast = { id: number; text: string; kind: 'ok' | 'err' | 'info' };
+const ToastCtx = createContext<(text: string, kind?: Toast['kind']) => void>(() => {});
+export const useToast = () => useContext(ToastCtx);
+export function ToastHost({ children }: { children: React.ReactNode }) {
+  const [list, setList] = useState<Toast[]>([]);
+  const push = useCallback((text: string, kind: Toast['kind'] = 'ok') => {
+    const id = Date.now() + Math.random();
+    setList((l) => [...l, { id, text, kind }]);
+    setTimeout(() => setList((l) => l.filter((t) => t.id !== id)), 4200);
+  }, []);
+  return (
+    <ToastCtx.Provider value={push}>
+      {children}
+      <div className="toasts">{list.map((t) => <div key={t.id} className={`toast ${t.kind}`}>{t.text}</div>)}</div>
+    </ToastCtx.Provider>
+  );
+}
+
+// ------------------------------------------------------------------ modal + confirm
+export function Modal({ title, onClose, children, wide, footer }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean; footer?: React.ReactNode }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose]);
+  return (
+    <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`card modal ${wide ? 'wide' : ''}`} role="dialog" aria-label={title}>
+        <div className="row between" style={{ marginBottom: 14 }}>
+          <h3 style={{ margin: 0 }}>{title}</h3>
+          <button className="btn ghost sm" onClick={onClose} aria-label="Close"><I.x /></button>
+        </div>
+        {children}
+        {footer && <div className="row" style={{ justifyContent: 'flex-end', marginTop: 18 }}>{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+const ConfirmCtx = createContext<(q: { title: string; text: string; ok?: string; danger?: boolean }) => Promise<boolean>>(async () => false);
+export const useConfirm = () => useContext(ConfirmCtx);
+export function ConfirmHost({ children }: { children: React.ReactNode }) {
+  const [q, setQ] = useState<{ title: string; text: string; ok?: string; danger?: boolean } | null>(null);
+  const res = useRef<((v: boolean) => void) | undefined>(undefined);
+  const ask = useCallback((x: NonNullable<typeof q>) => new Promise<boolean>((r) => { res.current = r; setQ(x); }), []);
+  const done = (v: boolean) => { res.current?.(v); setQ(null); };
+  return (
+    <ConfirmCtx.Provider value={ask}>
+      {children}
+      {q && (
+        <Modal title={q.title} onClose={() => done(false)} footer={<>
+          <button className="btn ghost" onClick={() => done(false)}>Cancel</button>
+          <button className={`btn ${q.danger ? 'danger' : 'primary'}`} onClick={() => done(true)}>{q.ok ?? 'OK'}</button>
+        </>}>
+          <p className="muted" style={{ margin: 0, lineHeight: 1.6 }}>{q.text}</p>
+        </Modal>
+      )}
+    </ConfirmCtx.Provider>
+  );
+}
+
+// ------------------------------------------------------------------ small components
+export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  return <div className="field"><label>{label}</label>{children}{hint && <span className="hint">{hint}</span>}</div>;
+}
+export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label?: string }) {
+  return <button type="button" className={`toggle ${on ? 'on' : ''}`} aria-pressed={on} aria-label={label} onClick={() => onChange(!on)} />;
+}
+const STATUS: Record<string, [string, string]> = {
+  ready: ['Ready to review', 'acc'], approved: ['Approved', 'ok'], posted: ['Posted', 'info'], rejected: ['Rejected', 'bad'],
+  'changes-requested': ['Changes requested', 'warn'], 'needs-voice': ['Needs voice', 'warn'], 'voice-received': ['Voice received', 'info'],
+  rendering: ['Rendering', 'info'], draft: ['Draft', 'plain'], queued: ['Queued', 'plain'], failed: ['Failed', 'bad'], done: ['Done', 'ok'],
+  analysing: ['Analysing', 'info'], 'needs-script': ['Writing script', 'info'], invalid: ['Needs fixing', 'bad'], 'stills-ready': ['Stills ready', 'info'], running: ['Running', 'info'], waiting: ['Waiting', 'warn'], 'needs-claude': ['Claude will fix', 'info'], new: ['New', 'acc'], used: ['Used', 'plain'], pinned: ['Pinned', 'warn'], off: ['Off', 'bad'], 'render-queued': ['Render queued', 'info'], stopped: ['Stopped', 'warn'], interrupted: ['Interrupted', 'warn'],
+};
+export const statusLabel = (s: string) => STATUS[s]?.[0] ?? s;
+export function Status({ s }: { s?: string }) {
+  const [t, k] = STATUS[s ?? 'draft'] ?? [s ?? 'unknown', 'plain'];
+  return <span className={`chip ${k}`}>{t}</span>;
+}
+export function Empty({ icon, title, text, action }: { icon?: React.ReactNode; title: string; text?: string; action?: React.ReactNode }) {
+  return <div className="empty">{icon ?? <I.inbox />}<div style={{ fontWeight: 700, color: 'var(--text)' }}>{title}</div>{text && <p style={{ margin: '6px 0 14px' }}>{text}</p>}{action}</div>;
+}
+export const Spinner = () => <span className="spin" />;
+export function fmtDate(s?: string) {
+  if (!s) return '';
+  const d = new Date(s);
+  return isNaN(+d) ? s : d.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+export async function copy(text: string, toast: (t: string, k?: any) => void, what = 'Copied') {
+  try { await navigator.clipboard.writeText(text); toast(what); } catch { toast('Could not copy. Select the text and press Ctrl+C.', 'err'); }
+}
+
+// ------------------------------------------------------------------ icons (stroke, 24px grid)
+const ico = (d: React.ReactNode) => (p: React.SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" {...p}>{d}</svg>
+);
+export const I = {
+  home: ico(<><path d="M3 11l9-7 9 7" /><path d="M5 10v10h14V10" /></>),
+  check: ico(<path d="M5 12l5 5 9-10" />),
+  film: ico(<><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4" /></>),
+  list: ico(<><path d="M8 6h13M8 12h13M8 18h13" /><circle cx="4" cy="6" r="1" /><circle cx="4" cy="12" r="1" /><circle cx="4" cy="18" r="1" /></>),
+  chart: ico(<><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>),
+  layers: ico(<><path d="M12 3l9 5-9 5-9-5 9-5z" /><path d="M3 13l9 5 9-5" /></>),
+  wand: ico(<><path d="M15 4l5 5L9 20l-5-5L15 4z" /><path d="M5 3v3M3.5 4.5h3M19 15v3M17.5 16.5h3" /></>),
+  shield: ico(<><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z" /></>),
+  gear: ico(<><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z" /></>),
+  key: ico(<><circle cx="8" cy="15" r="4" /><path d="M11 12l9-9M17 6l3 3M14 9l2 2" /></>),
+  plus: ico(<path d="M12 5v14M5 12h14" />),
+  x: ico(<path d="M6 6l12 12M18 6L6 18" />),
+  edit: ico(<><path d="M4 20h4L19 9l-4-4L4 16v4z" /></>),
+  trash: ico(<><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></>),
+  play: ico(<path d="M7 4l13 8-13 8V4z" />),
+  download: ico(<><path d="M12 4v11M7 10l5 5 5-5M4 20h16" /></>),
+  copy: ico(<><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a1 1 0 00-1-1H5a1 1 0 00-1 1v10a1 1 0 001 1h3" /></>),
+  upload: ico(<><path d="M12 20V9M7 14l5-5 5 5M4 4h16" /></>),
+  mic: ico(<><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0014 0M12 18v3" /></>),
+  bolt: ico(<path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" />),
+  refresh: ico(<><path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7" /></>),
+  inbox: ico(<><path d="M3 13l3-8h12l3 8v6H3v-6z" /><path d="M3 13h5l1 3h6l1-3h5" /></>),
+  clock: ico(<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>),
+  pin: ico(<><path d="M9 4h6l-1 6 4 3H6l4-3-1-6zM12 13v8" /></>),
+  eye: ico(<><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>),
+  test: ico(<><path d="M9 3h6M10 3v6L4 19a1.5 1.5 0 001.3 2h13.4a1.5 1.5 0 001.3-2L14 9V3" /></>),
+};

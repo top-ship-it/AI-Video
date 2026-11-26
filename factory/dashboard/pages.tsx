@@ -1,0 +1,717 @@
+// Dashboard pages.
+import React, { useEffect, useRef, useState } from 'react';
+import { api, copy, Empty, Field, fmtDate, I, media, Modal, Spinner, Status, statusLabel, Toggle, useApi, useConfirm, useToast } from './ui';
+
+export type Go = (route: string) => void;
+
+/** Run an API action; show `ok` when it worked and the error message when it failed (never fail silently). */
+async function attempt(toast: (t: string, k?: any) => void, fn: () => Promise<unknown>, ok?: string) {
+  try { await fn(); if (ok) toast(ok); return true; } catch (e) { toast((e as Error).message, 'err'); return false; }
+}
+/** Only the parts of `b` that differ from `a` (so a page saves just what it changed). */
+function changes(a: any, b: any): any {
+  if (JSON.stringify(a) === JSON.stringify(b)) return undefined;
+  if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+    const o: any = {};
+    for (const k of Object.keys(b)) { const d = changes(a[k], b[k]); if (d !== undefined) o[k] = d; }
+    return o;
+  }
+  return b;
+}
+
+// ================================================================== OVERVIEW
+export function Overview({ go }: { go: Go }) {
+  const { data, reload } = useApi<any>('/overview', 15000);
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  if (!data) return <Loading />;
+  const s = data.settings ?? {};
+  const el = data.eleven ?? {};
+  const latest = data.latest;
+  const pct = el.ok ? Math.round((el.left / el.limit) * 100) : 0;
+  const queueNow = async () => {
+    setBusy(true);
+    try {
+      await api('/queue', { body: {} });
+      try { await api('/engine/run', { body: {} }); toast('Claude started making the reel. Follow it on the Claude engine page.'); }
+      catch { toast('Added to the queue. It is made on the next scheduled run (log in to Claude Code to start it right away).'); }
+      reload();
+    } catch (e) { toast((e as Error).message, 'err'); }
+    setBusy(false);
+  };
+  return (
+    <>
+      <Head title="Good to see you 👋" sub="Your Top Grills reel factory at a glance." right={<button className="btn primary" onClick={queueNow} disabled={busy}><I.bolt /> Make a reel now</button>} />
+      <div className="grid g4">
+        <Kpi v={data.counts.reels} l="Reels made" ico={<I.film />} />
+        <Kpi v={data.counts.approved} l="Approved / posted" ico={<I.check />} />
+        <Kpi v={data.counts.waiting} l="Waiting for you" ico={<I.inbox />} />
+        <Kpi v={data.counts.topicsNew} l="Fresh topics left" ico={<I.list />} />
+      </div>
+      <div className="grid g3" style={{ marginTop: 18 }}>
+        <div className="card span2">
+          <h3><I.film /> Latest reel <small>{fmtDate(latest?.createdAt)}</small></h3>
+          {latest ? (
+            <div className="reel-hero">
+              <div className="phone" style={{ cursor: 'pointer' }} onClick={() => go(`reel/${latest.id}`)}>
+                <img src={media(latest.files?.poster)} alt={latest.title} />
+                <div className="over"><Status s={latest.status} /></div>
+              </div>
+              <div className="stack">
+                <div style={{ fontSize: 24, fontWeight: 800 }}>{latest.title}</div>
+                <div className="row">
+                  {latest.spec && <span className="chip plain">{latest.spec.scenes} scenes</span>}
+                  {latest.spec?.theme && <span className="chip plain">Theme: {String(latest.spec.theme)}</span>}
+                  {latest.durationSec && <span className="chip plain">{Math.round(latest.durationSec)} s</span>}
+                </div>
+                <p className="muted" style={{ lineHeight: 1.6, margin: '4px 0' }}>{latest.voiceText?.replace(/\[[^\]]*\]|\*/g, '').slice(0, 220)}…</p>
+                <div className="row"><button className="btn primary" onClick={() => go(`reel/${latest.id}`)}><I.eye /> Open & review</button>
+                  {latest.files?.instagram && <a className="btn" href={media(latest.files.instagram)} download><I.download /> Instagram file</a>}</div>
+              </div>
+            </div>
+          ) : <Empty title="No reels yet" text="Press “Make a reel now” or wait for the next scheduled run." />}
+        </div>
+        <div className="card">
+          <h3><I.mic /> ElevenLabs credits <small>{el.tier ? `${el.tier} plan` : ''}</small></h3>
+          {el.ok ? (
+            <div className="row" style={{ gap: 18, alignItems: 'center' }}>
+              <div className="ring" style={{ ['--p' as any]: pct }}><div><b>{el.left.toLocaleString('en-IN')}</b><span>of {el.limit.toLocaleString('en-IN')}</span></div></div>
+              <div className="stack" style={{ gap: 6 }}>
+                <div><b>≈ {el.reelsLeft}</b> <span className="muted">reels left</span></div>
+                <div className="muted">Resets {el.resetsOn}</div>
+                <button className="btn sm" onClick={() => go('keys')}><I.key /> Manage keys</button>
+              </div>
+            </div>
+          ) : <div className="note warn">{el.error ?? 'Not connected'}. <a href="#keys" onClick={(e) => { e.preventDefault(); go('keys'); }}>Add your key</a></div>}
+        </div>
+        <div className="card">
+          <h3><I.clock /> Automation</h3>
+          <div className="stack">
+            <div className="row between"><span className="muted">Status</span>{s.automation?.enabled ? <span className="chip ok">On</span> : <span className="chip warn">Paused</span>}</div>
+            <div className="row between"><span className="muted">Runs at</span><b>{s.automation?.runTime}</b></div>
+            <div className="row between"><span className="muted">How often</span><b>{freqLabel(s.automation?.frequency)}</b></div>
+            <div className="row between"><span className="muted">Voice</span><b>{s.voice?.mode === 'api' ? 'Automatic (API)' : 'You record on website'}</b></div>
+            <button className="btn sm" onClick={() => go('automation')}><I.gear /> Settings</button>
+          </div>
+        </div>
+        <Disk />
+        <div className="card span2">
+          <h3><I.list /> Queue <small>{data.queue.length} waiting</small></h3>
+          {data.current && <RunSteps run={data.current} />}
+          {data.queue.length ? (
+            <div className="stack">{data.queue.map((q: any, i: number) => <div key={i} className="row between"><span><b>{jobLabel(q)}</b> <span className="muted">· {fmtDate(q.requestedAt)}</span></span><Status s={q.status} /></div>)}</div>
+          ) : !data.current && <p className="muted" style={{ margin: 0 }}>Nothing waiting. The factory runs on schedule, or press “Make a reel now”.</p>}
+        </div>
+      </div>
+    </>
+  );
+}
+/** Disk space: warns early, and frees the masters of reels posted a while ago (Instagram / YouTube files stay). */
+function Disk() {
+  const { data, reload } = useApi<any>('/storage', 5 * 60_000);
+  const toast = useToast(); const confirm = useConfirm();
+  const [busy, setBusy] = useState(false);
+  if (!data) return <div className="card"><h3><I.layers /> Disk</h3><div className="row"><Spinner /> <span className="muted">Measuring…</span></div></div>;
+  const low = data.freeGB < 15, critical = data.freeGB < 5;
+  const free = async () => {
+    if (!(await confirm({ title: `Free ${data.removableGB} GB?`, text: `Deletes the full-quality master (and sound mix) of ${new Set(data.removable.map((r: any) => r.reel)).size} reel(s) posted more than ${data.keepMasterDays} days ago. Their Instagram and YouTube files stay. This can't be undone.`, ok: 'Free up space', danger: true }))) return;
+    setBusy(true);
+    await attempt(toast, () => api('/storage', { body: {} }), 'Space freed');
+    setBusy(false); reload();
+  };
+  return (
+    <div className="card">
+      <h3><I.layers /> Disk <small>{data.reelsGB} GB in reels</small></h3>
+      <div className="stack" style={{ gap: 8 }}>
+        <div className="row between"><span className="muted">Free space</span><b style={{ color: critical ? 'var(--bad)' : low ? 'var(--warn)' : undefined }}>{data.freeGB} GB</b></div>
+        {low && <div className={`note ${critical ? 'warn' : ''}`} style={{ fontSize: 12.5 }}>{critical ? 'Renders stop below 5 GB.' : 'Getting low: each reel needs about 0.7 GB.'}</div>}
+        {data.removableGB > 0
+          ? <button className="btn sm" disabled={busy} onClick={free}><I.trash /> Free {data.removableGB} GB (old masters)</button>
+          : <p className="dim" style={{ margin: 0, fontSize: 12.5 }}>Masters of posted reels can be removed {data.keepMasterDays} days after posting.</p>}
+        {data.otherFolders?.length > 0 && <details><summary className="muted" style={{ fontSize: 12.5, cursor: 'pointer' }}>Other big folders ({data.otherFolders.reduce((a: number, f: any) => a + f.gb, 0).toFixed(1)} GB)</summary>
+          <div className="stack" style={{ gap: 4, marginTop: 6 }}>{data.otherFolders.map((f: any) => <div key={f.folder} style={{ fontSize: 12.5 }}><span className="mono">{f.folder}</span> · <b>{f.gb} GB</b><div className="dim">{f.what}. Delete it yourself if you don't need it.</div></div>)}</div></details>}
+      </div>
+    </div>
+  );
+}
+const freqLabel = (f?: string) => ({ daily: 'Every day', 'every-2-days': 'Every 2nd day', 'every-3-days': 'Every 3rd day', weekly: 'Once a week' } as any)[f ?? ''] ?? f ?? '—';
+const jobLabel = (q: any) => q.type === 'reel' ? `New reel${q.topic ? `: ${q.topic}` : ''}` : q.type === 'fix' ? `Fix: ${q.reel}` : q.type === 'continue' ? `Continue after voice: ${q.reel}` : q.type === 'style-clone' ? `Style Clone: ${q.style}` : q.type;
+
+function RunSteps({ run }: { run: any }) {
+  return (
+    <div className="steps" style={{ marginBottom: 12 }}>
+      {(run.steps ?? []).map((st: any, i: number) => (
+        <div key={i} className="step">
+          <span className={`dot ${st.status === 'done' ? 'done' : st.status === 'running' ? 'run' : st.status === 'failed' ? 'fail' : ''}`}>{st.status === 'done' ? '✓' : ''}</span>
+          <span>{st.name}{st.note && <span className="muted"> · {st.note}</span>}</span>
+          <span className="muted mono">{st.status}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ================================================================== REEL DETAIL / REVIEW
+export function ReelPage({ id, go }: { id: string; go: Go }) {
+  const { data: r, reload } = useApi<any>(`/reels/${id}`);
+  const toast = useToast(); const confirm = useConfirm();
+  const [note, setNote] = useState('');
+  const [modal, setModal] = useState<null | 'changes' | 'still'>(null);
+  const [still, setStill] = useState('');
+  if (!r) return <Loading />;
+  const setStatus = async (status: string, n = '') => {
+    try { await api(`/reels/${id}/status`, { body: { status, note: n } }); toast(`Marked as ${status.replace('-', ' ')}`); setModal(null); setNote(''); reload(); }
+    catch (e) { toast((e as Error).message, 'err'); }
+  };
+  const caption = (r.post.split(/^## Instagram caption\s*$/m)[1] ?? '').split(/^## /m)[0]?.trim() ?? '';
+  return (
+    <>
+      <Head title={r.title} sub={<span className="row"><Status s={r.status} /> <span className="muted">{fmtDate(r.createdAt)}</span></span>}
+        right={<button className="btn ghost" onClick={() => go('reels')}>← All reels</button>} />
+      <div className="grid g3">
+        <div className="card" style={{ display: 'grid', placeItems: 'center' }}>
+          {r.files?.instagram ? <video className="phone player" src={media(r.files.instagram)} poster={media(r.files.poster)} controls playsInline style={{ width: '100%' }} />
+            : r.files?.poster ? <div className="phone"><img src={media(r.files.poster)} alt="" /></div> : <Empty title="No video yet" />}
+        </div>
+        <div className="span2 stack" style={{ gap: 18 }}>
+          {r.status === 'needs-voice' && <VoiceStep r={r} onDone={reload} />}
+          <div className="card">
+            <h3><I.check /> Your decision</h3>
+            {!r.files?.instagram && <p className="muted" style={{ margin: '0 0 12px', fontSize: 13.5 }}>There is no finished video yet, so it can't be approved or marked as posted.</p>}
+            <div className="row">
+              <button className="btn ok" disabled={!r.files?.instagram || r.status === 'approved'} onClick={() => setStatus('approved')}><I.check /> Approve</button>
+              <button className="btn" onClick={() => setModal('changes')}><I.edit /> Request changes</button>
+              <button className="btn" disabled={!r.files?.instagram || r.status === 'posted'} onClick={async () => { if (await confirm({ title: 'Mark as posted?', text: 'Do this after you have uploaded it to Instagram yourself.', ok: 'Mark as posted' })) setStatus('posted', 'Posted manually'); }}><I.upload /> Mark as posted</button>
+              <button className="btn danger" disabled={r.status === 'rejected'} onClick={async () => { if (await confirm({ title: 'Reject this reel?', text: 'It will not be posted. The factory moves on to new reels.', ok: 'Reject', danger: true })) setStatus('rejected'); }}><I.x /> Reject</button>
+            </div>
+            <div className="sep" />
+            <div className="row">
+              {r.files?.instagram && <a className="btn sm" href={media(r.files.instagram)} download><I.download /> Instagram (30 fps)</a>}
+              {r.files?.youtube && <a className="btn sm" href={media(r.files.youtube)} download><I.download /> YouTube Shorts</a>}
+              {r.files?.master && <a className="btn sm" href={media(r.files.master)} download><I.download /> Master</a>}
+            </div>
+          </div>
+          {caption && <div className="card"><h3><I.copy /> Instagram caption <small><button className="btn sm" onClick={() => copy(caption, toast, 'Caption copied')}><I.copy /> Copy</button></small></h3><div className="script">{caption}</div></div>}
+          <div className="grid g2">
+            <div className="card"><h3><I.mic /> Voice script <small><button className="btn sm" onClick={() => copy(r.voiceText, toast, 'Script copied')}><I.copy /> Copy</button></small></h3><div className="script">{r.voiceText || 'No script yet'}</div></div>
+            <div className="card">
+              <h3><I.layers /> Recipe</h3>
+              {r.spec ? <div className="stack" style={{ gap: 8 }}>
+                <Line k="Theme" v={String(r.spec.theme ?? '—')} /><Line k="Format" v={r.spec.format ?? '—'} /><Line k="Hook" v={r.spec.hook ?? '—'} />
+                <Line k="Music" v={(r.spec.music ?? '—').split('/').pop()} /><Line k="Topic" v={r.topic ?? '—'} />
+                <div className="row" style={{ marginTop: 4 }}>{r.spec.plates.map((p: string, i: number) => <span key={i} className="chip plain">{i + 1}. {p}</span>)}</div>
+              </div> : <p className="muted">No spec</p>}
+            </div>
+          </div>
+          {r.stills.length > 0 && <div className="card"><h3><I.eye /> QA stills <small>one per scene</small></h3>
+            <div className="stills">{r.stills.map((s: string) => <img key={s} src={media(s)} alt="" onClick={() => { setStill(s); setModal('still'); }} />)}</div></div>}
+          {r.statusHistory?.length > 0 && <div className="card"><h3><I.clock /> History</h3>
+            <div className="stack">{[...r.statusHistory].reverse().map((h: any, i: number) => <div key={i} className="row"><Status s={h.status} /><span className="muted">{fmtDate(h.at)}</span>{h.note && <span>· {h.note}</span>}</div>)}</div></div>}
+        </div>
+      </div>
+      {modal === 'changes' && (
+        <Modal title="What should change?" onClose={() => setModal(null)} footer={<><button className="btn ghost" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" disabled={!note.trim()} onClick={() => setStatus('changes-requested', note.trim())}>Send to the factory</button></>}>
+          <Field label="Describe it like you would to an editor" hint="Example: The hook is slow, make the first 2 seconds punchier and use the villa photo.">
+            <textarea className="textarea" autoFocus value={note} onChange={(e) => setNote(e.target.value)} />
+          </Field>
+        </Modal>
+      )}
+      {modal === 'still' && <Modal title="Still" wide onClose={() => setModal(null)}><img src={media(still)} style={{ width: '100%', maxHeight: '75vh', objectFit: 'contain', borderRadius: 14 }} alt="" /></Modal>}
+    </>
+  );
+}
+const Line = ({ k, v }: { k: string; v: string }) => <div className="row between"><span className="muted">{k}</span><b>{v}</b></div>;
+
+function VoiceStep({ r, onDone }: { r: any; onDone: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const upload = async (f: File) => {
+    const fd = new FormData(); fd.append('file', f);
+    setBusy(true);
+    try { await api(`/reels/${r.id}/voice`, { form: fd }); toast('Voice received. The factory will finish the reel.'); onDone(); } catch (e) { toast((e as Error).message, 'err'); }
+    setBusy(false);
+  };
+  return (
+    <div className="card" style={{ borderColor: 'rgba(251,191,36,0.4)' }}>
+      <h3><I.mic /> Record the voice (2 minutes)</h3>
+      <ol className="muted" style={{ lineHeight: 1.9, margin: '0 0 12px', paddingLeft: 20 }}>
+        <li>Copy the script <button className="btn sm" onClick={() => copy(r.voiceText.replace(/\*/g, ''), toast, 'Script copied')}><I.copy /> Copy</button></li>
+        <li>Open <a href="https://elevenlabs.io/app/speech-synthesis/text-to-speech" target="_blank" rel="noreferrer">ElevenLabs text to speech</a>, pick <b>Raju - Classic Ad Narrator</b>, paste, generate, download.</li>
+        <li>Drop the MP3 here:</li>
+      </ol>
+      <DropZone accept=".mp3,.wav,audio/*" label={busy ? 'Uploading…' : 'Drop the voice MP3 here, or click to choose'} onFile={upload} />
+    </div>
+  );
+}
+
+// ================================================================== LIBRARY
+export function Library({ go }: { go: Go }) {
+  const { data } = useApi<any[]>('/reels', 30000);
+  const [f, setF] = useState('all');
+  if (!data) return <Loading />;
+  const list = data.filter((r) => f === 'all' || r.status === f);
+  const statuses = [...new Set(data.map((r) => r.status).filter(Boolean))].sort();
+  return (
+    <>
+      <Head title="All reels" sub="Everything the factory has made, newest first." right={
+        <select className="select" style={{ width: 200 }} value={f} onChange={(e) => setF(e.target.value)}>
+          <option value="all">All statuses ({data.length})</option>{statuses.map((s) => <option key={s} value={s}>{statusLabel(s)} ({data.filter((r) => r.status === s).length})</option>)}
+        </select>} />
+      {list.length ? <div className="reel-grid">{list.map((r) => (
+        <div key={r.id} className="card reel-card" onClick={() => go(`reel/${r.id}`)}>
+          <div className="phone">{r.files?.poster ? <img src={media(r.files.poster)} alt="" /> : <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}><I.film style={{ width: 40, height: 40 }} /></div>}<div className="over"><Status s={r.status} /></div></div>
+          <div className="t">{r.title}</div><div className="d">{fmtDate(r.createdAt)}</div>
+        </div>))}</div> : <div className="card"><Empty title="No reels match" /></div>}
+    </>
+  );
+}
+
+// ================================================================== TOPICS
+const CATS = ['Invisible Grill Technology', 'Material Metallurgy & Coastal Climate', 'Child & Pet Safety', 'Avian Health & Pigeon Protection', 'Unobstructed Views & Architectural Living', 'Safety Nets vs Invisible Grills', 'Building Bylaws & Fire Safety', 'Pricing & Quality Standards', 'High-Rise Engineering'];
+const HOOKS = ['question', 'number', 'myth', 'stop-scroll', 'story', 'list'];
+export function Topics() {
+  const { data, reload } = useApi<any>('/topics');
+  const { data: settings } = useApi<any>('/settings');
+  const toast = useToast(); const confirm = useConfirm();
+  const [q, setQ] = useState(''); const [cat, setCat] = useState('all'); const [edit, setEdit] = useState<any | null>(null);
+  if (!data) return <Loading />;
+  const list = data.topics.filter((t: any) => (cat === 'all' || t.category === cat) && (t.title + t.angle).toLowerCase().includes(q.toLowerCase()));
+  const save = async (t: any) => {
+    try {
+      if (t.id) await api(`/topics/${t.id}`, { method: 'PUT', body: t }); else await api('/topics', { body: t });
+      toast(t.id ? 'Topic saved' : 'Topic added'); setEdit(null); reload();
+    } catch (e) { toast((e as Error).message, 'err'); }
+  };
+  const del = async (t: any) => { if (await confirm({ title: 'Delete topic?', text: `“${t.title}” will be removed from the topic bank.`, ok: 'Delete', danger: true })) { await attempt(toast, () => api(`/topics/${t.id}`, { method: 'DELETE' }), 'Topic deleted'); reload(); } };
+  const setSt = async (t: any, status: string) => { await attempt(toast, () => api(`/topics/${t.id}`, { method: 'PUT', body: { status } }), status === 'pinned' ? 'Pinned: this topic is made next' : 'Unpinned'); reload(); };
+  const makeNow = (t: any) => attempt(toast, () => api('/queue', { body: { topic: t.id } }), `Queued a reel about “${t.title}”`);
+  return (
+    <>
+      <Head title="Topic bank" sub={`${data.topics.length} topics · ${data.topics.filter((t: any) => t.status === 'new' || t.status === 'pinned').length} still fresh. The factory never repeats a topic within ${settings?.variety?.topicCooldownDays ?? 30} days.`}
+        right={<button className="btn primary" onClick={() => setEdit({ title: '', category: CATS[0], angle: '', hook: 'question', facts: [], status: 'new' })}><I.plus /> Add topic</button>} />
+      <div className="card">
+        <div className="row" style={{ marginBottom: 12 }}>
+          <input className="input" style={{ maxWidth: 320 }} placeholder="Search topics…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <select className="select" style={{ maxWidth: 320 }} value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">All categories</option>{CATS.map((c) => <option key={c}>{c}</option>)}</select>
+        </div>
+        <div style={{ overflowX: 'auto' }}>
+          <table className="table">
+            <thead><tr><th>Topic</th><th>Category</th><th>Hook</th><th>Status</th><th style={{ textAlign: 'right' }}>Actions</th></tr></thead>
+            <tbody>{list.map((t: any) => (
+              <tr key={t.id}>
+                <td style={{ minWidth: 260 }}><b>{t.title}</b><div className="muted" style={{ fontSize: 13, marginTop: 3 }}>{t.angle}</div></td>
+                <td className="muted" style={{ fontSize: 13, minWidth: 140 }}>{t.category}</td>
+                <td><span className="chip plain">{t.hook}</span></td>
+                <td><Status s={t.status} />{t.usedOn && <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>used {t.usedOn}</div>}</td>
+                <td><div className="row" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
+                  <button className="btn sm" title="Make a reel about this now" onClick={() => makeNow(t)}><I.bolt /></button>
+                  <button className="btn sm" title={t.status === 'pinned' ? 'Unpin' : 'Pin: make this one next'} onClick={() => setSt(t, t.status === 'pinned' ? 'new' : 'pinned')}><I.pin /></button>
+                  <button className="btn sm" title="Edit" onClick={() => setEdit({ ...t })}><I.edit /></button>
+                  <button className="btn sm danger" title="Delete" onClick={() => del(t)}><I.trash /></button>
+                </div></td>
+              </tr>))}</tbody>
+          </table>
+          {!list.length && <Empty title="No topics match" />}
+        </div>
+      </div>
+      {edit && (
+        <Modal title={edit.id ? 'Edit topic' : 'Add topic'} onClose={() => setEdit(null)} footer={<><button className="btn ghost" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary" disabled={!edit.title.trim()} onClick={() => save(edit)}>Save</button></>}>
+          <div className="stack" style={{ gap: 14 }}>
+            <Field label="Title (what the reel is about)"><input className="input" autoFocus value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} placeholder="e.g. Kabootar se pareshaan?" /></Field>
+            <Field label="Angle" hint="One sentence: what should the viewer learn?"><textarea className="textarea" style={{ minHeight: 70 }} value={edit.angle} onChange={(e) => setEdit({ ...edit, angle: e.target.value })} /></Field>
+            <div className="grid g2">
+              <Field label="Category"><select className="select" value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value })}>{CATS.map((c) => <option key={c}>{c}</option>)}</select></Field>
+              <Field label="Hook style"><select className="select" value={edit.hook} onChange={(e) => setEdit({ ...edit, hook: e.target.value })}>{HOOKS.map((c) => <option key={c}>{c}</option>)}</select></Field>
+            </div>
+            <Field label="Status"><select className="select" value={edit.status} onChange={(e) => setEdit({ ...edit, status: e.target.value })}>{['new', 'pinned', 'used', 'off'].map((c) => <option key={c}>{c}</option>)}</select></Field>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+// ================================================================== VARIETY
+export function Variety() {
+  const { data } = useApi<any>('/variety');
+  const { data: next, reload: again, error } = useApi<any>('/suggest');
+  const toast = useToast();
+  if (!data) return <Loading />;
+  const block = (title: string, m: Record<string, number>) => {
+    const entries = Object.entries(m).sort((a, b) => b[1] - a[1]); const max = Math.max(1, ...entries.map((e) => e[1]));
+    return <div className="card"><h3>{title}</h3>{entries.length ? entries.map(([k, v]) => <div key={k} className="bar-row"><span className="muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{k}</span><div className="meter"><i style={{ width: `${(v / max) * 100}%` }} /></div><b>{v}</b></div>) : <p className="muted">No data yet</p>}</div>;
+  };
+  const queue = () => next && attempt(toast, () => api('/queue', { body: { topic: next.topic, style: { theme: next.theme, captionStyle: next.captionStyle, transitions: next.transitions, music: next.music, format: next.format } } }), `Queued: ${next.topicTitle}`);
+  return (
+    <>
+      <Head title="Variety map" sub={`What the last ${data.window} reels used (${data.reels} so far). Long bars = used often, so the factory picks something else next time.`} />
+      <div className="card" style={{ marginBottom: 18, borderColor: 'rgba(255,90,31,0.35)' }}>
+        <h3><I.wand /> Next recipe <small>least-used ingredients, checked against recent reels</small></h3>
+        {error && <div className="note warn">{error}</div>}
+        {next ? (
+          <div className="stack">
+            <div style={{ fontSize: 22, fontWeight: 800 }}>{next.topicTitle}</div>
+            <div className="muted">{next.angle}</div>
+            <div className="row">
+              <span className="chip acc plain">Format: {next.format}</span><span className="chip plain">Theme: {next.theme}</span>
+              <span className="chip plain">Captions: {next.captionStyle}</span><span className="chip plain">Transitions: {next.transitions.join(' · ')}</span>
+              <span className="chip plain">Music: {next.musicTitle}</span>
+              <span className={`chip ${next.ok ? 'ok' : 'bad'}`}>Overlap {Math.round(next.overlapWithRecent * 100)}%</span>
+            </div>
+            <div className="row">{next.scenes.map((s: string, i: number) => <span key={i} className="chip plain">{i + 1}. {s}</span>)}</div>
+            <div className="row"><button className="btn primary" onClick={queue}><I.bolt /> Queue this reel</button><button className="btn" onClick={again}><I.refresh /> Shuffle</button></div>
+          </div>
+        ) : !error && <div className="row"><Spinner /> <span className="muted">Picking…</span></div>}
+      </div>
+      {data.reels < 3 && <div className="note" style={{ marginBottom: 18 }}>Only {data.reels} reel so far. The bars become useful after a week of runs.</div>}
+      <div className="grid g3">{block('Scene templates', data.plates)}{block('Themes', data.themes)}{block('Caption styles', data.captions ?? {})}{block('Transitions', data.transitions ?? {})}{block('Formats', data.formats)}{block('Hooks', data.hooks)}{block('Music', data.music)}{block('Topic categories', data.categories)}</div>
+    </>
+  );
+}
+
+// ================================================================== TEMPLATES + LOOKS
+export function Templates() {
+  const { data } = useApi<any[]>('/templates');
+  const { data: looks } = useApi<any>('/looks');
+  const [tab, setTab] = useState<'scenes' | 'looks'>('scenes');
+  const [big, setBig] = useState<{ src: string; title: string } | null>(null);
+  if (!data) return <Loading />;
+  return (
+    <>
+      <Head title="Templates & looks" sub={`${data.length} scene templates, ${looks?.themes.length ?? 0} themes, ${looks?.captions.length ?? 0} caption styles, ${looks?.transitions.length ?? 0} transitions, ${looks?.music.length ?? 0} music tracks: mixed differently for every reel.`}
+        right={<div className="row"><button className={`btn sm ${tab === 'scenes' ? 'primary' : ''}`} onClick={() => setTab('scenes')}><I.layers /> Scenes</button><button className={`btn sm ${tab === 'looks' ? 'primary' : ''}`} onClick={() => setTab('looks')}><I.wand /> Looks</button></div>} />
+      {tab === 'scenes' ? (
+        <div className="reel-grid">{data.map((t, i) => (
+          <div key={t.id} className="card reel-card" onClick={() => setBig({ src: t.preview, title: t.name })}>
+            <div className="phone"><img src={media(t.preview)} alt={t.name} loading="lazy" /><div className="over"><span className="chip acc plain">{String(i + 1).padStart(2, '0')}</span></div></div>
+            <div className="t">{t.name} <span className="mono dim" style={{ fontWeight: 400 }}>tg-{t.id}</span></div>
+            <div className="d" style={{ lineHeight: 1.5 }}>{t.use}</div>
+          </div>))}</div>
+      ) : looks && (
+        <div className="stack" style={{ gap: 18 }}>
+          <div className="card">
+            <h3><I.wand /> Themes <small>each shown with a different caption style</small></h3>
+            <div className="reel-grid">{looks.themes.map((t: any) => (
+              <div key={t.id} className="reel-card" style={{ padding: 0 }} onClick={() => setBig({ src: t.preview, title: t.name })}>
+                <div className="phone"><img src={media(t.preview)} alt={t.name} loading="lazy" /></div>
+                <div className="t row">{t.name}<span className="row" style={{ gap: 4 }}>{t.colors.map((c: string) => <i key={c} style={{ width: 14, height: 14, borderRadius: 4, background: c, border: '1px solid rgba(255,255,255,0.25)' }} />)}</span></div>
+                <div className="d">captions: {t.caption}</div>
+              </div>))}</div>
+          </div>
+          <div className="grid g3">
+            <div className="card"><h3>Caption styles</h3><div className="stack">{looks.captions.map((c: any) => <div key={c.id}><b>{c.name}</b> <span className="mono dim">{c.id}</span><div className="muted" style={{ fontSize: 13 }}>{c.use}</div></div>)}</div></div>
+            <div className="card"><h3>Transitions</h3><div className="stack">{looks.transitions.map((c: any) => <div key={c.id} className="row between"><b>{c.id}</b><span className="muted" style={{ fontSize: 13 }}>{c.use}</span></div>)}</div></div>
+            <div className="card"><h3>Music (licensed)</h3><div className="stack">{looks.music.map((m: any) => (
+              <div key={m.id}><div className="row between"><b>{m.title}</b><span className="dim mono">{m.mood.slice(0, 2).join(' · ')}</span></div>
+                <audio controls preload="none" src={media(m.file)} style={{ width: '100%', height: 32, marginTop: 4 }} /></div>))}</div></div>
+          </div>
+        </div>
+      )}
+      {big && <Modal title={big.title} wide onClose={() => setBig(null)}><img src={media(big.src)} alt={big.title} style={{ width: '100%', maxHeight: '75vh', objectFit: 'contain', borderRadius: 14 }} /></Modal>}
+    </>
+  );
+}
+
+// ================================================================== STYLE CLONE
+export function StyleClone() {
+  const { data, reload } = useApi<any[]>('/styles', 20000);
+  const toast = useToast(); const confirm = useConfirm();
+  const [name, setName] = useState(''); const [busy, setBusy] = useState(false);
+  const upload = async (f: File) => {
+    const fd = new FormData(); fd.append('file', f); fd.append('name', name);
+    setBusy(true);
+    try { await api('/styles', { form: fd }); toast('Reference added. The factory will study it.'); setName(''); reload(); } catch (e) { toast((e as Error).message, 'err'); }
+    setBusy(false);
+  };
+  const del = async (s: any) => { if (await confirm({ title: 'Remove style?', text: `“${s.name}” and its reference video will be deleted.`, ok: 'Remove', danger: true })) { await attempt(toast, () => api(`/styles/${s.id}`, { method: 'DELETE' }), 'Style removed'); reload(); } };
+  return (
+    <>
+      <Head title="Style Clone" sub="Give a reference reel. The factory learns its colours, fonts, captions, motion, effects and pacing, and saves them as a style pack." />
+      <div className="grid g3">
+        <div className="card">
+          <h3><I.upload /> Add a reference reel</h3>
+          <div className="stack" style={{ gap: 14 }}>
+            <Field label="Name this style (optional)"><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Neon tech explainer" /></Field>
+            <DropZone accept="video/*,.mp4,.mov,.webm" label={busy ? 'Uploading…' : 'Drop an MP4 / MOV here, or click'} onFile={upload} />
+            <div className="note">Only the <b>style</b> is copied. Their footage, music, logo and words are never reused, and fonts are matched to the closest free font.</div>
+          </div>
+        </div>
+        <div className="card span2">
+          <h3><I.wand /> Style packs <small>{data?.length ?? 0}</small></h3>
+          <div className="note" style={{ marginBottom: 14 }}>How it works: the factory measures the reel (cuts, pacing, colours, motion, tempo), Claude studies its frames (fonts, captions, effects) and writes a style pack, then renders preview stills of the style on one of your reels.</div>
+          {data?.length ? <div className="stack" style={{ gap: 16 }}>{data.map((s) => <StyleCard key={s.id} s={s} onDelete={() => del(s)} />)}</div>
+            : <Empty icon={<I.wand />} title="No style packs yet" text="Drop a reel you love on the left." />}
+        </div>
+      </div>
+    </>
+  );
+}
+
+const STYLE_STEP: Record<string, string> = {
+  queued: 'Waiting in the queue: the factory will measure it on its next run.',
+  analysing: 'Measuring cuts, colours, motion and tempo…',
+  'needs-claude': 'Measured. Claude is studying the frames and writing the style pack.',
+  ready: '',
+  failed: 'Something went wrong: see the error below.',
+};
+function StyleCard({ s, onDelete }: { s: any; onDelete: () => void }) {
+  const toast = useToast();
+  const [big, setBig] = useState<string | null>(null);
+  const use = () => attempt(toast, () => api('/queue', { body: { style: { style: s.id } } }), `Next reel will use “${s.name}”`);
+  return (
+    <div className="card" style={{ padding: 16, background: 'rgba(0,0,0,0.18)' }}>
+      <div className="row between">
+        <div><b style={{ fontSize: 17 }}>{s.name}</b><div className="muted" style={{ fontSize: 13 }}>{fmtDate(s.createdAt)}{s.pacing && ` · ${s.pacing}`}{s.motion && ` · ${s.motion} motion`}</div></div>
+        <div className="row">{s.status === 'ready' ? <span className="chip ok">Ready</span> : s.status === 'needs-claude' ? <span className="chip info">Claude is studying it</span> : <Status s={s.status} />}
+          {s.file && <a className="btn sm" href={media(s.file)} target="_blank" rel="noreferrer" title="Watch the reference"><I.play /></a>}
+          <button className="btn sm danger" onClick={onDelete} title="Remove"><I.trash /></button></div>
+      </div>
+      {STYLE_STEP[s.status] && <p className="muted" style={{ margin: '10px 0 0', fontSize: 13.5 }}>{STYLE_STEP[s.status]}</p>}
+      {s.error && <div className="note warn" style={{ marginTop: 10 }}>{s.error}</div>}
+      {s.summary && <p style={{ margin: '10px 0 0', lineHeight: 1.55, fontSize: 14 }}>{s.summary}</p>}
+      {s.palette?.length > 0 && <div className="row" style={{ marginTop: 10, gap: 6 }}>{s.palette.map((c: string) => <i key={c} title={c} style={{ width: 26, height: 26, borderRadius: 8, background: c, border: '1px solid rgba(255,255,255,0.2)' }} />)}</div>}
+      {s.previews?.length > 0 && <><div className="muted" style={{ fontSize: 12, margin: '12px 0 6px' }}>Preview on reel {s.previewReel}</div>
+        <div className="stills">{s.previews.map((p: string) => <img key={p} src={media(p)} alt="" onClick={() => setBig(p)} />)}</div></>}
+      {s.sheets?.length > 0 && !s.previews?.length && <div className="stills" style={{ marginTop: 12 }}>{s.sheets.slice(0, 3).map((p: string) => <img key={p} src={media(p)} alt="" style={{ aspectRatio: 'auto' }} onClick={() => setBig(p)} />)}</div>}
+      {s.status === 'ready' && <div className="row" style={{ marginTop: 12 }}><button className="btn primary sm" onClick={use}><I.bolt /> Use for next reel</button></div>}
+      {big && <Modal title={s.name} wide onClose={() => setBig(null)}><img src={media(big)} alt="" style={{ width: '100%', maxHeight: '75vh', objectFit: 'contain', borderRadius: 14 }} /></Modal>}
+    </div>
+  );
+}
+
+// ================================================================== BRAND FACTS
+export function Facts() {
+  const { data, reload } = useApi<any>('/facts');
+  const toast = useToast();
+  const [text, setText] = useState(''); const [err, setErr] = useState('');
+  useEffect(() => { if (data) setText(JSON.stringify(data, null, 2)); }, [data]);
+  if (!data) return <Loading />;
+  const save = async () => {
+    let v: any; try { v = JSON.parse(text); } catch (e) { setErr(`Not valid JSON: ${(e as Error).message}`); return; }
+    setErr('');
+    try { await api('/facts', { method: 'PUT', body: v }); toast('Brand facts saved'); reload(); } catch (e) { toast((e as Error).message, 'err'); }
+  };
+  const c = data.company ?? {}, p = data.product ?? {};
+  return (
+    <>
+      <Head title="Brand facts" sub="The only facts a reel is allowed to say. Change them here when the website changes." right={<button className="btn primary" onClick={save}><I.check /> Save</button>} />
+      <div className="grid g3">
+        <div className="card">
+          <h3><I.shield /> At a glance</h3>
+          <div className="stack" style={{ gap: 8 }}>
+            <Line k="Phone" v={c.phone} /><Line k="Instagram" v={c.instagram} /><Line k="Website" v={c.website} />
+            <Line k="Material" v="SS 316" /><Line k="Cable" v={`${p.cableDiameterMm} mm · ${p.cableConstruction?.split(' ')[0]}`} />
+            <Line k="Load" v={`${p.breakingLoadKgfPerLine} kgf / line`} /><Line k="Warranty" v={`${p.warrantyYears} years`} /><Line k="Rate" v={`₹${data.pricing?.ratePerSqFtInr} / sq ft`} />
+          </div>
+          <div className="sep" />
+          <h3>Rules</h3>
+          <ul className="muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6, fontSize: 13.5 }}>{(data.rules ?? []).map((r: string, i: number) => <li key={i}>{r}</li>)}</ul>
+        </div>
+        <div className="card span2">
+          <h3><I.edit /> Edit (JSON)</h3>
+          <textarea className="textarea mono" style={{ minHeight: 560 }} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} />
+          {err && <div className="note warn" style={{ marginTop: 10 }}>{err}</div>}
+        </div>
+      </div>
+    </>
+  );
+}
+
+// ================================================================== AUTOMATION
+function Reports() {
+  const { data } = useApi<any[]>('/reports', 60000);
+  const [open, setOpen] = useState(0);
+  if (!data?.length) return <div className="card" style={{ marginBottom: 18 }}><h3><I.inbox /> Run reports</h3><p className="muted" style={{ margin: 0 }}>No automatic runs yet. After each run Claude writes a short report here: what it made, what waits for you.</p></div>;
+  return (
+    <div className="card" style={{ marginBottom: 18 }}>
+      <h3><I.inbox /> Run reports <small>{data.length}</small></h3>
+      <div className="row" style={{ marginBottom: 10 }}>{data.map((r, i) => <button key={r.date} className={`btn sm ${i === open ? 'primary' : ''}`} onClick={() => setOpen(i)}>{r.date}</button>)}</div>
+      <div className="script" style={{ maxHeight: 280 }}>{data[open]?.text}</div>
+    </div>
+  );
+}
+
+export function Automation() {
+  const { data, reload } = useApi<any>('/settings');
+  const { data: queue, reload: rq } = useApi<any[]>('/queue', 15000);
+  const { data: runs } = useApi<any[]>('/runs', 30000);
+  const toast = useToast(); const confirm = useConfirm();
+  const [s, setS] = useState<any>(null);
+  useEffect(() => { if (data) setS(structuredClone(data)); }, [data]);
+  if (!s) return <Loading />;
+  const set = (path: string, v: any) => { const n = structuredClone(s); const ks = path.split('.'); let o = n; ks.slice(0, -1).forEach((k) => (o = o[k] ??= {})); o[ks.at(-1)!] = v; setS(n); };
+  const save = async () => { if (await attempt(toast, () => api('/settings', { method: 'PUT', body: changes(data, s) ?? {} }), 'Settings saved')) reload(); };
+  const dirty = JSON.stringify(s) !== JSON.stringify(data);
+  const delJob = async (f: string) => { if (await confirm({ title: 'Remove from queue?', text: 'This job will not run.', ok: 'Remove', danger: true })) { await attempt(toast, () => api(`/queue/${f}`, { method: 'DELETE' }), 'Removed from the queue'); rq(); } };
+  return (
+    <>
+      <Head title="Automation" sub="When and how the factory makes reels." right={<button className="btn primary" disabled={!dirty} onClick={save}><I.check /> Save settings</button>} />
+      <div className={`note ${s.automation.enabled ? '' : 'warn'}`} style={{ marginBottom: 18, lineHeight: 1.6 }}>
+        {s.automation.enabled ? <><b>Automation is ON.</b> </> : <><b>Automation is paused.</b> Turn it on below and press Save. </>}
+        {s.automation.runner === 'dashboard'
+          ? <>The <b>dashboard</b> runs the factory every day at <b>{s.automation.runTime}</b> (main run: finishes waiting reels and writes the next reel's script on its day) and 12 hours later (picks up voices and change requests). The dashboard must be running. Change who runs it on the <a href="#/engine">Claude engine</a> page.</>
+          : <>The <b>Claude desktop app</b> runs the factory every day at <b>{s.automation.runTime}</b> (main run: finishes waiting reels and writes the next reel's script on its day) and 12 hours later (picks up voices and change requests you sent during the day). Your laptop must be on and the Claude desktop app open; a missed run happens when the app is next opened. Changing the run time? Tell Claude so it can move the app's schedule too.</>}
+      </div>
+      <Reports />
+      <div className="grid g3">
+        <div className="card">
+          <h3><I.clock /> Schedule</h3>
+          <div className="stack" style={{ gap: 14 }}>
+            <div className="row between"><span>Automation on</span><Toggle on={!!s.automation.enabled} onChange={(v) => set('automation.enabled', v)} label="Automation on" /></div>
+            <Field label="Run time (laptop must be on)"><input className="input" type="time" value={s.automation.runTime} onChange={(e) => set('automation.runTime', e.target.value)} /></Field>
+            <Field label="How often" hint="Free ElevenLabs ≈ 13 reels a month, so every 2nd day fits."><select className="select" value={s.automation.frequency} onChange={(e) => set('automation.frequency', e.target.value)}>
+              <option value="daily">Every day</option><option value="every-2-days">Every 2nd day</option><option value="every-3-days">Every 3rd day</option><option value="weekly">Once a week</option></select></Field>
+            <Field label="Render quality" hint="Final ≈ 80 min (smooth motion blur). Draft ≈ 15 min."><select className="select" value={s.automation.quality} onChange={(e) => set('automation.quality', e.target.value)}><option value="final">Final</option><option value="draft">Draft</option></select></Field>
+          </div>
+        </div>
+        <div className="card">
+          <h3><I.mic /> Voice</h3>
+          <div className="stack" style={{ gap: 14 }}>
+            <Field label="Voice mode" hint="Free plan: Raju works on the ElevenLabs website, not from code."><select className="select" value={s.voice.mode} onChange={(e) => set('voice.mode', e.target.value)}>
+              <option value="manual-website">I record on the ElevenLabs website (Raju)</option><option value="api">Automatic through the API</option></select></Field>
+            <Field label="Voice ID"><input className="input mono" value={s.voice.voiceId} onChange={(e) => set('voice.voiceId', e.target.value)} /></Field>
+            <Field label="Voice name"><input className="input" value={s.voice.voiceName} onChange={(e) => set('voice.voiceName', e.target.value)} /></Field>
+            <Field label="Skip a run when credits are below"><input className="input" type="number" min={0} value={s.voice.minCreditsToRun} onChange={(e) => set('voice.minCreditsToRun', Number(e.target.value))} /></Field>
+          </div>
+        </div>
+        <div className="card">
+          <h3><I.shield /> Logo on every reel</h3>
+          {(() => { const L = { enabled: true, file: 'factory/brand/logo.png', corner: 'top-right', height: 150, backdrop: true, hideOnOutro: true, ...(s.logo ?? {}) }; const setL = (k: string, v: any) => set('logo', { ...L, [k]: v }); return (
+          <div className="stack" style={{ gap: 14 }}>
+            <div className="row" style={{ gap: 14, flexWrap: 'nowrap' }}>
+              <div className="logo-prev" style={{ justifyContent: L.corner === 'top-left' ? 'flex-start' : 'flex-end' }}>
+                <div className={L.backdrop ? 'badge-prev' : ''} style={{ opacity: L.enabled ? 1 : 0.3 }}><img src={media(L.file)} alt="logo" style={{ height: Math.round(L.height / 5) }} /></div>
+              </div>
+              <div className="row between" style={{ flex: 1 }}><span>Show logo</span><Toggle on={!!L.enabled} onChange={(v) => setL('enabled', v)} label="Show logo" /></div>
+            </div>
+            <Field label="Corner"><select className="select" value={L.corner} onChange={(e) => setL('corner', e.target.value)}><option value="top-right">Top right</option><option value="top-left">Top left</option></select></Field>
+            <Field label="Size" hint="Height in pixels on the 1080 × 1920 reel. 150 is clear but small."><input className="input" type="number" min={80} max={300} step={10} value={L.height} onChange={(e) => setL('height', Number(e.target.value))} /></Field>
+            <div className="row between"><span>Dark badge behind it</span><Toggle on={!!L.backdrop} onChange={(v) => setL('backdrop', v)} label="Dark badge" /></div>
+            <div className="row between"><span>Hide on the last screen</span><Toggle on={!!L.hideOnOutro} onChange={(v) => setL('hideOnOutro', v)} label="Hide on outro" /></div>
+            <p className="dim" style={{ margin: 0, fontSize: 12.5 }}>Added when a reel is exported. Logo file: <span className="mono">{L.file}</span></p>
+          </div>); })()}
+        </div>
+        <div className="card">
+          <h3><I.chart /> Variety & sound</h3>
+          <div className="stack" style={{ gap: 14 }}>
+            <Field label="Don't repeat a topic for (days)"><input className="input" type="number" min={1} value={s.variety.topicCooldownDays} onChange={(e) => set('variety.topicCooldownDays', Number(e.target.value))} /></Field>
+            <Field label="Max overlap with recent reels" hint="0.5 = a new reel may share at most half its ingredients."><input className="input" type="number" step={0.05} min={0.1} max={1} value={s.variety.maxOverlapWithRecent} onChange={(e) => set('variety.maxOverlapWithRecent', Number(e.target.value))} /></Field>
+            <Field label="Music level (dB)" hint="-21 = clearly under the voice."><input className="input" type="number" value={s.audio.musicDb} onChange={(e) => set('audio.musicDb', Number(e.target.value))} /></Field>
+            <Field label="Posting"><select className="select" value={s.posting.mode} onChange={(e) => set('posting.mode', e.target.value)}><option value="manual">Manual (I upload)</option><option value="auto" disabled>Automatic (later)</option></select></Field>
+          </div>
+        </div>
+        <div className="card span2">
+          <h3><I.list /> Queue <small>{queue?.length ?? 0}</small></h3>
+          {queue?.length ? <div className="stack">{queue.map((q) => <div key={q.file} className="row between"><span><b>{jobLabel(q)}</b> <span className="muted">· {fmtDate(q.requestedAt)}</span>{q.note && <span className="muted"> · “{q.note}”</span>}</span><div className="row"><Status s={q.status} /><button className="btn sm danger" onClick={() => delJob(q.file)}><I.trash /></button></div></div>)}</div> : <p className="muted" style={{ margin: 0 }}>Empty.</p>}
+        </div>
+        <div className="card">
+          <h3><I.refresh /> Run history</h3>
+          {runs?.length ? <div className="stack">{runs.map((r) => <div key={r.file} className="row between"><span>{r.reel ?? r.file}</span><Status s={r.status} /></div>)}</div> : <p className="muted" style={{ margin: 0 }}>No automatic runs yet.</p>}
+        </div>
+      </div>
+    </>
+  );
+}
+
+// ================================================================== API KEYS
+const SUGGEST = [
+  { name: 'ELEVENLABS_API_KEY', label: 'ElevenLabs API key' },
+  { name: 'ELEVENLABS_VOICE_ID', label: 'ElevenLabs voice ID' },
+  { name: 'ELEVENLABS_MODEL_ID', label: 'ElevenLabs model' },
+  { name: 'PEXELS_API_KEY', label: 'Pexels (free stock photos)' },
+  { name: 'PIXABAY_API_KEY', label: 'Pixabay (free music / photos)' },
+  { name: 'FREESOUND_API_KEY', label: 'Freesound (sound effects)' },
+];
+export function Keys() {
+  const { data, reload } = useApi<any[]>('/keys');
+  const toast = useToast(); const confirm = useConfirm();
+  const [form, setForm] = useState<null | { mode: 'add' | 'edit'; name: string; value: string }>(null);
+  const [show, setShow] = useState(false);
+  const [test, setTest] = useState<Record<string, any>>({});
+  const [busy, setBusy] = useState('');
+  if (!data) return <Loading />;
+  const save = async () => {
+    if (!form) return;
+    setBusy('save');
+    try {
+      await api('/keys', { method: form.mode === 'add' ? 'POST' : 'PUT', body: { name: form.name, value: form.value } });
+      toast(form.mode === 'add' ? `${form.name} added` : `${form.name} updated`); setForm(null); setShow(false); reload();
+      if (form.name === 'ELEVENLABS_API_KEY') runTest('ELEVENLABS_API_KEY');
+    } catch (e) { toast((e as Error).message, 'err'); }
+    setBusy('');
+  };
+  const del = async (k: any) => {
+    if (await confirm({ title: `Remove ${k.label}?`, text: `${k.name} will be deleted from .env.local.${k.name.startsWith('ELEVENLABS') ? ' Voice and word timing stop working until you add it again.' : ' Anything that uses it stops working until you add it again.'}`, ok: 'Remove key', danger: true })) {
+      await attempt(toast, () => api(`/keys/${k.name}`, { method: 'DELETE' }), `${k.name} removed`); reload();
+    }
+  };
+  const runTest = async (name: string) => {
+    setBusy(`test-${name}`);
+    try { const r = await api(`/keys/${name}/test`, { method: 'POST' }); setTest((t) => ({ ...t, [name]: r })); toast(r.ok ? 'Key works ✓' : r.error, r.ok ? 'ok' : 'err'); } catch (e) { toast((e as Error).message, 'err'); }
+    setBusy('');
+  };
+  return (
+    <>
+      <Head title="API keys" sub="Stored only on this laptop in .env.local. The dashboard never shows a full key; only the last 4 characters." right={<button className="btn primary" onClick={() => setForm({ mode: 'add', name: '', value: '' })}><I.plus /> Add key</button>} />
+      <div className="grid g2">
+        {data.map((k) => (
+          <div key={k.name} className="card">
+            <div className="key">
+              <div className="ico"><I.key /></div>
+              <div style={{ minWidth: 0 }}>
+                <div className="row"><b>{k.label}</b>{k.set ? <span className="chip ok">Saved</span> : <span className="chip warn">Empty</span>}</div>
+                <div className="mono dim" style={{ marginTop: 4, wordBreak: 'break-all' }}>{k.name}{k.set && <> · <span style={{ color: 'var(--text)' }}>{k.preview}</span></>}</div>
+              </div>
+            </div>
+            {k.help && <div className="muted" style={{ fontSize: 13, marginTop: 10, lineHeight: 1.5 }}>{k.help}</div>}
+            <div className="row" style={{ marginTop: 12 }}>
+              {k.testable && k.set && <button className="btn sm" disabled={busy === `test-${k.name}`} onClick={() => runTest(k.name)}>{busy === `test-${k.name}` ? <Spinner /> : <I.test />} Test</button>}
+              <button className="btn sm" onClick={() => setForm({ mode: 'edit', name: k.name, value: '' })}><I.edit /> Edit</button>
+              <button className="btn sm danger" onClick={() => del(k)}><I.trash /> Remove</button>
+            </div>
+            {test[k.name] && (test[k.name].ok
+              ? <div className="note" style={{ marginTop: 14 }}>✓ Works · <b>{test[k.name].tier}</b> plan · {test[k.name].left.toLocaleString('en-IN')} of {test[k.name].limit.toLocaleString('en-IN')} credits left (≈ {test[k.name].reelsLeft} reels) · resets {test[k.name].resetsOn}</div>
+              : <div className="note warn" style={{ marginTop: 14 }}>{test[k.name].error}</div>)}
+          </div>
+        ))}
+        {!data.length && <div className="card span2"><Empty icon={<I.key />} title="No keys yet" text="Add your ElevenLabs key to enable voice and word timing." /></div>}
+      </div>
+      {form && (
+        <Modal title={form.mode === 'add' ? 'Add an API key' : `Replace ${form.name}`} onClose={() => { setForm(null); setShow(false); }}
+          footer={<><button className="btn ghost" onClick={() => setForm(null)}>Cancel</button><button className="btn primary" disabled={!form.name || !form.value || busy === 'save'} onClick={save}>{busy === 'save' ? <Spinner /> : <I.check />} Save</button></>}>
+          <div className="stack" style={{ gap: 14 }}>
+            {form.mode === 'add' && <Field label="Which key?" hint="Pick one, or type your own name in CAPITALS_WITH_UNDERSCORES.">
+              <input className="input mono" list="key-names" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_') })} placeholder="ELEVENLABS_API_KEY" autoFocus />
+              <datalist id="key-names">{SUGGEST.filter((s) => !data.some((k) => k.name === s.name && k.set)).map((s) => <option key={s.name} value={s.name}>{s.label}</option>)}</datalist>
+            </Field>}
+            <Field label="Value" hint="Paste it here, in this dashboard only. Never paste keys into a chat.">
+              <div className="row" style={{ flexWrap: 'nowrap' }}>
+                <input className="input mono" type={show ? 'text' : 'password'} autoComplete="off" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} autoFocus={form.mode === 'edit'} />
+                <button className="btn sm" type="button" onClick={() => setShow(!show)}><I.eye /></button>
+              </div>
+            </Field>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+// ================================================================== shared bits
+export function Head({ title, sub, right }: { title: string; sub?: React.ReactNode; right?: React.ReactNode }) {
+  return <div className="head"><div><h1>{title}</h1>{sub && <div className="muted" style={{ marginTop: 6 }}>{sub}</div>}</div>{right}</div>;
+}
+function Kpi({ v, l, ico }: { v: React.ReactNode; l: string; ico: React.ReactNode }) {
+  return <div className="card kpi"><div className="ico">{ico}</div><div className="v">{v}</div><div className="l">{l}</div></div>;
+}
+function Loading() { return <div className="row" style={{ padding: 40 }}><Spinner /> <span className="muted">Loading…</span></div>; }
+function DropZone({ accept, label, onFile }: { accept: string; label: string; onFile: (f: File) => void }) {
+  const ref = useRef<HTMLInputElement>(null); const [on, setOn] = useState(false);
+  return (
+    <div className={`drop ${on ? 'on' : ''}`} onClick={() => ref.current?.click()} onDragOver={(e) => { e.preventDefault(); setOn(true); }} onDragLeave={() => setOn(false)}
+      onDrop={(e) => { e.preventDefault(); setOn(false); const f = e.dataTransfer.files[0]; if (f) onFile(f); }}>
+      <I.upload style={{ width: 28, height: 28 }} /><div style={{ marginTop: 8 }}>{label}</div>
+      <input ref={ref} type="file" accept={accept} hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ''; }} />
+    </div>
+  );
+}

@@ -1,0 +1,14 @@
+{
+  "_note": "Music beds the factory may use. All Mixkit Music Free License (free for social media, no attribution needed); source ids from audio/CREDITS.txt. Tracks in audio/mixkit/bts/ are NOT listed: their licence is not recorded.",
+  "tracks": [
+    { "id": "curiosity", "file": "audio/mixkit/doc/curiosity.mp3", "title": "Curiosity", "mixkitId": 480, "mood": ["curious", "tech", "explainer"], "energy": 2 },
+    { "id": "discover", "file": "audio/mixkit/doc/discover.mp3", "title": "Discover", "artist": "Eugenio Mininni", "mixkitId": 587, "mood": ["inspiring", "cinematic"], "energy": 3 },
+    { "id": "dreaming", "file": "audio/mixkit/doc/dreaming.mp3", "title": "Dreaming Big", "artist": "Ahjay Stelino", "mixkitId": 31, "mood": ["warm", "story", "home"], "energy": 2 },
+    { "id": "lofi04", "file": "audio/mixkit/doc/lofi04.mp3", "title": "Lofi 04", "mixkitId": 766, "mood": ["calm", "lifestyle", "evening"], "energy": 1 },
+    { "id": "motivating", "file": "audio/mixkit/doc/motivating.mp3", "title": "Motivating Mornings", "artist": "Ahjay Stelino", "mixkitId": 33, "mood": ["upbeat", "positive", "tips"], "energy": 3 },
+    { "id": "smile", "file": "audio/mixkit/doc/smile.mp3", "title": "Smile", "artist": "Michael Ramir C.", "mixkitId": 1076, "mood": ["happy", "family", "kids"], "energy": 3 },
+    { "id": "chill-bro", "file": "audio/mixkit/music.mp3", "title": "Chill Bro", "artist": "Diego Nava", "mixkitId": 494, "mood": ["chill", "casual"], "energy": 2 },
+    { "id": "trap-electro", "file": "audio/mixkit/trap-electro-vibes.mp3", "title": "Trap Electro Vibes", "artist": "Alejandro Magaña (A. M.)", "mixkitId": 126, "mood": ["energetic", "bold", "myth-busting"], "energy": 5 },
+    { "id": "need-for-speed", "file": "audio/mixkit/v2/need-for-speed.mp3", "title": "Need for Speed", "artist": "Arulo", "mixkitId": 369, "mood": ["fast", "countdown", "numbers"], "energy": 5 }
+  ]
+}

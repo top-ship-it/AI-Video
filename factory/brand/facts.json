@@ -1,0 +1,56 @@
+{
+  "_note": "The ONLY facts a reel may state. Source: topgrills.in (src/content/site.ts + src/data/blogs/company-facts.json), copied 2026-11-25. Edit here (or in the dashboard) when the website changes.",
+  "company": {
+    "name": "Top Grills",
+    "brandLine": "Architectural Safety Systems · Gujarat",
+    "website": "topgrills.in",
+    "phone": "+91 74879 70605",
+    "phoneLabel": "Call / WhatsApp",
+    "instagram": "@topgrillsindia",
+    "address": "601 Capitol Icon, Sargasan, Gandhinagar 382419",
+    "serviceHubs": ["Surat", "Ahmedabad", "Gandhinagar", "Vadodara", "Rajkot", "Morbi", "Anand", "Navsari"]
+  },
+  "product": {
+    "material": "Marine-grade AISI SS 316 stainless steel",
+    "cableDiameterMm": 2.5,
+    "cableConstruction": "7x7 high-tensile wire rope",
+    "breakingLoadKgfPerLine": 430,
+    "track": "6063-T6 architectural anodised aluminium track",
+    "anchorPullOut": "more than 12 kN pull-out force per concrete anchor",
+    "ratedServiceLifeYears": 20,
+    "ratedServiceLifeNote": "rated service life in coastal air",
+    "warrantyYears": 7,
+    "warrantyType": "Unconditional written warranty certificate, registered to your address"
+  },
+  "pricing": {
+    "ratePerSqFtInr": 150,
+    "note": "Same rate for every client, every project, every city",
+    "minimumSqFt": 80,
+    "siteAssessment": "Site assessment worth ₹2,500, waived on approval"
+  },
+  "process": [
+    "Free site assessment (worth ₹2,500, waived on approval)",
+    "Written specification document before work begins",
+    "Laser-levelled fitting by a named installer",
+    "Serial-registered installation recorded against your address",
+    "7-year warranty certificate in your name"
+  ],
+  "refusals": [
+    "We do not install SS 304: without molybdenum it pits in coastal and monsoon air",
+    "We do not install 2.0 mm cable on balconies: it carries roughly a third less load"
+  ],
+  "uses": ["Balconies", "Windows (khidki)", "Staircases", "High-rise flats", "Luxury villas", "Schools", "Hospitals", "Commercial buildings", "Pigeon protection"],
+  "rules": [
+    "Top Grills INSTALLS NEW invisible grills. Never frame it as replacing iron bars, never say 'pinjra', never show iron grills.",
+    "Never mention Mumbai. Service area = the Gujarat hubs above.",
+    "Never show the red-kurta presenter.",
+    "Write numbers as Hindi words in the voice script (chaar sau tees); captions turn them back into digits.",
+    "No claim that is not in this file. No competitor names. No fake reviews or customer names.",
+    "Every reel ends with: phone (Call / WhatsApp), Instagram handle, website."
+  ],
+  "voice": {
+    "language": "Hinglish (Roman script), fully Indian accent",
+    "tone": "Confident, warm, explainer; short lines; strong hook in first 2 seconds",
+    "lengthSeconds": [40, 60]
+  }
+}

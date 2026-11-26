@@ -1,0 +1,28 @@
+{
+  "name": "ai-video-reels",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AI animated 9:16 reels made with Remotion + ElevenLabs",
+  "scripts": {
+    "studio": "remotion studio",
+    "render": "remotion render",
+    "test-render": "remotion render TestReel out/test.mp4 --codec=h264 --video-bitrate=16M --audio-bitrate=320k",
+    "still": "remotion still",
+    "dashboard": "bun factory/dashboard/server.ts",
+    "factory": "node factory/run.mjs"
+  },
+  "dependencies": {
+    "@elevenlabs/elevenlabs-js": "^2.77.0",
+    "@remotion/cli": "^4.0.541",
+    "@remotion/google-fonts": "^4.0.541",
+    "dotenv": "^18.0.9",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.541"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.0.2"
+  }
+}

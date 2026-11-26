@@ -1,0 +1,35 @@
+# Backup of the CODE and SETTINGS only (videos, photos, renders and footage are too big for git: back them up
+# separately). Everything is ignored except the folders listed with "!".
+/*
+!/.gitignore
+!/package.json
+!/package-lock.json
+!/tsconfig.json
+!/remotion.config.ts
+!/skills-lock.json
+!/src/
+!/scripts/
+!/factory/
+!/.claude/
+/.claude/*
+!/.claude/skills/
+/.claude/skills/*
+!/.claude/skills/reel-factory/
+!/.claude/skills/motion-as-code/
+
+# inside factory/: generated or large things stay out
+/factory/reels/
+/factory/runs/
+/factory/queue/
+/factory/styles/*/reference.*
+/factory/styles/*/shots/
+node_modules/
+out/
+*.mp4
+*.mov
+*.webm
+*.wav
+*.tmp
+
+# secrets: never commit (written by the dashboard / `elevenlabs onboard`)
+.env*
