@@ -6,8 +6,8 @@ import { SCALE } from './scale';
 
 export { SCALE };
 /** Logical canvas: scenes lay out in these px at every output scale. */
-export const W = 1920;
-export const H = 1080;
+export const W = 1080; // top-grills branch: 9:16 Instagram reel (was 1920)
+export const H = 1920; // (was 1080)
 /** Physical (output) size: the logical canvas times SCALE (`?scale=2` → 3840x2160). */
 export const PW = W * SCALE;
 export const PH = H * SCALE;

@@ -1,0 +1,28 @@
+{
+  "_note": "Extra fonts for Style Clone (Google Fonts, SIL Open Font License 1.1; Permanent Marker: Apache 2.0). Source: github.com/google/fonts. 'weights' = weight range of a variable font, or the single weight of a static file.",
+  "fonts": [
+    { "family": "Bebas Neue", "file": "BebasNeue-Regular.ttf", "weights": [400, 400], "kind": "condensed caps display", "vibe": "bold YouTube / reel titles, all caps, tall and narrow" },
+    { "family": "Anton", "file": "Anton-Regular.ttf", "weights": [400, 400], "kind": "condensed heavy display", "vibe": "punchy impact headlines, meme-style captions" },
+    { "family": "Oswald", "file": "Oswald-VF.ttf", "weights": [200, 700], "kind": "condensed sans", "vibe": "news / sports lower thirds" },
+    { "family": "Montserrat", "file": "Montserrat-VF.ttf", "weights": [100, 900], "kind": "geometric sans", "vibe": "clean modern captions, creator reels" },
+    { "family": "Poppins", "file": "Poppins-Bold.ttf", "weights": [700, 700], "kind": "geometric sans", "vibe": "friendly rounded captions (very common in Indian reels)" },
+    { "family": "Poppins", "file": "Poppins-ExtraBold.ttf", "weights": [800, 800], "kind": "geometric sans", "vibe": "" },
+    { "family": "Poppins", "file": "Poppins-Black.ttf", "weights": [900, 900], "kind": "geometric sans", "vibe": "" },
+    { "family": "Inter", "file": "Inter-VF.ttf", "weights": [100, 900], "kind": "neo-grotesque sans", "vibe": "UI / tech / Apple-like minimal" },
+    { "family": "Space Grotesk", "file": "SpaceGrotesk-VF.ttf", "weights": [300, 700], "kind": "grotesk with quirks", "vibe": "tech, startup, AI explainers" },
+    { "family": "Unbounded", "file": "Unbounded-VF.ttf", "weights": [200, 900], "kind": "wide rounded display", "vibe": "futuristic, wide, Gen-Z bold captions" },
+    { "family": "Syne", "file": "Syne-VF.ttf", "weights": [400, 800], "kind": "art / editorial display", "vibe": "artsy, fashion, editorial" },
+    { "family": "Bricolage Grotesque", "file": "BricolageGrotesque-VF.ttf", "weights": [200, 800], "kind": "expressive grotesque", "vibe": "trendy editorial, warm modern" },
+    { "family": "Playfair Display", "file": "PlayfairDisplay-VF.ttf", "weights": [400, 900], "kind": "high-contrast serif", "vibe": "luxury, elegant, cinematic titles" },
+    { "family": "DM Serif Display", "file": "DMSerifDisplay-Regular.ttf", "weights": [400, 400], "kind": "display serif", "vibe": "magazine / premium headlines" },
+    { "family": "Righteous", "file": "Righteous-Regular.ttf", "weights": [400, 400], "kind": "retro rounded display", "vibe": "retro, playful, 70s" },
+    { "family": "Permanent Marker", "file": "PermanentMarker-Regular.ttf", "weights": [400, 400], "kind": "marker handwriting", "vibe": "hand-written notes, doodles, scribbles" },
+    { "family": "Caveat", "file": "Caveat-VF.ttf", "weights": [400, 700], "kind": "casual handwriting", "vibe": "personal notes, arrows, annotations" },
+    { "family": "Archivo Black", "file": "ArchivoBlack-Regular.ttf", "weights": [400, 400], "kind": "heavy grotesque", "vibe": "strong poster headlines" }
+  ],
+  "builtIn": [
+    { "family": "Archivo", "kind": "grotesk, widths 62–125, weights 300–900", "vibe": "the engine's default display + captions" },
+    { "family": "Cormorant Garamond", "kind": "classic serif (italic too)", "vibe": "elegant serif lines" },
+    { "family": "IBM Plex Mono", "kind": "monospace", "vibe": "labels, tickers, typewriter captions" }
+  ]
+}
