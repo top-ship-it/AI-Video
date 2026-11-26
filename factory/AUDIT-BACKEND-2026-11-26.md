@@ -39,3 +39,24 @@ files and licences, disk and failure safety. The dashboard has its own audit (`A
 | P2 | **Licences**: the 50 sounds in `audio/sfx-drive` come from a Google Drive folder with no licence. Mixkit music and sounds are free to use in videos but may not be redistributed inside a product. The `post.md` credits hard-code "Mixkit" |
 | P3 | Top Grills built into the backend: banned words (pinjra, iron, Mumbai), "voice must say Top Grills", default hashtags, CTA "topgrills dot in" in the brief, the skill text, ticker / brand / outro defaults in `tg-kit.ts` / `tg-outro.ts` |
 | P4 | Claude may run any `node` / `bun` command; the rule "never read .env.local" relies on Claude obeying, not on a hard block |
+
+## Fixed on 26 Nov 2026 (H1–H5, M1–M8), all tested on a throw-away test reel
+- H1 `recover()` (runs in every `plan`, at dashboard start-up and as `node factory/run.mjs recover`): when no run is really
+  going on, reels stuck in "Rendering" go back to "Stills ready", stale progress is closed and a dead lock is removed.
+  Tested: stuck reel → "stills-ready", progress closed, lock removed.
+- H2 Renders refuse to start below `settings.storage.minFreeGB` (5 GB) with a clear message. `node factory/run.mjs cleanup
+  [--apply]` + the Overview "Disk" card: free space, early warning below 15 GB, a "Free X GB" button (masters and sound mixes
+  of reels posted more than 14 days ago; Instagram and YouTube files stay). Other big folders are only listed: motion-as-code/out
+  2.9 GB, public/reels 3.7 GB, exports 3.8 GB.
+- H3 Code backup: `D:\AI Video` is now a git repository holding only code and settings (132 files, 5.7 MB; no videos, no
+  `.env.local`). The engine's 20 templates are saved on branch `top-grills` in `motion-as-code`. Local only, not uploaded anywhere.
+- H4 Export writes `*.tmp.*` files, checks every ffmpeg run and only then replaces the old files. Tested: a broken master →
+  "export failed", the old file untouched, no leftovers.
+- H5 The dashboard writes a heartbeat; when it isn't running, `plan` gives the Claude app a `render-reel` task for
+  "render-queued" reels (skill updated). Tested both ways.
+- M1 Impossible "hide logo from" times are ignored (tested with -0.18 s). M2 The variety check skips the reel itself by folder
+  name. M3 The lock is created atomically and checked with a portable process check (tested against a running process).
+  M4 `settings.voice.model` reaches the API voice. M5 Credits are logged before word timing, and a credits error says so plainly.
+  M6 A full render stops when a scene fails to load. M7 Factory voices are no longer copied into `public/reels`.
+  M8 Renders go to `master.new.mp4` and replace the master only when finished.
+Still open: P1–P4 (portability, licences, Top Grills hard-coding, hard block on `.env.local`) before selling.
