@@ -248,7 +248,7 @@ function sceneWindows(spec) {
 // ------------------------------------------------------------------ logo
 /** settings.logo → ffmpeg overlay graph for the upper corner ([v] + logo input 1 → [out]); null when off or missing. */
 function logoOverlay(id) {
-  const L = { enabled: true, file: "factory/brand/logo.png", corner: "top-right", height: 150, margin: 44, top: 70, opacity: 1, hideOnOutro: true, backdrop: true, ...(settings().logo ?? {}) };
+  const L = { enabled: true, file: "factory/brand/logo.png", corner: "top-right", height: 150, margin: 44, top: 70, opacity: 1, hideOnOutro: true, backdrop: false, shadow: true, ...(settings().logo ?? {}) };
   const file = path.resolve(ROOT, L.file);
   if (!L.enabled || !fs.existsSync(file)) return null;
   const x = L.corner === "top-left" ? `${L.margin}` : `W-w-${L.margin}`;
@@ -267,6 +267,13 @@ function logoOverlay(id) {
     const a = `242*clip((${r}-hypot(max(abs(X-W/2)-(W/2-${r})\,0)\,max(abs(Y-H/2)-(H/2-${r})\,0)))/1.5\,0\,1)`;
     const bx = L.corner === "top-left" ? `${bm}` : `W-w-${bm}`;
     graph = `color=c=black:s=${bw}x${bh}:d=1,format=rgba,geq=r=10:g=10:b=12:a='${a}'[bd];[1:v]scale=-1:${h},format=rgba,colorchannelmixer=aa=${L.opacity}[lg];[bd][lg]overlay=(W-w)/2:(H-h)/2:format=auto[badge];[v][badge]overlay=${bx}:${Math.max(0, L.top - Math.round((bh - h) / 2))}:format=auto${en},format=yuv420p[out]`;
+  } else if (L.shadow) {
+    // transparent logo (no box) with a soft shadow made from its own shape, so it stays readable on bright photos
+    const pad = 24;
+    const sx = L.corner === "top-left" ? `${L.margin - pad + 3}` : `W-w-${L.margin - pad - 3}`;
+    graph = `[1:v]scale=-1:${h},format=rgba,colorchannelmixer=aa=${L.opacity},split[lg][sh0];` +
+      `[sh0]pad=iw+${pad * 2}:ih+${pad * 2}:${pad}:${pad}:color=black@0,colorchannelmixer=rr=0:gg=0:bb=0:aa=0.6,boxblur=10:2[sh];` +
+      `[v][sh]overlay=${sx}:${L.top - pad + 6}:format=auto${en}[v2];[v2][lg]overlay=${x}:${L.top}:format=auto${en},format=yuv420p[out]`;
   } else graph = `[1:v]scale=-1:${h},format=rgba,colorchannelmixer=aa=${L.opacity}[lg];[v][lg]overlay=${x}:${L.top}:format=auto${en},format=yuv420p[out]`;
   return { file, graph, corner: L.corner, until: until ? +until.toFixed(2) : null };
 }

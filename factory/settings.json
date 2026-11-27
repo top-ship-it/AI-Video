@@ -35,7 +35,9 @@
     "margin": 44,
     "top": 70,
     "opacity": 1,
-    "hideOnOutro": true
+    "hideOnOutro": true,
+    "backdrop": false,
+    "shadow": true
   },
   "storage": {
     "keepMasterDays": 14,
