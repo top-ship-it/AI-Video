@@ -288,7 +288,8 @@ export async function startClaude(trigger = 'manual'): Promise<Run> {
   const model = settings().engine?.model;
   const run = newRun('claude', trigger);
   const args = [bin, '-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits',
-    '--allowedTools', ...allowed, '--disallowedTools', ...denied, ...(model ? ['--model', model] : [])];
+    '--allowedTools', ...allowed, '--disallowedTools', ...denied, ...(model ? ['--model', model] : []),
+    '--effort', settings().engine?.effort ?? 'high']; // think harder about editing decisions (low … max)
   const env = { ...process.env };
   delete env.ANTHROPIC_API_KEY; // plan mode never falls back to an API key
   if (apiKey) env.ANTHROPIC_API_KEY = apiKey; // API-key mode: Claude Code bills this key

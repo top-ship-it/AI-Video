@@ -49,6 +49,14 @@ Look at `factory/templates/catalog.json` for every template's params and a worki
   scripts/variety.mjs FONT_PAIRS / LOOKS). Wide fonts (unbounded-caps, syne-inter, bricolage-inter) need shorter
   lines: check the stills for text that runs off the screen and shorten it, or switch to fontPair "base".
 - Use the photos at the top of the brief's photo list first (least used recently).
+- **Edit plan first** (`## Edit plan` in script.md, one numbered line per scene): purpose · grade · transition ·
+  sound moment · why. Then build the spec from it. Grades per scene with `params.grade` (natural, vivid, warm, golden,
+  cool, muted, mono, noir, "style"); colour is the default. A style pack's black-and-white look is an ACCENT for at
+  most a third of the scenes (myth, "before", flashback), never the whole reel; the outro is always in colour.
+- **Still review like an editor** (before approve-render), for EVERY still: text cut off / overlapping / unreadable?
+  numbers and contact right? Does the scene look the way the edit plan says (grade, mood)? Is there colour variety
+  across the reel, not one flat look? Does each scene read in 1 second? If anything fails: fix the spec and re-run
+  stills; do not approve a reel you would not post yourself.
 - Only facts from facts.json (use the brief's list). Numbers as Hindi words (chaar sau tees, do point paanch, saat saal, ek sau pachaas).
 - Key words in *stars* (they get the accent colour in captions). ElevenLabs tags allowed: [excited] [curious] [short pause].
 - Never: iron bars / pinjra / replacing grills, Gujarat, Mumbai or any city / service area (no "hubs" template), competitor names,

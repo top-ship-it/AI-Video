@@ -38,6 +38,12 @@ const topicWith = (k) => topics.find((t) => (t.facts ?? []).includes(k))?.id;
 fs.rmSync(DIR, { recursive: true, force: true }); fs.mkdirSync(DIR, { recursive: true });
 for (const f of ["script.md", "alignment.json", "voice.mp3", "recipe.json"]) fs.copyFileSync(path.join(SRC, f), path.join(DIR, f));
 fs.writeFileSync(path.join(DIR, "script.md"), fs.readFileSync(path.join(DIR, "script.md"), "utf8").replace(/Gujarat ka/g, "Baarish ka"));
+// the check now needs an edit plan (one line per scene)
+fs.appendFileSync(path.join(DIR, "script.md"), "
+## Edit plan
+" + Array.from({ length: 6 }, (_, i) => `${i + 1}. scene ${i + 1} · natural · cut · hit · test plan`).join("
+") + "
+");
 const spec0 = JSON.parse(fs.readFileSync(path.join(SRC, "spec.json"), "utf8"));
 spec0.id = ID; delete spec0.ticker;
 for (const s of spec0.scenes) if (s.cue) s.cue = s.cue.replace(/Gujarat ka/g, "Baarish ka");

@@ -169,7 +169,7 @@ function scriptParts(id) {
   const voice = sec("Voice");
   const lines = voice.split(/\r?\n/).filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.replace(/\[[^\]]*\]/g, "").replace(/\*/g, "").replace(/\s+/g, " ").trim()).filter(Boolean);
   const words = lines.join(" ").split(" ").filter(Boolean);
-  return { raw, voice, lines, words, caption: sec("Caption"), hashtags: sec("Hashtags"), ytTitle: sec("YouTube title"), ytTags: sec("YouTube tags"), alt: sec("Alt text") };
+  return { raw, voice, lines, words, caption: sec("Caption"), hashtags: sec("Hashtags"), ytTitle: sec("YouTube title"), ytTags: sec("YouTube tags"), alt: sec("Alt text"), editPlan: sec("Edit plan") };
 }
 
 // ------------------------------------------------------------------ validation
@@ -214,7 +214,26 @@ function validate(id) {
     if (missing.length) warnings.push(`spoken numbers would show as words in the captions: ${missing.map((x) => `"${x}"`).join(", ")}: add each to spec.json "numbers" (e.g. { "say": "baarah", "show": "12" })`);
   }
   if (!Array.isArray(spec.scenes) || spec.scenes.length < 3) errors.push("spec needs at least 3 scenes");
-  else {
+  if (Array.isArray(spec.scenes) && spec.scenes.length >= 3) {
+    // ---- the edit plan: every scene's purpose and look decided on purpose, not one style everywhere
+    const planLines = sp.editPlan.split(/\r?\n/).filter((l) => /^\s*(\d+|[-*])/.test(l));
+    if (!sp.editPlan) errors.push('script.md needs a "## Edit plan" section: one line per scene (purpose · grade · transition · sound moment · why)');
+    else if (planLines.length < spec.scenes.length) errors.push(`the edit plan has ${planLines.length} scene lines for ${spec.scenes.length} scenes: plan every scene`);
+    // ---- colour: black-and-white only where it means something, never the whole reel
+    const MONO = /grayscale\(\s*(0?\.[5-9]\d*|1(\.0+)?)\s*\)/;
+    const styleFilter = spec.style ? readJson(F("styles", spec.style, "style.json"), {}).look?.photoFilter ?? "" : "";
+    const NAMED = { natural: "", vivid: "", warm: "", golden: "", cool: "", muted: "", mono: "grayscale(1)", noir: "grayscale(1)" };
+    const eff = (g) => (typeof g === "string" && g ? (g === "style" ? styleFilter : g in NAMED ? NAMED[g] : g) : spec.gradeAll ? styleFilter : "");
+    const monoN = spec.scenes.filter((x) => MONO.test(eff(x.params?.grade))).length;
+    const maxMono = Math.max(1, Math.floor(spec.scenes.length / 3));
+    if (spec.gradeAll && MONO.test(styleFilter)) errors.push('"gradeAll" with a black-and-white style turns the whole reel black-and-white: remove it and give "mono" / "noir" / "style" to at most ' + maxMono + " scene(s)");
+    else if (monoN > maxMono) errors.push(`${monoN} of ${spec.scenes.length} scenes are black-and-white: use it for at most ${maxMono} scene(s) where it means something (a myth, the "before", a flashback)`);
+    if (MONO.test(eff(spec.scenes.at(-1)?.params?.grade))) errors.push("the outro must be in colour (logo and contact)");
+    const unknown = spec.scenes.map((x) => x.params?.grade).filter((g) => typeof g === "string" && g && g !== "style" && !(g in NAMED) && !/\(/.test(g));
+    if (unknown.length) errors.push(`unknown grade(s) ${[...new Set(unknown)].join(", ")}: use ${Object.keys(NAMED).join(", ")}, "style" or a CSS filter`);
+    if (spec.scenes.length >= 5 && new Set(spec.scenes.map((x) => x.params?.grade ?? "natural")).size < 2) warnings.push("every scene has the same grade: vary it with the story (warm for home / family, vivid for product proof, cool for engineering, mono for a myth)");
+  }
+  if (Array.isArray(spec.scenes) && spec.scenes.length >= 3) {
     if (spec.scenes.at(-1).plate !== "outro") warnings.push("the last scene is not the outro (contact block)");
     const W = sp.words.map(bare);
     const findSeq = (q, from) => { const t = q.split(/\s+/).map(bare).filter(Boolean); for (let i = from; i < W.length; i++) if (t.every((x, j) => W[i + j] === x)) return i; return -1; };
@@ -646,10 +665,17 @@ ${photosByUse(cat.photos).map((p) => `- \`${p.src}\`: ${p.shows}${p.uses ? ` (in
    - \`## YouTube title\`: one line, max 70 characters, ends with #shorts.
    - \`## YouTube tags\`: 8–12 search tags, comma-separated.
    - \`## Alt text\`: one plain sentence describing what the reel shows (for Instagram accessibility).
+   - \`## Edit plan\` (write it BEFORE spec.json, think like a reel editor): one numbered line per scene:
+     purpose (what the viewer should feel / learn) · grade · transition in · the sound moment · why this choice.
+     Vary the edit with the story: open strong in the first 2 s, a contrast moment, proof, a calm close.
 2. **spec.json**: copy the recipe fields (theme, captionStyle, transitions, music, format, hook, topic${r.style ? ", style" : ", fontPair, look"}) and write
    \`scenes\` from the plan. Each scene after the first needs \`cue\` = the first words of the line where it starts.
    For every number you write in Hindi words, add it to \`numbers\` (e.g. \`{ "say": "paanch sau", "show": "500" }\`) so captions show digits.
    Every \`at\` word must be spoken inside that scene. Last scene = outro.
+   Colour per scene with \`params.grade\` (from your edit plan): natural, vivid, warm, golden, cool, muted, mono, noir,
+   or "style" (the style pack's own grade). Without a grade a scene stays in colour. Black-and-white (mono / noir / a B&W
+   style) only for at most a third of the scenes, where it means something (myth, "before", flashback); the outro
+   always in colour.
 3. Run \`node factory/run.mjs continue ${id} --pause-after-stills\`, look at every still in \`stills/\`, fix problems,
    then \`node factory/run.mjs continue ${id}\`.
 `;

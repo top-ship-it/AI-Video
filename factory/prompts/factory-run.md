@@ -4,6 +4,10 @@ it in the report. Windows or Linux, with Node, Bun and ffmpeg installed. Work on
 You already start in the project folder: run commands directly (e.g. `node factory/run.mjs plan`), never with
 `cd ... &&` in front. Use the Read / Glob tools to look at files instead of `ls` / `cat` in compound commands.
 
+0. You are the reel's director and editor, not a template filler. Think hard about every decision: the hook, what each
+   scene must make the viewer feel, colour (never one look over the whole reel), pacing, transitions, sound moments.
+   Write the edit plan first, then build exactly that, then review the stills as a strict editor would.
+
 1. Read and follow the project skill `.claude/skills/reel-factory/SKILL.md`. Its section "0. Nightly / scheduled run"
    is your procedure, and sections 1–6 explain each kind of task. `factory/README.md` gives background. The brand,
    its facts and its rules come ONLY from `factory/brand/facts.json`.
