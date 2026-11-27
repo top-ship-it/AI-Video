@@ -214,6 +214,15 @@ function toolRules() {
   return { allowed, denied };
 }
 
+/** A value from .env.local (keys stay on the server; never sent to the browser). */
+function envValue(name: string): string | undefined {
+  try {
+    const line = fs.readFileSync(path.join(ROOT, '.env.local'), 'utf8').split(/\r?\n/).find((l) => l.trim().startsWith(`${name}=`));
+    const v = line?.slice(line.indexOf('=') + 1).trim().replace(/^["']|["']$/g, '');
+    return v && !/paste|your_key|xxxx/i.test(v) ? v : undefined;
+  } catch { return undefined; }
+}
+
 // ------------------------------------------------------------------ reports + safety nets
 /** Add a short section to today's run report (Automation → Run reports), in plain English. */
 export function report(text: string) {
@@ -263,9 +272,15 @@ export async function startClaude(trigger = 'manual'): Promise<Run> {
   if (current) throw new Error(`Already running: ${current.run.kind === 'claude' ? 'Claude' : `render of ${current.run.reel}`}. Wait or press Stop.`);
   const bin = claudeBin();
   if (!bin) throw new Error('Claude Code is not installed on this computer.');
-  const st = await claudeStatus(true);
-  if (st.loggedIn === false) throw new Error('Claude Code is not logged in. Log in first (see the Claude card).');
-  if (st.usesApiKey) throw new Error('Claude Code is using an API key. This product runs on your Claude plan: log in with your Claude account instead.');
+  // two ways to run Claude: the owner's Claude plan login (default) or a Claude API key the owner saved (pay per use)
+  const useKey = settings().engine?.auth === 'api-key';
+  const apiKey = useKey ? envValue('ANTHROPIC_API_KEY') : undefined;
+  if (useKey && !apiKey) throw new Error('"Claude API key" is chosen, but no ANTHROPIC_API_KEY is saved on the API keys page.');
+  if (!useKey) {
+    const st = await claudeStatus(true);
+    if (st.loggedIn === false) throw new Error('Claude Code is not logged in. Log in first (see the Claude card).');
+    if (st.usesApiKey) throw new Error('Claude Code is logged in with an API key. Choose "Claude API key" on the Claude engine page, or log in with your Claude account.');
+  }
   const prompt = fs.readFileSync(F('prompts', 'factory-run.md'), 'utf8');
   const { allowed, denied } = toolRules();
   const model = settings().engine?.model;
@@ -273,7 +288,8 @@ export async function startClaude(trigger = 'manual'): Promise<Run> {
   const args = [bin, '-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits',
     '--allowedTools', ...allowed, '--disallowedTools', ...denied, ...(model ? ['--model', model] : [])];
   const env = { ...process.env };
-  delete env.ANTHROPIC_API_KEY; // never fall back to an API key: the owner's Claude login only
+  delete env.ANTHROPIC_API_KEY; // plan mode never falls back to an API key
+  if (apiKey) env.ANTHROPIC_API_KEY = apiKey; // API-key mode: Claude Code bills this key
   env.REEL_FACTORY_ENGINE = 'dashboard'; // tells run.mjs plan that this run comes from the dashboard
   const proc = Bun.spawn(args, { cwd: ROOT, stdin: new Blob([prompt]), stdout: 'pipe', stderr: 'pipe', env });
   run.pid = proc.pid; save(run);

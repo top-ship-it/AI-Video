@@ -647,6 +647,9 @@ function StartWithWindows() {
 
 // ================================================================== API KEYS
 const SUGGEST = [
+  { name: 'ANTHROPIC_API_KEY', label: 'Claude API key (Anthropic)' },
+  { name: 'INSTAGRAM_ACCESS_TOKEN', label: 'Instagram access token' },
+  { name: 'INSTAGRAM_BUSINESS_ID', label: 'Instagram account ID' },
   { name: 'ELEVENLABS_API_KEY', label: 'ElevenLabs API key' },
   { name: 'ELEVENLABS_VOICE_ID', label: 'ElevenLabs voice ID' },
   { name: 'ELEVENLABS_MODEL_ID', label: 'ElevenLabs model' },
@@ -679,12 +682,13 @@ export function Keys() {
   };
   const runTest = async (name: string) => {
     setBusy(`test-${name}`);
-    try { const r = await api(`/keys/${name}/test`, { method: 'POST' }); setTest((t) => ({ ...t, [name]: r })); toast(r.ok ? 'Key works ✓' : r.error, r.ok ? 'ok' : 'err'); } catch (e) { toast((e as Error).message, 'err'); }
+    try { const r = await api(`/keys/${name}/test`, { method: 'POST' }); setTest((t) => ({ ...t, [name]: r })); toast(r.ok ? (r.text ?? 'Key works ✓') : r.error, r.ok ? 'ok' : 'err'); } catch (e) { toast((e as Error).message, 'err'); }
     setBusy('');
   };
   return (
     <>
       <Head title="API keys" sub="Stored only on this laptop in .env.local. The dashboard never shows a full key; only the last 4 characters." right={<button className="btn primary" onClick={() => setForm({ mode: 'add', name: '', value: '' })}><I.plus /> Add key</button>} />
+      <InstagramCard keys={data} onSaved={reload} />
       <div className="grid g2">
         {data.map((k) => (
           <div key={k.name} className="card">
@@ -702,7 +706,7 @@ export function Keys() {
               <button className="btn sm danger" onClick={() => del(k)}><I.trash /> Remove</button>
             </div>
             {test[k.name] && (test[k.name].ok
-              ? <div className="note" style={{ marginTop: 14 }}>✓ Works · <b>{test[k.name].tier}</b> plan · {test[k.name].left.toLocaleString('en-IN')} of {test[k.name].limit.toLocaleString('en-IN')} credits left (≈ {test[k.name].reelsLeft} reels) · resets {test[k.name].resetsOn}</div>
+              ? <div className="note" style={{ marginTop: 14 }}>{test[k.name].text ? `✓ ${test[k.name].text}` : <>✓ Works · <b>{test[k.name].tier}</b> plan · {test[k.name].left.toLocaleString('en-IN')} of {test[k.name].limit.toLocaleString('en-IN')} credits left (≈ {test[k.name].reelsLeft} reels) · resets {test[k.name].resetsOn}</>}</div>
               : <div className="note warn" style={{ marginTop: 14 }}>{test[k.name].error}</div>)}
           </div>
         ))}
@@ -726,6 +730,55 @@ export function Keys() {
         </Modal>
       )}
     </>
+  );
+}
+
+/** Instagram, the official way: an access token from Meta (never the Instagram password). */
+function InstagramCard({ keys, onSaved }: { keys: any[]; onSaved: () => void }) {
+  const toast = useToast();
+  const has = (n: string) => keys.some((k) => k.name === n && k.set);
+  const [open, setOpen] = useState(false);
+  const [id, setId] = useState(''); const [token, setToken] = useState('');
+  const [res, setRes] = useState<any>(null); const [busy, setBusy] = useState(false);
+  const connected = has('INSTAGRAM_ACCESS_TOKEN');
+  const test = async () => { setBusy(true); try { const r = await api<any>('/keys/INSTAGRAM_ACCESS_TOKEN/test', { method: 'POST' }); setRes(r); toast(r.ok ? r.text : r.error, r.ok ? 'ok' : 'err'); } catch (e) { toast((e as Error).message, 'err'); } setBusy(false); };
+  const save = async () => {
+    setBusy(true);
+    const ok = await (async () => {
+      try {
+        if (id.trim()) await api('/keys', { method: 'PUT', body: { name: 'INSTAGRAM_BUSINESS_ID', value: id.trim() } });
+        await api('/keys', { method: 'PUT', body: { name: 'INSTAGRAM_ACCESS_TOKEN', value: token.trim() } });
+        return true;
+      } catch (e) { toast((e as Error).message, 'err'); return false; }
+    })();
+    setBusy(false);
+    if (ok) { setOpen(false); setToken(''); onSaved(); await test(); }
+  };
+  return (
+    <div className="card" style={{ marginBottom: 18 }}>
+      <h3><I.film /> Instagram {connected ? <span className="chip ok">Token saved</span> : <span className="chip warn">Not connected</span>}</h3>
+      <p className="muted" style={{ marginTop: 0, fontSize: 13.5, lineHeight: 1.6 }}>
+        Connect with an <b>access token</b> from Meta, the official Instagram API for professional (Business / Creator) accounts.
+        The dashboard never asks for your Instagram password: Instagram blocks password logins from programs and can lock the account.
+      </p>
+      <div className="row">
+        <button className="btn primary sm" onClick={() => setOpen(true)}><I.key /> {connected ? 'Replace token' : 'Connect Instagram'}</button>
+        {connected && <button className="btn sm" disabled={busy} onClick={test}>{busy ? <Spinner /> : <I.test />} Test connection</button>}
+        <a className="btn sm ghost" href="https://developers.facebook.com/docs/instagram-platform" target="_blank" rel="noreferrer">How to get a token</a>
+      </div>
+      {res && <div className={`note ${res.ok ? '' : 'warn'}`} style={{ marginTop: 12 }}>{res.ok ? `✓ ${res.text}` : res.error}</div>}
+      {open && <Modal title="Connect Instagram" onClose={() => setOpen(false)} footer={<><button className="btn ghost" onClick={() => setOpen(false)}>Cancel</button><button className="btn primary" disabled={!token.trim() || busy} onClick={save}>{busy ? <Spinner /> : <I.check />} Save & test</button></>}>
+        <div className="stack" style={{ gap: 12 }}>
+          <ol className="muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.7, fontSize: 13.5 }}>
+            <li>Your Instagram must be a <b>professional</b> account (Business or Creator).</li>
+            <li>On developers.facebook.com create an app with the <b>Instagram API</b> and generate an access token for your account.</li>
+            <li>Paste the token below (and your Instagram account ID if Meta shows one).</li>
+          </ol>
+          <Field label="Instagram account ID (optional)" hint="Numbers only. Needed when the token comes from Facebook Login."><input className="input mono" value={id} onChange={(e) => setId(e.target.value.replace(/\D/g, ''))} placeholder="17841400000000000" /></Field>
+          <Field label="Access token" hint="Stored only on this computer in .env.local and shown masked."><input className="input mono" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} /></Field>
+        </div>
+      </Modal>}
+    </div>
   );
 }
 

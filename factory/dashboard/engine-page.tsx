@@ -45,7 +45,9 @@ export function Engine() {
   const [view, setView] = useState<string | null>(null);
   if (!data || !settings) return <div className="row" style={{ padding: 40 }}><Spinner /> <span className="muted">Checking Claude Code…</span></div>;
   const c = data.claude ?? {}, cur = data.current;
-  const ready = c.installed && c.loggedIn !== false && !c.usesApiKey;
+  const keyMode = data.auth === 'api-key';
+  const ready = c.installed && (keyMode ? data.hasApiKey : c.loggedIn !== false && !c.usesApiKey);
+  const setAuth = async (mode: string) => { try { await api('/settings', { method: 'PUT', body: { engine: { auth: mode } } }); toast(mode === 'api-key' ? 'Claude now runs on your API key' : 'Claude now runs on your Claude plan'); reload(); } catch (e) { toast((e as Error).message, 'err'); } };
   const shown = view ?? cur?.id ?? data.history?.[0]?.id ?? null;
   const shownRun = cur?.id === shown ? cur : data.history?.find((h: any) => h.id === shown);
   const act = async (fn: () => Promise<any>, ok: string) => { setBusy(true); try { await fn(); toast(ok); setView(null); await reload(); } catch (e) { toast((e as Error).message, 'err'); } setBusy(false); };
@@ -63,6 +65,12 @@ export function Engine() {
       <div className="grid g3">
         <div className="card">
           <h3><I.shield /> Claude Code</h3>
+          <div className="seg" style={{ marginBottom: 12 }}>
+            <button className={!keyMode ? 'on' : ''} onClick={() => setAuth('plan')}>My Claude plan</button>
+            <button className={keyMode ? 'on' : ''} disabled={!data.hasApiKey && !keyMode} title={data.hasApiKey ? '' : 'Add ANTHROPIC_API_KEY on the API keys page first'} onClick={() => setAuth('api-key')}>Claude API key</button>
+          </div>
+          {keyMode && <div className="note" style={{ marginBottom: 12, fontSize: 12.5 }}>Claude runs on your <b>API key</b> (pay per use, billed by Anthropic). The plan login below is not used.</div>}
+          {!keyMode && !data.hasApiKey && <p className="dim" style={{ margin: '0 0 10px', fontSize: 12.5 }}>To run on an API key instead, add <span className="mono">ANTHROPIC_API_KEY</span> on the API keys page.</p>}
           {!c.installed ? <div className="stack">
             <div className="row"><span className="chip bad">Not installed</span></div>
             <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Install Claude Code on this computer (needs Node.js), then log in:</p>

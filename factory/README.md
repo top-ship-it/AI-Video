@@ -132,3 +132,15 @@ Every template also takes `chapter` and `bg` (photo path or {src, dark, z0, z1, 
   the big logo. `master.mp4` stays clean. Settings: dashboard → Automation → "Logo on every reel" (corner, size, badge, outro).
 - With the logo on, the engine no longer draws the small "brand" text in that corner (`spec.brand` is set to "" in the engine copy).
 - `node factory/run.mjs export <reel>` re-makes a finished reel's exports (for example after changing the logo) and keeps its status.
+
+## Login, Claude API key, Instagram (2026-11-27)
+- **Dashboard password** (`dashboard/auth.ts`): on first open you create a password and get a **recovery code** (shown
+  once). Every page, video and API call needs the login; sessions last 7 days; 5 wrong tries → 5 minutes wait.
+  Sidebar → Password: change it (logs out other devices) or make a new recovery code. Log out in the sidebar.
+  Forgot it: "Forgot password?" + recovery code. Lost both: `bun factory/dashboard/reset-password.ts` on this computer.
+  Stored in `D:\AI Video\.dashboard-auth.json` (hashes only, not in the git backup).
+- **API keys**: Claude API key (`ANTHROPIC_API_KEY`, with a test), Instagram token + account ID, Pexels, Pixabay, Freesound,
+  or any custom name. Claude engine → "My Claude plan" or "Claude API key" (pay per use; only when a key is saved).
+- **Instagram**: connected with an official Meta access token (Instagram API, professional account), tested from the
+  dashboard. No Instagram password is ever stored. Posting stays manual (automatic posting needs the reels online at a
+  public URL, a later step).

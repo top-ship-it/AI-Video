@@ -9,6 +9,8 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
     body: opts.form ?? (opts.body ? JSON.stringify(opts.body) : undefined),
   });
   const data = await r.json().catch(() => ({}));
+  // the session ended (or another device changed the password): show the login screen again
+  if (r.status === 401 && data.login && !path.startsWith('/auth/')) window.dispatchEvent(new Event('rf-login'));
   if (!r.ok) throw new Error(data.error ?? `Request failed (${r.status})`);
   return data as T;
 }

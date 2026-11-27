@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { ConfirmHost, I, ToastHost, useApi } from './ui';
 import './liquid';
 import { Engine } from './engine-page';
+import { AccountMenu, AuthGate } from './auth-page';
 import { Automation, Facts, Keys, Library, Overview, ReelPage, StyleClone, Templates, Topics, Variety } from './pages';
 
 const NAV: { id: string; label: string; icon: keyof typeof I }[] = [
@@ -65,6 +66,7 @@ function App() {
             </button>
           );
         })}
+        <AccountMenu />
         <div className="side-foot">Runs on this laptop only<br />localhost · v1</div>
       </aside>
       <main className="main">{page}</main>
@@ -72,4 +74,4 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<ToastHost><ConfirmHost><App /></ConfirmHost></ToastHost>);
+createRoot(document.getElementById('root')!).render(<ToastHost><ConfirmHost><AuthGate><App /></AuthGate></ConfirmHost></ToastHost>);

@@ -7,6 +7,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import dashboard from './index.html';
+import * as auth from './auth';
 import { cancelLogin, claudeStatus, engineState, feed, loginState, logout, startClaude, startLogin, startRender, stopRun, submitLoginCode } from './engine';
 
 const ROOT = path.resolve(import.meta.dir, '..', '..'); // D:\AI Video
@@ -47,6 +48,8 @@ function checkSettings(s: any): string | null {
   if (au.musicDb !== undefined && !num(au.musicDb, -40, 0)) return 'Music level must be between -40 and 0 dB.';
   if (L.height !== undefined && !num(L.height, 60, 400)) return 'Logo size must be 60 to 400 pixels.';
   if (L.corner !== undefined && !['top-right', 'top-left'].includes(L.corner)) return 'Logo corner must be top right or top left.';
+  if (s.engine?.auth !== undefined && !['plan', 'api-key'].includes(s.engine.auth)) return 'Claude must run on your plan login or on an API key.';
+  if (s.engine?.auth === 'api-key' && !getEnv('ANTHROPIC_API_KEY')) return 'Add your Claude API key on the API keys page first.';
   const sto = s.storage ?? {};
   if (sto.keepMasterDays !== undefined && !num(sto.keepMasterDays, 1, 3650)) return 'Keep masters for 1 day or more.';
   if (sto.minFreeGB !== undefined && !num(sto.minFreeGB, 1, 500)) return 'Minimum free space must be 1 to 500 GB.';
@@ -81,7 +84,36 @@ const KNOWN: Record<string, { label: string; help: string; testable?: boolean }>
   ELEVENLABS_VOICE_ID: { label: 'ElevenLabs voice ID', help: 'Voice used when voice mode is "API". Raju = 8re6K5bW5keUyIP58qVH.' },
   ELEVENLABS_MODEL_ID: { label: 'ElevenLabs model', help: 'eleven_v3 understands tags like [excited].' },
   ELEVENLABS_OUTPUT_FORMAT: { label: 'ElevenLabs output format', help: 'mp3_44100_128 works on every plan.' },
+  ANTHROPIC_API_KEY: { label: 'Claude API key (Anthropic)', help: 'console.anthropic.com → API keys. Pay per use. Only used if you choose "Claude API key" on the Claude engine page.', testable: true },
+  INSTAGRAM_ACCESS_TOKEN: { label: 'Instagram access token', help: 'From Meta for Developers (Instagram API). Lets the factory check your account (and post, later). Never your Instagram password.', testable: true },
+  INSTAGRAM_BUSINESS_ID: { label: 'Instagram account ID', help: 'The numeric ID of your Instagram professional (Business / Creator) account.' },
+  PEXELS_API_KEY: { label: 'Pexels API key', help: 'pexels.com/api: free stock photos and videos.' },
+  PIXABAY_API_KEY: { label: 'Pixabay API key', help: 'pixabay.com/api/docs: free photos, videos and music.' },
+  FREESOUND_API_KEY: { label: 'Freesound API key', help: 'freesound.org/apiv2/apply: sound effects.' },
 };
+/** Read-only checks for keys (no cost). */
+async function testKey(name: string) {
+  const v = getEnv(name);
+  if (!v) return { ok: false, error: 'No value saved' };
+  try {
+    if (name === 'ANTHROPIC_API_KEY') {
+      const r = await fetch('https://api.anthropic.com/v1/models', { headers: { 'x-api-key': v, 'anthropic-version': '2023-06-01' } });
+      if (!r.ok) return { ok: false, error: r.status === 401 ? 'Key rejected by Anthropic (401)' : `Anthropic answered ${r.status}` };
+      const j: any = await r.json();
+      return { ok: true, text: `Key works · ${j.data?.length ?? 0} models available` };
+    }
+    if (name === 'INSTAGRAM_ACCESS_TOKEN') {
+      const id = getEnv('INSTAGRAM_BUSINESS_ID');
+      // Instagram API with Instagram Login (graph.instagram.com) or with Facebook Login (graph.facebook.com/<id>)
+      const u = id ? `https://graph.facebook.com/${encodeURIComponent(id)}?fields=username,followers_count` : 'https://graph.instagram.com/me?fields=username,account_type';
+      const r = await fetch(u, { headers: { Authorization: `Bearer ${v}` } });
+      const j: any = await r.json().catch(() => ({}));
+      if (!r.ok || !j.username) return { ok: false, error: j.error?.message ? `Instagram: ${j.error.message}` : `Instagram answered ${r.status}` };
+      return { ok: true, text: `Connected to @${j.username}${j.followers_count !== undefined ? ` · ${j.followers_count} followers` : ''}${j.account_type ? ` · ${j.account_type.toLowerCase()} account` : ''}` };
+    }
+  } catch (e) { return { ok: false, error: `Could not reach the service: ${(e as Error).message}` }; }
+  return { ok: false, error: 'No test available for this key' };
+}
 function listKeys() {
   return readEnv().filter((l): l is Extract<EnvLine, { kind: 'kv' }> => l.kind === 'kv').map((l) => {
     const secret = SECRET_RE.test(l.name);
@@ -168,7 +200,7 @@ async function todoList(reels: any[]) {
   for (const r of reels.filter((r) => r.status === 'ready')) t.push({ kind: 'act', text: `Review “${r.title}”: approve, request changes or reject`, go: `reel/${r.id}` });
   for (const r of reels.filter((r) => ['failed', 'invalid'].includes(r.status))) t.push({ kind: 'info', text: `“${r.title}” hit a problem; Claude repairs it in the next run`, go: `reel/${r.id}` });
   const c = await claudeStatus();
-  if (s.automation?.runner === 'dashboard') {
+  if (s.automation?.runner === 'dashboard' && s.engine?.auth !== 'api-key') {
     if (c.loggedIn === false) t.push({ kind: 'warn', text: 'Claude Code is not logged in: scheduled runs can\'t start', go: 'engine' });
     else if (c.loginExpiresAt && Date.parse(c.loginExpiresAt) - Date.now() < 5 * 864e5) t.push({ kind: 'warn', text: `Your Claude login ends on ${new Date(c.loginExpiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}: log in again on the Claude engine page`, go: 'engine' });
   }
@@ -441,11 +473,11 @@ async function api(req: Request, url: URL): Promise<Response> {
   }
   mm = p.match(/^\/keys\/([A-Z][A-Z0-9_]*)\/test$/);
   if (mm && m === 'POST') {
-    if (mm[1] !== 'ELEVENLABS_API_KEY') return bad('No test available for this key');
-    return json(await elevenStatus(true));
+    if (mm[1] === 'ELEVENLABS_API_KEY') return json(await elevenStatus(true));
+    return json(await testKey(mm[1]!));
   }
   // engine: Claude Code on the owner's own login + renders + built-in scheduler (engine.ts)
-  if (p === '/engine' && m === 'GET') return json({ ...engineState(), claude: await claudeStatus(url.searchParams.has('refresh')), login: loginState() });
+  if (p === '/engine' && m === 'GET') return json({ ...engineState(), claude: await claudeStatus(url.searchParams.has('refresh')), login: loginState(), auth: readJson<any>(F('settings.json'), {}).engine?.auth ?? 'plan', hasApiKey: !!getEnv('ANTHROPIC_API_KEY') });
   if (p === '/engine/run' && m === 'POST') { try { return json(await startClaude('manual')); } catch (e) { return bad((e as Error).message, 409); } }
   if (p === '/engine/render' && m === 'POST') { const b = await body(); try { return json(startRender(String(b.reel ?? ''), 'manual')); } catch (e) { return bad((e as Error).message, 409); } }
   if (p === '/engine/stop' && m === 'POST') { try { return json(stopRun()); } catch (e) { return bad((e as Error).message, 409); } }
@@ -467,6 +499,25 @@ async function api(req: Request, url: URL): Promise<Response> {
   return bad('Unknown API route', 404);
 }
 
+// ------------------------------------------------------------------ login (auth.ts)
+async function authApi(req: Request, url: URL): Promise<Response> {
+  const p = url.pathname.replace(/^\/api\/auth/, ''), m = req.method;
+  const secure = url.protocol === 'https:' || req.headers.get('x-forwarded-proto') === 'https';
+  const b: any = m === 'POST' ? await req.json().catch(() => ({})) : {};
+  const withCookie = (data: unknown, token: string) => { const r = json(data); r.headers.append('set-cookie', auth.cookieFor(token, secure)); return r; };
+  try {
+    if (p === '/state' && m === 'GET') return json({ setup: auth.isSetUp(), loggedIn: auth.loggedIn(req) });
+    if (p === '/setup' && m === 'POST') { const r = await auth.setup(b.password); return withCookie({ ok: true, recovery: r.recovery }, r.token); }
+    if (p === '/login' && m === 'POST') return withCookie({ ok: true }, await auth.login(b.password));
+    if (p === '/logout' && m === 'POST') { auth.logout(req); const r = json({ ok: true }); r.headers.append('set-cookie', auth.clearCookie(secure)); return r; }
+    if (p === '/reset' && m === 'POST') { const r = await auth.resetWithRecovery(b.code, b.password); return withCookie({ ok: true, recovery: r.recovery }, r.token); }
+    if (!auth.loggedIn(req)) return json({ error: 'Please log in.', login: true }, 401);
+    if (p === '/change' && m === 'POST') return withCookie({ ok: true }, await auth.changePassword(b.current, b.password));
+    if (p === '/recovery' && m === 'POST') return json({ ok: true, recovery: await auth.newRecoveryCode(b.password) });
+  } catch (e) { return bad((e as Error).message, (e as any).status ?? 400); }
+  return bad('Unknown route', 404);
+}
+
 const server = Bun.serve({
   hostname: '127.0.0.1',
   port: PORT,
@@ -480,6 +531,8 @@ const server = Bun.serve({
       if (req.headers.get('sec-fetch-site') === 'cross-site') return bad('Blocked: cross-site request', 403);
     }
     try {
+      if (url.pathname.startsWith('/api/auth/')) return await authApi(req, url);
+      if ((url.pathname.startsWith('/api/') || url.pathname.startsWith('/media/')) && !auth.loggedIn(req)) return json({ error: 'Please log in.', login: true }, 401);
       if (url.pathname.startsWith('/api/')) return await api(req, url);
       if (url.pathname.startsWith('/media/')) return await media(req, url.pathname.slice(7));
     } catch (e) {
