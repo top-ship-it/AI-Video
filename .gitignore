@@ -21,6 +21,7 @@
 /factory/reels/
 /factory/runs/
 /factory/queue/
+/factory/data/
 /factory/styles/*/reference.*
 /factory/styles/*/shots/
 node_modules/

@@ -1,19 +1,19 @@
 // "Usage & logs": how often ElevenLabs and Claude were called, every prompt that was sent (readable in full), and
 // every job with when and why it failed.
 import React, { useState } from 'react';
-import { api, fmtDate, I, Modal, Spinner, Status, useApi } from './ui';
+import { api, fmtDate, I, Modal, Spinner, Status, useApi, useToast } from './ui';
 import { Head } from './pages';
 
 const dur = (s?: number) => (s === undefined ? '' : s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
 const num = (n: number) => n.toLocaleString('en-IN');
 
 export function Logs() {
-  const [tab, setTab] = useState<'summary' | 'prompts' | 'jobs'>('summary');
+  const [tab, setTab] = useState<'summary' | 'prompts' | 'jobs' | 'db'>('summary');
   return (
     <>
       <Head title="Usage & logs" sub="Every call to ElevenLabs and Claude, every prompt that was sent, and every job with when and why it failed."
-        right={<div className="seg seg3">{(['summary', 'prompts', 'jobs'] as const).map((t) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t === 'summary' ? 'Usage' : t === 'prompts' ? 'Prompts' : 'Jobs'}</button>)}</div>} />
-      {tab === 'summary' ? <Summary /> : tab === 'prompts' ? <Prompts /> : <Jobs />}
+        right={<div className="seg seg4">{(['summary', 'prompts', 'jobs', 'db'] as const).map((t) => <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t === 'summary' ? 'Usage' : t === 'prompts' ? 'Prompts' : t === 'jobs' ? 'Jobs' : 'Database'}</button>)}</div>} />
+      {tab === 'summary' ? <Summary /> : tab === 'prompts' ? <Prompts /> : tab === 'jobs' ? <Jobs /> : <Database />}
     </>
   );
 }
@@ -122,6 +122,41 @@ function Jobs() {
               </> : <span className="dim" style={{ fontSize: 12 }}>{j.summary ?? ''}</span>}</td>
             </tr>
           ))}</tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function Database() {
+  const { data, reload } = useApi<any>('/db', 15000);
+  const [busy, setBusy] = useState(false); const toast = useToast();
+  const sync = async () => { setBusy(true); try { const r = await api<any>('/db/sync', { method: 'POST' }); toast(r.ok ? `Synced: ${r.rowsWritten} rows written` : `Sync failed: ${r.error}`, r.ok ? 'ok' : 'err'); } catch (e) { toast((e as Error).message, 'err'); } setBusy(false); reload(); };
+  if (!data) return <div className="row" style={{ padding: 30 }}><Spinner /></div>;
+  const ls = data.lastSync;
+  return (
+    <div className="stack" style={{ gap: 18 }}>
+      <div className="card">
+        <div className="row between" style={{ flexWrap: 'wrap', gap: 12 }}>
+          <div>
+            <h3 style={{ marginBottom: 6 }}><I.layers /> {data.kind === 'postgres' ? 'PostgreSQL database' : 'Database on this laptop (SQLite)'}</h3>
+            <div className="mono dim" style={{ fontSize: 12.5 }}>{data.where}{data.sizeMb != null ? ` · ${data.sizeMb} MB` : ''}</div>
+          </div>
+          <button className="btn primary" disabled={busy || data.syncing} onClick={sync}>{busy || data.syncing ? <Spinner /> : <I.refresh />} Sync now</button>
+        </div>
+        <div style={{ marginTop: 12 }}>
+          {!data.ok ? <span className="chip bad">Can't reach the database</span>
+            : ls ? (ls.ok ? <span className="chip ok">Last sync {fmtDate(ls.at)} · {ls.rowsWritten} rows written · {ls.ms} ms</span> : <span className="chip bad">Last sync failed {fmtDate(ls.at)}</span>)
+            : <span className="chip">Not synced yet</span>}
+          {(data.error || ls?.error) && <div className="mono dim" style={{ fontSize: 12, marginTop: 8 }}>{data.error || ls.error}</div>}
+        </div>
+        <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>Everything the factory does is copied here every 2 minutes. The factory's own files stay the master copy, so if the database is away (VPS offline), nothing is lost: the next sync catches up. To use a VPS, put its PostgreSQL address in <b>API keys → Database address</b>; see <span className="mono">factory/DATABASE.md</span>.</p>
+      </div>
+      <div className="card">
+        <h3><I.list /> Tables</h3>
+        <table className="table">
+          <thead><tr><th>Table</th><th>What it holds</th><th style={{ textAlign: 'right' }}>Rows</th></tr></thead>
+          <tbody>{(data.tables ?? []).map((t: any) => <tr key={t.name}><td className="mono" style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}>{t.name}</td><td className="muted">{t.about}</td><td className="mono" style={{ textAlign: 'right' }}>{t.rows ?? '—'}</td></tr>)}</tbody>
         </table>
       </div>
     </div>

@@ -663,6 +663,7 @@ const SUGGEST = [
   { name: 'ELEVENLABS_API_KEY', label: 'ElevenLabs API key' },
   { name: 'ELEVENLABS_VOICE_ID', label: 'ElevenLabs voice ID' },
   { name: 'ELEVENLABS_MODEL_ID', label: 'ElevenLabs model' },
+  { name: 'DATABASE_URL', label: 'Database address (PostgreSQL on a VPS, optional)' },
   { name: 'PEXELS_API_KEY', label: 'Pexels (free stock photos)' },
   { name: 'PIXABAY_API_KEY', label: 'Pixabay (free music / photos)' },
   { name: 'FREESOUND_API_KEY', label: 'Freesound (sound effects)' },

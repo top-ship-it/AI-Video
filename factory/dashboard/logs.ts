@@ -35,7 +35,7 @@ export function explain(err?: string): string {
 
 type Usage = { at: string; service: 'elevenlabs' | 'claude'; kind: string; reel?: string; chars?: number; ok?: boolean; error?: string; turns?: number; tokens?: any; costUsd?: number; durationSec?: number; recovered?: boolean; id?: string; trigger?: string };
 /** All calls: the usage log, plus older ones recovered from reel logs and Claude run files. */
-function usage(): Usage[] {
+export function usage(): Usage[] {
   const log: Usage[] = fs.existsSync(F('runs', 'usage.jsonl')) ? fs.readFileSync(F('runs', 'usage.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) : [];
   const since = log[0]?.at ?? '9999';
   const out = [...log];
@@ -83,7 +83,7 @@ function summary(days: number) {
 }
 
 type Prompt = { id: string; to: 'ElevenLabs' | 'Claude'; kind: string; at: string; reel?: string; chars: number; title: string };
-function prompts(): Prompt[] {
+export function prompts(): Prompt[] {
   const out: Prompt[] = [];
   for (const id of reelIds()) {
     const d = F('reels', id), meta = readJson<any>(path.join(d, 'meta.json'), {}), at = meta.createdAt ?? `${id.slice(0, 10)}T12:00:00Z`;
@@ -101,7 +101,7 @@ function prompts(): Prompt[] {
   }
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
-function promptText(id: string) {
+export function promptText(id: string) {
   const [type, key] = [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)];
   if (!/^[\w.-]+$/.test(key)) return null;
   const d = F('reels', key);
@@ -113,26 +113,26 @@ function promptText(id: string) {
   return null;
 }
 
-type Job = { at: string; kind: string; what: string; status: string; durationSec?: number; failedStep?: string; failedAt?: string; error?: string; cause?: string; summary?: string };
-function jobs(): Job[] {
+export type Job = { id: string; reel?: string; endedAt?: string; at: string; kind: string; what: string; status: string; durationSec?: number; failedStep?: string; failedAt?: string; error?: string; cause?: string; summary?: string };
+export function jobs(): Job[] {
   const out: Job[] = [];
   const dur = (a?: string, b?: string) => (a && b ? Math.round((Date.parse(b) - Date.parse(a)) / 1000) : undefined);
   for (const f of ls(F('runs', 'engine')).filter((x) => /^\d{8}-\d{6}-(claude|render)\.json$/.test(x))) {
     const r = readJson<any>(F('runs', 'engine', f), null); if (!r) continue;
-    out.push({ at: r.startedAt, kind: r.kind === 'claude' ? 'Claude run' : 'Final render', what: r.kind === 'claude' ? `${r.trigger === 'schedule' ? 'Scheduled' : r.trigger === 'retry' ? 'Retry' : 'Run now'}${r.turns ? ` · ${r.turns} turns` : ''}` : r.reel,
+    out.push({ id: r.id ?? f.replace('.json', ''), reel: r.reel, endedAt: r.endedAt, at: r.startedAt, kind: r.kind === 'claude' ? 'Claude run' : 'Final render', what: r.kind === 'claude' ? `${r.trigger === 'schedule' ? 'Scheduled' : r.trigger === 'retry' ? 'Retry' : 'Run now'}${r.turns ? ` · ${r.turns} turns` : ''}` : r.reel,
       status: r.status, durationSec: dur(r.startedAt, r.endedAt), failedAt: r.status !== 'done' && r.status !== 'running' ? r.endedAt : undefined, error: r.error, cause: r.error ? explain(r.error) : undefined, summary: r.summary });
   }
   for (const f of ls(F('runs')).filter((x) => x.endsWith('.json') && x !== 'state.json' && x !== 'current.json')) {
     const r = readJson<any>(F('runs', f), null); if (!r?.reel || r.reel.startsWith('_')) continue;
     const bad = (r.steps ?? []).find((s: any) => s.status === 'failed');
-    out.push({ at: r.startedAt, kind: 'Reel steps', what: r.reel, status: r.status, durationSec: dur(r.startedAt, r.endedAt),
+    out.push({ id: `steps:${f.replace('.json', '')}`, reel: r.reel, endedAt: r.endedAt, at: r.startedAt, kind: 'Reel steps', what: r.reel, status: r.status, durationSec: dur(r.startedAt, r.endedAt),
       failedStep: bad?.name, failedAt: bad?.at ?? (r.status === 'failed' || r.status === 'interrupted' ? r.endedAt : undefined),
       error: bad?.note || (r.status === 'interrupted' || r.status === 'failed' ? r.note : undefined), cause: bad?.note || r.status === 'interrupted' ? explain(bad?.note || r.note) : undefined,
       summary: (r.steps ?? []).filter((s: any) => s.status === 'done').map((s: any) => s.name).join(' → ') });
   }
   for (const d of ls(F('styles'))) {
     const m = readJson<any>(F('styles', d, 'meta.json'), null); if (!m) continue;
-    out.push({ at: m.createdAt, kind: 'Style Clone', what: m.name ?? d, status: m.status, error: m.error, cause: m.error ? explain(m.error) : undefined, failedAt: m.status === 'failed' ? m.updatedAt : undefined });
+    out.push({ id: `style:${d}`, endedAt: m.updatedAt, at: m.createdAt, kind: 'Style Clone', what: m.name ?? d, status: m.status, error: m.error, cause: m.error ? explain(m.error) : undefined, failedAt: m.status === 'failed' ? m.updatedAt : undefined });
   }
   return out.filter((j) => j.at).sort((a, b) => b.at.localeCompare(a.at));
 }

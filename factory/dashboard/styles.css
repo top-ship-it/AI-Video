@@ -526,3 +526,4 @@ html.gl-glass .card, html.gl-glass .side { will-change: auto; }
 .control-bar .chip { margin-right: 4px; }
 
 .seg.seg3 { grid-template-columns: repeat(3, 1fr); min-width: 300px; }
+.seg.seg4 { grid-template-columns: repeat(4, 1fr); min-width: 400px; }

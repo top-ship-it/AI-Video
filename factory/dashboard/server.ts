@@ -10,6 +10,7 @@ import dashboard from './index.html';
 import * as auth from './auth';
 import { logUsage } from '../../scripts/usage_log.mjs';
 import { logsApi } from './logs';
+import { dbStatus, startDbSync, syncDb } from './db';
 import { cancelLogin, claudeStatus, engineState, feed, loginState, logout, pauseFactory, resumeFactory, startClaude, startLogin, startRender, stopRun, submitLoginCode } from './engine';
 
 const ROOT = path.resolve(import.meta.dir, '..', '..'); // D:\AI Video
@@ -62,7 +63,7 @@ const nowIso = () => new Date().toISOString();
 const safeId = (id: string) => /^[a-z0-9][a-z0-9-]{0,80}$/.test(id);
 
 // ------------------------------------------------------------------ .env.local (API keys)
-const SECRET_RE = /(KEY|TOKEN|SECRET|PASSWORD)/;
+const SECRET_RE = /(KEY|TOKEN|SECRET|PASSWORD|DATABASE_URL)/;
 type EnvLine = { kind: 'kv'; name: string; value: string } | { kind: 'raw'; text: string };
 function readEnv(): EnvLine[] {
   if (!fs.existsSync(ENV)) return [];
@@ -89,6 +90,7 @@ const KNOWN: Record<string, { label: string; help: string; testable?: boolean }>
   ANTHROPIC_API_KEY: { label: 'Claude API key (Anthropic)', help: 'console.anthropic.com → API keys. Pay per use. Only used if you choose "Claude API key" on the Claude engine page.', testable: true },
   INSTAGRAM_ACCESS_TOKEN: { label: 'Instagram access token', help: 'From Meta for Developers (Instagram API). Lets the factory check your account (and post, later). Never your Instagram password.', testable: true },
   INSTAGRAM_BUSINESS_ID: { label: 'Instagram account ID', help: 'The numeric ID of your Instagram professional (Business / Creator) account.' },
+  DATABASE_URL: { label: 'Database address (PostgreSQL, optional)', help: 'Leave empty to keep the activity database in a file on this laptop (factory/data/factory.db). For a VPS: postgres://user:password@host:5432/reelfactory?sslmode=require. See factory/DATABASE.md.' },
   PEXELS_API_KEY: { label: 'Pexels API key', help: 'pexels.com/api: free stock photos and videos.' },
   PIXABAY_API_KEY: { label: 'Pixabay API key', help: 'pixabay.com/api/docs: free photos, videos and music.' },
   FREESOUND_API_KEY: { label: 'Freesound API key', help: 'freesound.org/apiv2/apply: sound effects.' },
@@ -507,6 +509,8 @@ async function api(req: Request, url: URL): Promise<Response> {
   }
   if (p === '/startup' && m === 'GET') return json(startup());
   if (p === '/startup' && m === 'POST') { const b = await body(); return json(startup(!!b.on)); }
+  if (p === '/db' && m === 'GET') return json(await dbStatus());
+  if (p === '/db/sync' && m === 'POST') return json(await syncDb());
   if (p.startsWith('/logs/') && m === 'GET') return json(logsApi(p.slice(6), url));
   if (p === '/eleven' && m === 'GET') return json(await elevenStatus(url.searchParams.has('refresh')));
 
@@ -557,3 +561,5 @@ const server = Bun.serve({
   },
 });
 console.log(`Top Grills Reel Factory dashboard → http://localhost:${server.port}`);
+// the activity database (a preview copy only reads it, so it never writes to the real one)
+if (!process.env.REEL_DASHBOARD_PREVIEW) startDbSync();
