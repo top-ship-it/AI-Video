@@ -581,7 +581,7 @@ export function Automation() {
           <div className="stack" style={{ gap: 14 }}>
             <div className="row between"><span>Automation on</span><Toggle on={!!s.automation.enabled} onChange={(v) => set('automation.enabled', v)} label="Automation on" /></div>
             <Field label="Run time (laptop must be on)"><input className="input" type="time" value={s.automation.runTime} onChange={(e) => set('automation.runTime', e.target.value)} /></Field>
-            <Field label="How often" hint="Free ElevenLabs ≈ 13 reels a month, so every 2nd day fits."><select className="select" value={s.automation.frequency} onChange={(e) => set('automation.frequency', e.target.value)}>
+            <Field label="How often" hint="Each reel uses about 900 ElevenLabs credits for the voice (see the credits on the Overview)."><select className="select" value={s.automation.frequency} onChange={(e) => set('automation.frequency', e.target.value)}>
               <option value="daily">Every day</option><option value="every-2-days">Every 2nd day</option><option value="every-3-days">Every 3rd day</option><option value="weekly">Once a week</option></select></Field>
             <div className="row between"><span>Keep the laptop awake for the factory <span className="dim" style={{ fontSize: 12 }}>(while the dashboard runs the schedule)</span></span><Toggle on={s.engine?.keepAwake !== false} onChange={(v) => set('engine.keepAwake', v)} label="Keep awake" /></div>
             <StartWithWindows />
@@ -591,7 +591,7 @@ export function Automation() {
         <div className="card">
           <h3><I.mic /> Voice</h3>
           <div className="stack" style={{ gap: 14 }}>
-            <Field label="Voice mode" hint="Free plan: Raju works on the ElevenLabs website, not from code."><select className="select" value={s.voice.mode} onChange={(e) => set('voice.mode', e.target.value)}>
+            <Field label="Voice mode" hint="Automatic: the factory makes the voice itself with this voice (paid ElevenLabs plan). Manual: you record it on the website and upload it."><select className="select" value={s.voice.mode} onChange={(e) => set('voice.mode', e.target.value)}>
               <option value="manual-website">I record on the ElevenLabs website (Raju)</option><option value="api">Automatic through the API</option></select></Field>
             <Field label="Voice ID"><input className="input mono" value={s.voice.voiceId} onChange={(e) => set('voice.voiceId', e.target.value)} /></Field>
             <Field label="Voice name"><input className="input" value={s.voice.voiceName} onChange={(e) => set('voice.voiceName', e.target.value)} /></Field>

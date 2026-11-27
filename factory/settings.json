@@ -8,7 +8,7 @@
     "runner": "dashboard"
   },
   "voice": {
-    "mode": "manual-website",
+    "mode": "api",
     "voiceId": "8re6K5bW5keUyIP58qVH",
     "voiceName": "Raju - Classic Ad Narrator",
     "model": "eleven_v3",

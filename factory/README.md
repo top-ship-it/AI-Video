@@ -161,3 +161,4 @@ Every template also takes `chapter` and `bg` (photo path or {src, dark, z0, z1, 
   website / spoken closing line, product facts, missing facts, rules, banned words on voice and screen, Gujarat block,
   reel length, language and tone, lists, ticker, last-screen contact, post.md). Uses a copy of the facts and a hidden
   test reel; never changes real files. --render also renders stills + exports (a few minutes).
+- 2026-11-27: ElevenLabs upgraded to Creator: voice mode switched to automatic (API, Raju, ~900 credits per reel). Nightly reels now go to "Ready for review" without a manual voice step.
