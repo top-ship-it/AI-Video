@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 
 const ROOT = path.resolve(import.meta.dir, '..', '..');
-export const AUTH_FILE = path.join(ROOT, '.dashboard-auth.json');
+export const AUTH_FILE = process.env.REEL_DASHBOARD_AUTH || path.join(ROOT, '.dashboard-auth.json'); // the preview copy uses its own
 const COOKIE = 'rf_session';
 const SESSION_DAYS = 7;
 

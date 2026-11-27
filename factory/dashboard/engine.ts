@@ -269,6 +269,7 @@ process.on('exit', () => { try { awake?.kill(); } catch {} });
 export const keepAwakeOn = () => !!awake;
 
 export async function startClaude(trigger = 'manual'): Promise<Run> {
+  if (PREVIEW) throw new Error('This is the design preview: it never runs Claude.');
   if (current) throw new Error(`Already running: ${current.run.kind === 'claude' ? 'Claude' : `render of ${current.run.reel}`}. Wait or press Stop.`);
   const bin = claudeBin();
   if (!bin) throw new Error('Claude Code is not installed on this computer.');
@@ -349,6 +350,7 @@ export async function startClaude(trigger = 'manual'): Promise<Run> {
 }
 
 export function startRender(reel: string, trigger = 'worker'): Run {
+  if (PREVIEW) throw new Error('This is the design preview: it never renders.');
   if (current) throw new Error('Something is already running. Wait or press Stop.');
   if (factoryBusy()) throw new Error('A factory run started outside the dashboard is still going.');
   if (!/^[a-z0-9][a-z0-9-]{0,80}$/.test(reel) || !fs.existsSync(F('reels', reel))) throw new Error('No such reel.');
@@ -452,9 +454,11 @@ export function tick() {
     });
   } catch (e) { console.error('scheduler:', e); }
 }
-setInterval(tick, 30_000);
+// a preview copy of the dashboard (REEL_DASHBOARD_PREVIEW=1, for checking the design) never runs the factory
+const PREVIEW = !!process.env.REEL_DASHBOARD_PREVIEW;
+if (!PREVIEW) setInterval(tick, 30_000);
 // crash / power-cut leftovers first (reels stuck in "rendering" go back to "stills ready"), then the first tick
-Bun.spawn(['node', 'factory/run.mjs', 'recover'], { cwd: ROOT, stdout: 'ignore', stderr: 'ignore' }).exited.finally(() => setTimeout(tick, 2_000));
+if (!PREVIEW) Bun.spawn(['node', 'factory/run.mjs', 'recover'], { cwd: ROOT, stdout: 'ignore', stderr: 'ignore' }).exited.finally(() => setTimeout(tick, 2_000));
 
 // ------------------------------------------------------------------ for the API
 export function engineState() {

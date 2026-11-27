@@ -41,7 +41,7 @@ export function Overview({ go }: { go: Go }) {
   };
   return (
     <>
-      <Head title="Good to see you 👋" sub="Your Top Grills reel factory at a glance." right={<button className="btn primary" onClick={queueNow} disabled={busy}><I.bolt /> Make a reel now</button>} />
+      <Head title="Overview" sub="Your Top Grills reel factory at a glance." right={<button className="btn primary" onClick={queueNow} disabled={busy}><I.bolt /> Make a reel now</button>} />
       {(data.todo?.length > 0 || data.lastReport) && <div className="grid g2" style={{ marginBottom: 18 }}>
         <div className="card">
           <h3><I.inbox /> Your to-do <small>{data.todo?.filter((t: any) => t.kind !== 'info').length ?? 0}</small></h3>
@@ -365,7 +365,7 @@ export function Variety() {
   return (
     <>
       <Head title="Variety map" sub={`What the last ${data.window} reels used (${data.reels} so far). Long bars = used often, so the factory picks something else next time.`} />
-      <div className="card" style={{ marginBottom: 18, borderColor: 'rgba(255,90,31,0.35)' }}>
+      <div className="card" style={{ marginBottom: 18, borderColor: 'rgba(196, 160, 104,0.35)' }}>
         <h3><I.wand /> Next recipe <small>least-used ingredients, checked against recent reels</small></h3>
         {error && <div className="note warn">{error}</div>}
         {next ? (

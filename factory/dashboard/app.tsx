@@ -3,6 +3,8 @@ import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ConfirmHost, I, ToastHost, useApi } from './ui';
 import './liquid';
+import { startGlass } from './glass';
+startGlass(); // real refractive glass (falls back to the CSS glass without WebGL2)
 import { Engine } from './engine-page';
 import { AccountMenu, AuthGate } from './auth-page';
 import { Automation, Facts, Keys, Library, Overview, ReelPage, StyleClone, Templates, Topics, Variety } from './pages';
