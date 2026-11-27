@@ -18,6 +18,11 @@ export interface ReelSpec {
   /** Extra spoken numbers to show as digits in captions, e.g. { say: "ek sau pachaas", show: "150" } */
   numbers?: { say: string; show: string }[];
   music?: string; // path of the music bed used by the mixer
+  /** Font pair (factory writes it from `fontPair`; ignored when a style pack is used). */
+  fonts?: { display?: { family: string; file: string; upper?: boolean; tracking?: number }; caption?: { family: string; file: string; upper?: boolean; tracking?: number } };
+  /** Look: photo grade + post effects (factory writes it from the look id; ignored when a style pack is used). */
+  look?: { grain?: number; bloom?: number; vignette?: number; halation?: number; ca?: number; photoFilter?: string; photoDark?: number };
+  punch?: number;
   ticker?: string; // scrolling spec ticker text
   brand?: string; // top-right label
   contact?: { phone?: string; phoneLabel?: string; instagram?: string; website?: string };

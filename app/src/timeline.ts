@@ -25,6 +25,11 @@ if (SPEC.captionStyle) REEL.captionStyle = SPEC.captionStyle;
 export const STYLEPACK: StylePack | null = SPEC.style ? await (await fetch('data/style.json', { cache: 'no-store' })).json() : null;
 applyStyle(STYLEPACK);
 await loadStyleFonts(STYLEPACK?.fonts);
+// Factory variety without a style pack: a font pair and a look (photo grade, grain, bloom …) chosen per reel
+if (!STYLEPACK && (SPEC.fonts || SPEC.look || typeof SPEC.punch === 'number')) {
+  applyStyle({ look: SPEC.look, punch: SPEC.punch });
+  await loadStyleFonts(SPEC.fonts);
+}
 if (STYLEPACK?.transitions?.length) SPEC.transitions = STYLEPACK.transitions;
 for (const n of SPEC.numbers ?? []) MERGE.unshift([n.say.toLowerCase().split(/\s+/), n.show]);
 /** Transition for scene i: scene.transition, else the spec's rotation, else 'sweep'. */
