@@ -147,8 +147,57 @@ function reelInfo(id: string): any {
     ...meta, id,
     hasVoice: fs.existsSync(path.join(d, 'voice.mp3')),
     stills, script, voiceText, post: read('post.md'),
-    spec: spec ? { theme: spec.theme, format: spec.format, hook: spec.hook, plates: (spec.scenes ?? []).map((s: any) => s.plate), music: spec.music, scenes: (spec.scenes ?? []).length, captionStyle: spec.captionStyle ?? 'orange-tile', transitions: spec.transitions ?? ['sweep'] } : null,
+    spec: spec ? { theme: spec.theme, format: spec.format, hook: spec.hook, plates: (spec.scenes ?? []).map((s: any) => s.plate), music: spec.music, scenes: (spec.scenes ?? []).length, captionStyle: spec.captionStyle ?? 'orange-tile', transitions: spec.transitions ?? ['sweep'], style: spec.style ?? null, fontPair: spec.style ? null : spec.fontPair ?? 'base', look: spec.style ? null : (typeof spec.look === 'string' ? spec.look : 'clean') } : null,
   };
+}
+
+/** How many recent reels used each sound effect (from their cues.json). */
+function soundUse() {
+  const m: Record<string, number> = {};
+  for (const d of fs.existsSync(F('reels')) ? fs.readdirSync(F('reels')).filter((x) => !x.startsWith('_')) : []) {
+    const c = readJson<any>(F('reels', d, 'cues.json'), null);
+    for (const f of new Set<string>(Object.values(c?.sounds ?? {}) as string[])) m[path.basename(f)] = (m[path.basename(f)] ?? 0) + 1;
+  }
+  return m;
+}
+
+// ------------------------------------------------------------------ overview: what the owner should do now
+async function todoList(reels: any[]) {
+  const s = readJson<any>(F('settings.json'), {}), t: { kind: 'act' | 'warn' | 'info'; text: string; go?: string }[] = [];
+  for (const r of reels.filter((r) => r.status === 'needs-voice')) t.push({ kind: 'act', text: `Record the voice for “${r.title}”`, go: `reel/${r.id}` });
+  for (const r of reels.filter((r) => r.status === 'ready')) t.push({ kind: 'act', text: `Review “${r.title}”: approve, request changes or reject`, go: `reel/${r.id}` });
+  for (const r of reels.filter((r) => ['failed', 'invalid'].includes(r.status))) t.push({ kind: 'info', text: `“${r.title}” hit a problem; Claude repairs it in the next run`, go: `reel/${r.id}` });
+  const c = await claudeStatus();
+  if (s.automation?.runner === 'dashboard') {
+    if (c.loggedIn === false) t.push({ kind: 'warn', text: 'Claude Code is not logged in: scheduled runs can\'t start', go: 'engine' });
+    else if (c.loginExpiresAt && Date.parse(c.loginExpiresAt) - Date.now() < 5 * 864e5) t.push({ kind: 'warn', text: `Your Claude login ends on ${new Date(c.loginExpiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}: log in again on the Claude engine page`, go: 'engine' });
+  }
+  const last = engineState().history[0];
+  if (last && last.status === 'failed' && Date.now() - Date.parse(last.startedAt) < 2 * 864e5) t.push({ kind: 'warn', text: `Last ${last.kind === 'claude' ? 'Claude run' : 'render'} failed: ${last.error ?? 'see details'}`, go: 'engine' });
+  try { const st = fs.statfsSync(ROOT), free = (st.bavail * st.bsize) / 1e9; if (free < 15) t.push({ kind: 'warn', text: `Only ${free.toFixed(1)} GB free on the disk`, go: 'overview' }); } catch {}
+  return t;
+}
+/** The newest section of the newest run report. */
+function lastReport() {
+  const d = F('runs', 'reports');
+  if (!fs.existsSync(d)) return null;
+  const f = fs.readdirSync(d).filter((x) => x.endsWith('.md')).sort().pop();
+  if (!f) return null;
+  const parts = fs.readFileSync(path.join(d, f), 'utf8').split(/^## /m);
+  const sec = parts.length > 1 ? parts.at(-1)! : parts[0]!;
+  const [head, ...body] = sec.split('\n');
+  return { date: f.replace(/\.md$/, ''), time: head!.trim(), text: body.join('\n').trim().slice(0, 900) };
+}
+
+// ------------------------------------------------------------------ start with Windows (a script in the Startup folder)
+const STARTUP = path.join(process.env.APPDATA ?? '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'Reel Factory Dashboard.vbs');
+function startup(on?: boolean) {
+  if (process.platform !== 'win32') return { supported: false, on: false };
+  if (on === true) {
+    const vbs = `' Starts the Reel Factory dashboard (hidden) when you log in to Windows. Delete this file to stop it.\r\nSet sh = CreateObject("WScript.Shell")\r\nsh.CurrentDirectory = "${ROOT}"\r\nsh.Run """${process.execPath}"" factory\\dashboard\\server.ts", 0, False\r\n`;
+    fs.writeFileSync(STARTUP, vbs);
+  } else if (on === false) { try { fs.unlinkSync(STARTUP); } catch {} }
+  return { supported: true, on: fs.existsSync(STARTUP), file: STARTUP };
 }
 
 // ------------------------------------------------------------------ variety
@@ -169,6 +218,10 @@ function variety() {
     transitions: count(reels.flatMap((r: any) => r.spec?.transitions ?? ['sweep'])),
     plates: count(reels.flatMap((r: any) => r.spec?.plates ?? [])),
     categories: count(reels.map((r: any) => cat(r.topic))),
+    styles: count(reels.map((r: any) => r.spec?.style ?? 'none (font + look)')),
+    fonts: count(reels.filter((r: any) => !r.spec?.style).map((r: any) => r.spec?.fontPair ?? 'base')),
+    looks: count(reels.filter((r: any) => !r.spec?.style).map((r: any) => r.spec?.look ?? 'clean')),
+    sounds: soundUse(),
   };
 }
 
@@ -259,6 +312,8 @@ async function api(req: Request, url: URL): Promise<Response> {
       },
       queue, current,
       eleven: await elevenStatus(),
+      todo: await todoList(reels),
+      lastReport: lastReport(),
     });
   }
 
@@ -405,6 +460,8 @@ async function api(req: Request, url: URL): Promise<Response> {
     const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
     try { return json(JSON.parse(out)); } catch { return bad(err.trim().split('\n').pop() || 'disk check failed', 500); }
   }
+  if (p === '/startup' && m === 'GET') return json(startup());
+  if (p === '/startup' && m === 'POST') { const b = await body(); return json(startup(!!b.on)); }
   if (p === '/eleven' && m === 'GET') return json(await elevenStatus(url.searchParams.has('refresh')));
 
   return bad('Unknown API route', 404);

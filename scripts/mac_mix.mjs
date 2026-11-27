@@ -16,7 +16,9 @@ const spec = JSON.parse(fs.readFileSync(path.join(dir, "spec.json"), "utf8"));
 const settings = fs.existsSync("factory/settings.json") ? JSON.parse(fs.readFileSync("factory/settings.json", "utf8")) : {};
 const MUSIC = spec.music ?? "audio/mixkit/doc/curiosity.mp3";
 const MUSIC_DB = settings.audio?.musicDb ?? -21;
-const S = {
+// The sound for each role is picked from factory/sfx/library.json (all packs), least used in recent reels first,
+// so every reel sounds different; each file is levelled to the role's peak. LEGACY = what older reels used.
+const LEGACY = {
   hit: ["audio/sfx-drive/03_Grand_Hit_A.wav", -9],
   impact: ["audio/mixkit/v2/impact.mp3", -10],
   whoosh: ["audio/sfx-drive/17._Whoosh_Swoosh.wav", -14],
@@ -28,6 +30,24 @@ const S = {
   shutter: ["audio/mixkit/v2/shutter.mp3", -12],
   glitch: ["audio/mixkit/v2/glitch.mp3", -14],
 };
+
+const LIB = fs.existsSync("factory/sfx/library.json") ? JSON.parse(fs.readFileSync("factory/sfx/library.json", "utf8")).roles : {};
+const reelId = path.basename(path.resolve(dir));
+const fileUse = {}; // in how many recent reels each file was used
+for (const d of fs.existsSync("factory/reels") ? fs.readdirSync("factory/reels").filter((x) => !x.startsWith("_") && x !== reelId) : []) {
+  let c = null; try { c = JSON.parse(fs.readFileSync(path.join("factory", "reels", d, "cues.json"), "utf8")); } catch {}
+  for (const f of new Set((c?.cues ?? []).map((q) => q.file ?? LEGACY[q.sfx]?.[0]).filter(Boolean))) fileUse[f] = (fileUse[f] ?? 0) + 1;
+}
+const hash = (str) => [...str].reduce((h, ch) => (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0, 7);
+/** The file for a role in this reel: least used recently, ties broken by the reel id (stable for re-runs). */
+function pickFile(role) {
+  const files = (LIB[role]?.files ?? []).filter((f) => fs.existsSync(f));
+  if (!files.length) return LEGACY[role]?.[0] ?? LEGACY.pop[0];
+  const min = Math.min(...files.map((f) => fileUse[f] ?? 0));
+  const best = files.filter((f) => (fileUse[f] ?? 0) === min);
+  return best[hash(`${reelId}:${role}`) % best.length];
+}
+const TARGET_PEAK = (role) => LIB[role]?.peakDb ?? (LEGACY[role] ? LEGACY[role][1] + 3 : -12);
 
 // ---- timing (same rules as motion-as-code/app/src/timeline.ts and tg-kit wordAt)
 const words = JSON.parse(fs.readFileSync("motion-as-code/data/lyrics.json", "utf8")).lines.flatMap((l) => l.words);
@@ -57,8 +77,8 @@ const transitionFor = (i) => spec.scenes[i].transition ?? (spec.transitions?.len
 // ---- cues: [time the sound should PEAK, sound, extra dB, priority]
 const TRANSITION_SFX = { sweep: ["whoosh", 0.22], slats: ["whoosh", 0.25], iris: ["swoosh", 0.2], shutter: ["shutter", 0.15], flash: ["impact", 0.05], glitch: ["glitch", 0.08] };
 const KEY_SFX = { title: ["hit", 0, 3], big: ["impact", -2, 3], slam: ["hit", -2, 3], word1: ["impact", -6, 2], word2: ["impact", -6, 2], stamp: ["impact", -4, 2],
-  logo: ["impact", -3, 3], url: ["pop", 0, 2], chip: ["click", 0, 1], dim: ["click", 0, 1], phone: ["click", 0, 1], insta: ["click", 0, 1], hot: ["swoosh", 0, 1],
-  myth: ["impact", -6, 2], busted: ["hit", -4, 3], fact: ["pop", 0, 2], price: ["hit", -3, 3], win: ["impact", -4, 2], value: ["hit", -4, 3] };
+  logo: ["shine", 0, 3], url: ["pop", 0, 2], chip: ["click", 0, 1], dim: ["click", 0, 1], phone: ["click", 0, 1], insta: ["click", 0, 1], hot: ["swoosh", 0, 1],
+  myth: ["impact", -6, 2], busted: ["hit", -4, 3], fact: ["pop", 0, 2], price: ["kaching", 0, 3], win: ["impact", -4, 2], value: ["hit", -4, 3] };
 const cues = [];
 spec.scenes.forEach((s, i) => {
   const t0 = starts[i], end = starts[i + 1] ?? 1e9;
@@ -103,11 +123,14 @@ function pcm(file) {
   return new Int16Array(out.buffer, out.byteOffset, out.byteLength >> 1);
 }
 const used = [...new Set(kept.map((c) => c[1]))];
-const peak = {};
+const S = {}, peak = {};
 for (const k of used) {
-  const s = pcm(S[k][0]); let m = 0, at = 0;
+  const file = pickFile(k);
+  const s = pcm(file); let m = 0, at = 0;
   for (let i = 0; i < s.length; i++) if (Math.abs(s[i]) > m) { m = Math.abs(s[i]); at = i; }
   peak[k] = at / 8000;
+  const peakDb = m > 0 ? 20 * Math.log10(m / 32768) : -20;
+  S[k] = [file, +(TARGET_PEAK(k) - peakDb).toFixed(1)]; // gain that brings this file's peak to the role's level
 }
 const voice = fs.existsSync(path.join(dir, "voice.mp3")) ? path.join(dir, "voice.mp3") : path.join(dir, "voice.wav");
 const dur = +spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", voice]).stdout.toString();
@@ -136,5 +159,5 @@ args.push("-filter_complex", fx.join(";"), "-map", "[out]", "-c:a", "pcm_s16le",
 const r = spawnSync("ffmpeg", args, { stdio: "inherit" });
 if (r.status !== 0) process.exit(r.status ?? 1);
 spawnSync("ffmpeg", ["-v", "error", "-y", "-i", path.join(dir, "mix.wav"), "-c:a", "libmp3lame", "-b:a", "320k", "motion-as-code/audio/track.mp3"], { stdio: "inherit" });
-fs.writeFileSync(path.join(dir, "cues.json"), JSON.stringify({ music: MUSIC, musicDb: MUSIC_DB, cues: kept.map(([t, k, db]) => ({ t: +t.toFixed(3), sfx: k, db })) }, null, 1));
-console.log(`mix.wav: ${total.toFixed(2)} s, music ${path.basename(MUSIC)}, ${kept.length} SFX cues → motion-as-code/audio/track.mp3`);
+fs.writeFileSync(path.join(dir, "cues.json"), JSON.stringify({ music: MUSIC, musicDb: MUSIC_DB, sounds: Object.fromEntries(used.map((k) => [k, S[k][0]])), cues: kept.map(([t, k, db]) => ({ t: +t.toFixed(3), sfx: k, file: S[k][0], db })) }, null, 1));
+console.log(`mix.wav: ${total.toFixed(2)} s, music ${path.basename(MUSIC)}, ${kept.length} SFX cues (${used.map((k) => `${k}=${path.basename(S[k][0])}`).join(", ")}) → motion-as-code/audio/track.mp3`);

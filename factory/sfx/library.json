@@ -1,0 +1,17 @@
+{
+  "_note": "Sound effects the mixer (scripts/mac_mix.mjs) may use, by role. For every reel each role gets the file used least in recent reels, so sounds rotate through all packs. peakDb = how loud that role's peak should be (files are levelled automatically). Sources: audio/mixkit = Mixkit free licence; audio/sfx-drive = your Google Drive 'sfx' folder; audio/sfx-pack = cut from the '9000+ SFX pack' promo (see the README in each folder for licence notes).",
+  "roles": {
+    "hit": { "peakDb": -6, "use": "titles, big numbers, busted stamps", "files": ["audio/sfx-drive/03_Grand_Hit_A.wav", "audio/mixkit/hit.mp3", "audio/mixkit/v2/boom.mp3", "audio/sfx-pack/sfx_03.wav", "audio/sfx-pack/sfx_05.wav", "audio/sfx-pack/sfx_15.wav"] },
+    "impact": { "peakDb": -7, "use": "big words, stamps, logo", "files": ["audio/mixkit/v2/impact.mp3", "audio/sfx-pack/sfx_02.wav", "audio/mixkit/v2/clapper.mp3", "audio/sfx-pack/sfx_17.wav"] },
+    "whoosh": { "peakDb": -11, "use": "sweep / slats transitions", "files": ["audio/sfx-drive/17._Whoosh_Swoosh.wav", "audio/mixkit/whoosh.mp3", "audio/sfx-pack/sfx_04.wav", "audio/sfx-pack/sfx_08.wav", "audio/mixkit/v2/sweep.mp3"] },
+    "swoosh": { "peakDb": -11, "use": "iris transitions, hot flashes", "files": ["audio/mixkit/v2/swoosh.mp3", "audio/sfx-pack/sfx_06.wav", "audio/sfx-pack/sfx_10.wav", "audio/sfx-pack/sfx_11.wav", "audio/sfx-pack/sfx_01.wav", "audio/sfx-pack/sfx_12.wav"] },
+    "riser": { "peakDb": -12, "use": "build-up before a reveal", "files": ["audio/sfx-drive/Cinematic_riser.mp3", "audio/sfx-drive/BUILD-UP.mp3", "audio/mixkit/v2/riser.mp3", "audio/sfx-pack/sfx_16.wav", "audio/sfx-drive/Charge.mp4"] },
+    "pop": { "peakDb": -11, "use": "list items, chips, website", "files": ["audio/mixkit/pop.mp3", "audio/sfx-pack/sfx_07.wav", "audio/sfx-pack/sfx_18.wav", "audio/sfx-drive/Button_18.mp3", "audio/sfx-drive/Button_20.mp3", "audio/sfx-drive/button.wav"] },
+    "click": { "peakDb": -11, "use": "labels, contact rows, steps", "files": ["audio/sfx-drive/Click_Digital_01.wav", "audio/sfx-drive/Click_Digital_02.wav", "audio/sfx-drive/Click_Digital_03.wav", "audio/sfx-drive/Click_Digital_04.wav", "audio/sfx-drive/Click_07.wav", "audio/sfx-drive/Click_08.wav", "audio/sfx-drive/DA_-_Digital_Click_-_1.mp3", "audio/sfx-drive/DA_-_Digital_Click_-_3.mp3", "audio/sfx-drive/click_short.mp3", "audio/sfx-pack/sfx_09.wav", "audio/sfx-pack/sfx_13.wav"] },
+    "tick": { "peakDb": -15, "use": "numbers counting up", "files": ["audio/mixkit/v2/tick.mp3", "audio/sfx-pack/sfx_19.wav", "audio/sfx-pack/sfx_14.wav", "audio/sfx-drive/Beatbox_Click_01.wav"] },
+    "shutter": { "peakDb": -10, "use": "photo cards, shutter transitions", "files": ["audio/mixkit/v2/shutter.mp3", "audio/sfx-drive/camera-shutter-6305.mp3", "audio/sfx-drive/camera.m4a", "audio/sfx-drive/Camera_flash.m4a", "audio/sfx-drive/camera-flash-204151.mp3"] },
+    "glitch": { "peakDb": -12, "use": "glitch transitions", "files": ["audio/mixkit/v2/glitch.mp3", "audio/mixkit/v2/scratch.mp3", "audio/mixkit/v2/rewind.mp3"] },
+    "kaching": { "peakDb": -10, "use": "price tags", "files": ["audio/sfx-drive/Cash_Register.mp3", "audio/sfx-drive/Cash_Register_Kaching_-_Sound_Effect_HDMP3_160K.mp3"] },
+    "shine": { "peakDb": -10, "use": "logo shine on the outro", "files": ["audio/sfx-pack/sfx_20.wav", "audio/sfx-pack/sfx_21.wav", "audio/mixkit/v2/bell.mp3"] }
+  }
+}

@@ -42,6 +42,19 @@ export function Overview({ go }: { go: Go }) {
   return (
     <>
       <Head title="Good to see you 👋" sub="Your Top Grills reel factory at a glance." right={<button className="btn primary" onClick={queueNow} disabled={busy}><I.bolt /> Make a reel now</button>} />
+      {(data.todo?.length > 0 || data.lastReport) && <div className="grid g2" style={{ marginBottom: 18 }}>
+        <div className="card">
+          <h3><I.inbox /> Your to-do <small>{data.todo?.filter((t: any) => t.kind !== 'info').length ?? 0}</small></h3>
+          {data.todo?.length ? <div className="stack" style={{ gap: 8 }}>{data.todo.map((t: any, i: number) => (
+            <button key={i} className={`todo ${t.kind}`} onClick={() => t.go && go(t.go)}><span className="todo-dot" />{t.text}</button>
+          ))}</div> : <p className="muted" style={{ margin: 0 }}>Nothing for you right now. 🎉</p>}
+        </div>
+        <div className="card">
+          <h3><I.clock /> Latest report <small>{data.lastReport ? `${data.lastReport.date} · ${data.lastReport.time}` : ''}</small></h3>
+          {data.lastReport ? <><div className="script" style={{ maxHeight: 150 }}>{data.lastReport.text}</div>
+            <button className="btn sm ghost" style={{ marginTop: 10 }} onClick={() => go('automation')}>All reports</button></> : <p className="muted" style={{ margin: 0 }}>No runs yet.</p>}
+        </div>
+      </div>}
       <div className="grid g4">
         <Kpi v={data.counts.reels} l="Reels made" ico={<I.film />} />
         <Kpi v={data.counts.approved} l="Approved / posted" ico={<I.check />} />
@@ -175,11 +188,18 @@ export function ReelPage({ id, go }: { id: string; go: Go }) {
         </div>
         <div className="span2 stack" style={{ gap: 18 }}>
           {r.status === 'needs-voice' && <VoiceStep r={r} onDone={reload} />}
+          {(['failed', 'invalid'].includes(r.status) && (r.error || r.problems?.length)) && <div className="card" style={{ borderColor: 'rgba(248,113,113,0.45)' }}>
+            <h3><I.x /> {r.status === 'failed' ? `Failed at “${r.stage ?? '?'}”` : 'Needs fixing'}</h3>
+            {r.error && <div className="note warn" style={{ marginBottom: 8 }}>{r.error}</div>}
+            {r.problems?.length > 0 && <ul className="muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>{r.problems.map((p: string, i: number) => <li key={i}>{p}</li>)}</ul>}
+            <p className="dim" style={{ margin: '10px 0 0', fontSize: 12.5 }}>Claude repairs this in the next run. Full log: <span className="mono">factory/reels/{r.id}/run.log</span></p>
+          </div>}
+          {r.warnings?.length > 0 && !['failed', 'invalid'].includes(r.status) && <div className="note" style={{ fontSize: 13 }}><b>Checks passed with notes:</b> {r.warnings.join(' · ')}</div>}
           <div className="card">
             <h3><I.check /> Your decision</h3>
             {!r.files?.instagram && <p className="muted" style={{ margin: '0 0 12px', fontSize: 13.5 }}>There is no finished video yet, so it can't be approved or marked as posted.</p>}
             <div className="row">
-              <button className="btn ok" disabled={!r.files?.instagram || r.status === 'approved'} onClick={() => setStatus('approved')}><I.check /> Approve</button>
+              <button className="btn ok" disabled={!r.files?.instagram || ['approved', 'failed', 'invalid', 'rendering', 'render-queued'].includes(r.status)} onClick={() => setStatus('approved')}><I.check /> Approve</button>
               <button className="btn" onClick={() => setModal('changes')}><I.edit /> Request changes</button>
               <button className="btn" disabled={!r.files?.instagram || r.status === 'posted'} onClick={async () => { if (await confirm({ title: 'Mark as posted?', text: 'Do this after you have uploaded it to Instagram yourself.', ok: 'Mark as posted' })) setStatus('posted', 'Posted manually'); }}><I.upload /> Mark as posted</button>
               <button className="btn danger" disabled={r.status === 'rejected'} onClick={async () => { if (await confirm({ title: 'Reject this reel?', text: 'It will not be posted. The factory moves on to new reels.', ok: 'Reject', danger: true })) setStatus('rejected'); }}><I.x /> Reject</button>
@@ -341,7 +361,7 @@ export function Variety() {
     const entries = Object.entries(m).sort((a, b) => b[1] - a[1]); const max = Math.max(1, ...entries.map((e) => e[1]));
     return <div className="card"><h3>{title}</h3>{entries.length ? entries.map(([k, v]) => <div key={k} className="bar-row"><span className="muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{k}</span><div className="meter"><i style={{ width: `${(v / max) * 100}%` }} /></div><b>{v}</b></div>) : <p className="muted">No data yet</p>}</div>;
   };
-  const queue = () => next && attempt(toast, () => api('/queue', { body: { topic: next.topic, style: { theme: next.theme, captionStyle: next.captionStyle, transitions: next.transitions, music: next.music, format: next.format } } }), `Queued: ${next.topicTitle}`);
+  const queue = () => next && attempt(toast, () => api('/queue', { body: { topic: next.topic, style: { theme: next.theme, captionStyle: next.captionStyle, transitions: next.transitions, music: next.music, format: next.format, ...(next.style ? { style: next.style } : { fontPair: next.fontPair, look: next.look }) } } }), `Queued: ${next.topicTitle}`);
   return (
     <>
       <Head title="Variety map" sub={`What the last ${data.window} reels used (${data.reels} so far). Long bars = used often, so the factory picks something else next time.`} />
@@ -356,6 +376,7 @@ export function Variety() {
               <span className="chip acc plain">Format: {next.format}</span><span className="chip plain">Theme: {next.theme}</span>
               <span className="chip plain">Captions: {next.captionStyle}</span><span className="chip plain">Transitions: {next.transitions.join(' · ')}</span>
               <span className="chip plain">Music: {next.musicTitle}</span>
+              {next.style ? <span className="chip acc plain">Style pack: {next.style}</span> : <><span className="chip plain">Fonts: {next.fontPair}</span><span className="chip plain">Look: {next.look}</span></>}
               <span className={`chip ${next.ok ? 'ok' : 'bad'}`}>Overlap {Math.round(next.overlapWithRecent * 100)}%</span>
             </div>
             <div className="row">{next.scenes.map((s: string, i: number) => <span key={i} className="chip plain">{i + 1}. {s}</span>)}</div>
@@ -364,7 +385,7 @@ export function Variety() {
         ) : !error && <div className="row"><Spinner /> <span className="muted">Picking…</span></div>}
       </div>
       {data.reels < 3 && <div className="note" style={{ marginBottom: 18 }}>Only {data.reels} reel so far. The bars become useful after a week of runs.</div>}
-      <div className="grid g3">{block('Scene templates', data.plates)}{block('Themes', data.themes)}{block('Caption styles', data.captions ?? {})}{block('Transitions', data.transitions ?? {})}{block('Formats', data.formats)}{block('Hooks', data.hooks)}{block('Music', data.music)}{block('Topic categories', data.categories)}</div>
+      <div className="grid g3">{block('Scene templates', data.plates)}{block('Themes', data.themes)}{block('Caption styles', data.captions ?? {})}{block('Transitions', data.transitions ?? {})}{block('Formats', data.formats)}{block('Hooks', data.hooks)}{block('Music', data.music)}{block('Topic categories', data.categories)}{block('Style packs', data.styles ?? {})}{block('Font pairs', data.fonts ?? {})}{block('Looks', data.looks ?? {})}{block('Sound effects (reels using each)', data.sounds ?? {})}</div>
     </>
   );
 }
@@ -561,6 +582,8 @@ export function Automation() {
             <Field label="Run time (laptop must be on)"><input className="input" type="time" value={s.automation.runTime} onChange={(e) => set('automation.runTime', e.target.value)} /></Field>
             <Field label="How often" hint="Free ElevenLabs ≈ 13 reels a month, so every 2nd day fits."><select className="select" value={s.automation.frequency} onChange={(e) => set('automation.frequency', e.target.value)}>
               <option value="daily">Every day</option><option value="every-2-days">Every 2nd day</option><option value="every-3-days">Every 3rd day</option><option value="weekly">Once a week</option></select></Field>
+            <div className="row between"><span>Keep the laptop awake for the factory <span className="dim" style={{ fontSize: 12 }}>(while the dashboard runs the schedule)</span></span><Toggle on={s.engine?.keepAwake !== false} onChange={(v) => set('engine.keepAwake', v)} label="Keep awake" /></div>
+            <StartWithWindows />
             <Field label="Render quality" hint="Final ≈ 80 min (smooth motion blur). Draft ≈ 15 min."><select className="select" value={s.automation.quality} onChange={(e) => set('automation.quality', e.target.value)}><option value="final">Final</option><option value="draft">Draft</option></select></Field>
           </div>
         </div>
@@ -605,12 +628,21 @@ export function Automation() {
           {queue?.length ? <div className="stack">{queue.map((q) => <div key={q.file} className="row between"><span><b>{jobLabel(q)}</b> <span className="muted">· {fmtDate(q.requestedAt)}</span>{q.note && <span className="muted"> · “{q.note}”</span>}</span><div className="row"><Status s={q.status} /><button className="btn sm danger" onClick={() => delJob(q.file)}><I.trash /></button></div></div>)}</div> : <p className="muted" style={{ margin: 0 }}>Empty.</p>}
         </div>
         <div className="card">
-          <h3><I.refresh /> Run history</h3>
-          {runs?.length ? <div className="stack">{runs.map((r) => <div key={r.file} className="row between"><span>{r.reel ?? r.file}</span><Status s={r.status} /></div>)}</div> : <p className="muted" style={{ margin: 0 }}>No automatic runs yet.</p>}
+          <h3><I.refresh /> Reel steps history <small>per reel</small></h3>
+          <p className="dim" style={{ margin: '0 0 10px', fontSize: 12.5 }}>Each time a reel moved through its steps. Claude's own runs (with live activity) are on the <a href="#/engine">Claude engine</a> page.</p>
+          {runs?.length ? <div className="stack">{runs.slice(0, 12).map((r) => <div key={r.file} className="row between"><span>{r.reel ?? r.file} <span className="dim" style={{ fontSize: 12 }}>{fmtDate(r.startedAt)}</span></span><Status s={r.status} /></div>)}</div> : <p className="muted" style={{ margin: 0 }}>No runs yet.</p>}
         </div>
       </div>
     </>
   );
+}
+
+/** Start the dashboard when Windows starts (a small script in the Startup folder; switch off to remove it). */
+function StartWithWindows() {
+  const { data, reload } = useApi<any>('/startup');
+  const toast = useToast();
+  if (!data?.supported) return null;
+  return <div className="row between"><span>Start the dashboard with Windows</span><Toggle on={!!data.on} label="Start with Windows" onChange={async (v) => { await attempt(toast, () => api('/startup', { body: { on: v } }), v ? 'The dashboard now starts with Windows' : 'Removed from Windows start-up'); reload(); }} /></div>;
 }
 
 // ================================================================== API KEYS

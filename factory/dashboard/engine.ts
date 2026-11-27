@@ -214,6 +214,51 @@ function toolRules() {
   return { allowed, denied };
 }
 
+// ------------------------------------------------------------------ reports + safety nets
+/** Add a short section to today's run report (Automation → Run reports), in plain English. */
+export function report(text: string) {
+  const d = new Date(), pad = (n: number) => String(n).padStart(2, '0');
+  const day = d.toLocaleDateString('en-CA'), p = F('runs', 'reports', `${day}.md`);
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  const head = fs.existsSync(p) ? '' : `# Reel factory report: ${day}\n`;
+  fs.appendFileSync(p, `${head}\n## ${pad(d.getHours())}:${pad(d.getMinutes())} (dashboard)\n\n${text}\n`);
+}
+const hhmm = (t: number) => new Date(t).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+/** Claude's plan limit (Pro has a 5-hour and a weekly limit), overload or rate limit. */
+const LIMIT_RE = /usage limit|limit reached|limit will reset|rate.?limit|5-hour limit|weekly limit|overloaded|\b429\b|quota/i;
+/** Try again later (used when Claude's usage limit was reached). At most 3 retries a day. */
+function scheduleRetry(minutes: number): number | null {
+  const st = readJson<any>(schedFile, {}), today = new Date().toLocaleDateString('en-CA');
+  const tries = st.retryDay === today ? st.retries ?? 0 : 0;
+  if (tries >= 3) return null;
+  const at = Date.now() + minutes * 60e3;
+  writeJson(schedFile, { ...st, retryAt: new Date(at).toISOString(), retryDay: today, retries: tries + 1 });
+  return at;
+}
+let watchdog: ReturnType<typeof setTimeout> | null = null;
+/** Stop a run that takes far too long (a hung run would block the factory forever). */
+function startWatchdog(run: Run, minutes: number) {
+  if (watchdog) clearTimeout(watchdog);
+  watchdog = setTimeout(() => {
+    if (current?.run.id !== run.id) return;
+    push(run, { kind: 'error', text: `Stopped: it took longer than ${minutes} minutes.` });
+    stopRun(`Stopped automatically: it took longer than ${minutes} minutes.`);
+  }, minutes * 60e3);
+}
+
+// Keep the laptop awake while the dashboard runs the schedule (a running program asking Windows not to go to sleep,
+// like a video player does; it changes no settings and ends when the dashboard closes). Closing the lid still sleeps.
+let awake: ReturnType<typeof Bun.spawn> | null = null;
+function keepAwake(on: boolean) {
+  if (process.platform !== 'win32') return;
+  if (on && !awake) {
+    const ps = "Add-Type -Name P -Namespace W -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint f);'; while ($true) { [W.P]::SetThreadExecutionState([uint32]2147483649) | Out-Null; Start-Sleep -Seconds 50 }";
+    awake = Bun.spawn(['powershell', '-NoProfile', '-WindowStyle', 'Hidden', '-Command', ps], { stdout: 'ignore', stderr: 'ignore' });
+  } else if (!on && awake) { try { awake.kill(); } catch {} awake = null; }
+}
+process.on('exit', () => { try { awake?.kill(); } catch {} });
+export const keepAwakeOn = () => !!awake;
+
 export async function startClaude(trigger = 'manual'): Promise<Run> {
   if (current) throw new Error(`Already running: ${current.run.kind === 'claude' ? 'Claude' : `render of ${current.run.reel}`}. Wait or press Stop.`);
   const bin = claudeBin();
@@ -233,8 +278,11 @@ export async function startClaude(trigger = 'manual'): Promise<Run> {
   const proc = Bun.spawn(args, { cwd: ROOT, stdin: new Blob([prompt]), stdout: 'pipe', stderr: 'pipe', env });
   run.pid = proc.pid; save(run);
   current = { run, proc };
-  push(run, { kind: 'info', text: `Claude Code started (${trigger === 'schedule' ? 'scheduled run' : 'Run now'}).` });
-  let tools = 0, err = '';
+  push(run, { kind: 'info', text: `Claude Code started (${trigger === 'schedule' ? 'scheduled run' : trigger === 'retry' ? 'retry after the usage limit' : 'Run now'}).` });
+  startWatchdog(run, settings().engine?.maxClaudeMinutes ?? 90);
+  const reportFile = F('runs', 'reports', `${new Date().toLocaleDateString('en-CA')}.md`);
+  const reportBefore = fs.existsSync(reportFile) ? fs.statSync(reportFile).size : 0;
+  let tools = 0, err = '', seen = '';
   (async () => {
     const dec = new TextDecoder(); let buf = '';
     for await (const chunk of proc.stdout as any) {
@@ -246,14 +294,14 @@ export async function startClaude(trigger = 'manual'): Promise<Run> {
         let ev: any; try { ev = JSON.parse(line); } catch { continue; }
         if (ev.type === 'system' && ev.subtype === 'init') push(run, { kind: 'info', text: `Model ${ev.model ?? '?'} · working in ${path.basename(ev.cwd ?? ROOT)}` });
         else if (ev.type === 'assistant') for (const c of ev.message?.content ?? []) {
-          if (c.type === 'text' && c.text?.trim()) push(run, { kind: 'text', text: c.text.trim() });
+          if (c.type === 'text' && c.text?.trim()) { push(run, { kind: 'text', text: c.text.trim() }); seen += ` ${c.text}`; }
           else if (c.type === 'tool_use') { tools++; push(run, { kind: 'tool', text: describeTool(c.name, c.input) }); }
         }
         else if (ev.type === 'user') for (const c of ev.message?.content ?? []) {
           if (c.type === 'tool_result' && c.is_error) push(run, { kind: 'warn', text: (Array.isArray(c.content) ? c.content.map((x: any) => x.text ?? '').join(' ') : String(c.content ?? '')).slice(0, 400) });
         }
         else if (ev.type === 'result') {
-          run.summary = String(ev.result ?? '').trim().split('\n').filter(Boolean).pop()?.slice(0, 400);
+          run.summary = String(ev.result ?? '').trim().split('\n').filter(Boolean).pop()?.slice(0, 400); seen += ` ${ev.result ?? ''}`;
           run.turns = ev.num_turns; run.durationMs = ev.duration_ms;
           if (ev.is_error || ev.subtype !== 'success') run.error = `Claude stopped: ${ev.subtype ?? 'error'}`;
           push(run, { kind: ev.is_error ? 'error' : 'done', text: run.error ?? run.summary ?? 'Finished.' });
@@ -267,6 +315,17 @@ export async function startClaude(trigger = 'manual'): Promise<Run> {
     if (run.status === 'running') run.status = code === 0 && !run.error ? 'done' : 'failed';
     if (code !== 0 && !run.error) run.error = (err.trim().split('\n').pop() || `Claude Code exited with code ${code}`).slice(0, 400);
     if (run.status === 'failed') push(run, { kind: 'error', text: run.error ?? 'Failed.' });
+    if (watchdog) { clearTimeout(watchdog); watchdog = null; }
+    // the owner always gets a report line, also when Claude couldn't write one
+    if (run.status === 'failed' || run.status === 'stopped') {
+      if (LIMIT_RE.test(`${seen} ${err} ${run.error ?? ''}`)) {
+        const at = scheduleRetry(60);
+        run.error = `Claude's plan usage limit was reached.${at ? ` Trying again at ${hhmm(at)}.` : ' No more retries today.'}`;
+        report(`Claude couldn't work: your Claude plan's usage limit was reached. ${at ? `The dashboard tries again at ${hhmm(at)}.` : 'It tries again at the next scheduled run.'} Nothing is lost: the work waits.`);
+      } else report(`The Claude run ${run.status === 'stopped' ? 'was stopped' : 'failed'}: ${run.error ?? 'unknown error'}. It is tried again at the next scheduled run. Details: dashboard → Claude engine → Runs.`);
+    } else if (!(fs.existsSync(reportFile) && fs.statSync(reportFile).size > reportBefore)) {
+      report(`Claude finished but wrote no report. Its last words: ${run.summary ?? '(none)'}`);
+    }
     save(run); current = null; statusCache = null;
     setTimeout(tick, 2000); // a render may now be waiting
   });
@@ -283,6 +342,7 @@ export function startRender(reel: string, trigger = 'worker'): Run {
   run.pid = proc.pid; save(run);
   current = { run, proc };
   push(run, { kind: 'info', text: `Rendering ${reel} (${quality}). This takes a long time; you can close this page.` });
+  startWatchdog(run, settings().engine?.maxRenderMinutes ?? 300);
   const reelLog = F('reels', reel, 'run.log');
   let seen = fs.existsSync(reelLog) ? fs.statSync(reelLog).size : 0;
   const follow = setInterval(() => { // mirror the runner's own log into the feed
@@ -308,18 +368,22 @@ export function startRender(reel: string, trigger = 'worker'): Run {
       clearFactoryLeftovers(reel);
     }
     push(run, { kind: run.status === 'done' ? 'done' : 'error', text: run.error ?? run.summary ?? 'Finished.' });
+    if (watchdog) { clearTimeout(watchdog); watchdog = null; }
+    const title = readJson<any>(F('reels', reel, 'meta.json'), {}).title ?? reel;
+    if (run.status === 'done' && res.status === 'ready') report(`"${title}" is rendered and **ready for your review** (dashboard → Reels).`);
+    else if (run.status === 'failed') report(`The render of "${title}" failed: ${run.error}. Claude looks at it in the next run.`);
     save(run); current = null;
   });
   return run;
 }
 
-export function stopRun() {
+export function stopRun(reason = 'Stopped from the dashboard.') {
   if (!current) throw new Error('Nothing is running.');
   const { run, proc } = current;
-  run.status = 'stopped'; run.error = 'Stopped from the dashboard.';
+  run.status = 'stopped'; run.error = reason;
   if (process.platform === 'win32') Bun.spawnSync(['taskkill', '/PID', String(proc.pid), '/T', '/F']); // also its renderer / browser children
   else { try { process.kill(-proc.pid!, 'SIGTERM'); } catch { proc.kill(); } }
-  push(run, { kind: 'warn', text: 'Stopped from the dashboard.' });
+  push(run, { kind: 'warn', text: reason });
   if (run.kind === 'render' && run.reel) {
     // back to "stills ready", so it is not picked up again by itself; Claude or the owner can queue it again
     setReelStatus(run.reel, ['rendering', 'render-queued'], 'stills-ready', 'Render stopped from the dashboard', { stage: 'render' });
@@ -353,15 +417,22 @@ export function tick() {
       if (q) { startRender(q, 'worker'); return; }
     }
     // 2. the scheduled Claude run
+    keepAwake(a.runner === 'dashboard' && !!a.enabled && s.engine?.keepAwake !== false);
     if (a.runner !== 'dashboard' || !a.enabled || current || factoryBusy()) return;
     const st = readJson<any>(schedFile, {});
     const now = Date.now();
+    if (st.retryAt && Date.parse(st.retryAt) <= now) { // after Claude's usage limit
+      writeJson(schedFile, { ...st, retryAt: null });
+      startClaude('retry').catch((e) => report(`The retry couldn't start: ${(e as Error).message}`));
+      return;
+    }
     const due = slots(new Date()).filter((d) => +d <= now && now - +d < 3 * 3600e3).map((d) => d.toISOString()).find((k) => !(st.done ?? []).includes(k));
     if (!due) return;
-    writeJson(schedFile, { done: [...(st.done ?? []), due].slice(-20), lastTriggerAt: nowIso() });
+    writeJson(schedFile, { ...st, done: [...(st.done ?? []), due].slice(-20), lastTriggerAt: nowIso() });
     startClaude('schedule').catch((e) => {
       const r = newRun('claude', 'schedule'); r.status = 'failed'; r.endedAt = nowIso(); r.error = (e as Error).message; save(r);
       push(r, { kind: 'error', text: r.error });
+      report(`The scheduled run couldn't start: ${r.error}`);
     });
   } catch (e) { console.error('scheduler:', e); }
 }
@@ -379,6 +450,7 @@ export function engineState() {
     runner: a.runner ?? 'claude-app', enabled: !!a.enabled,
     nextRun: a.runner === 'dashboard' && a.enabled ? nextSlot()?.toISOString() ?? null : null,
     renderQueue: queued, factoryBusy: factoryBusy(), history,
+    keepAwake: keepAwakeOn(), retryAt: readJson<any>(schedFile, {}).retryAt ?? null,
   };
 }
 export function feed(id: string, since = 0) {

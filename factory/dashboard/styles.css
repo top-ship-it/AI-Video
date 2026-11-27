@@ -334,3 +334,11 @@ a.btn { text-decoration: none; color: var(--text); }
   .table td { border: 0 !important; padding: 3px 0 !important; min-width: 0 !important; }
   .table td .row { justify-content: flex-start !important; }
 }
+
+/* ---------- overview to-do ---------- */
+.todo { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font: inherit; font-size: 14px; color: var(--text); padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.03); cursor: pointer; transition: background 0.3s ease, border-color 0.3s ease, transform 0.3s var(--ease-liquid); }
+.todo:hover { background: rgba(255, 255, 255, 0.07); transform: translateX(3px); }
+.todo-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--info); }
+.todo.act .todo-dot { background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+.todo.warn { border-color: rgba(251, 191, 36, 0.35); }
+.todo.warn .todo-dot { background: var(--warn); }

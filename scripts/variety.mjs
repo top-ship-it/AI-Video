@@ -7,8 +7,10 @@
 // used. Overlap between two reels = shared ingredients / all ingredients (Jaccard).
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const ROOT = "factory";
+// absolute, so it also works when imported by factory/run.mjs from another folder
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "factory");
 const settings = JSON.parse(fs.readFileSync(path.join(ROOT, "settings.json"), "utf8"));
 const V = { topicCooldownDays: 30, maxOverlapWithRecent: 0.5, recentWindow: 14, ...(settings.variety ?? {}) };
 
@@ -27,6 +29,35 @@ export const PLANS = {
   process: ["hook", "steps", "blueprint", "lines", "timeline", "outro"],
   qa: ["chat", "statement", "stats", "hubs", "price", "outro"],
 };
+// Font pairs (files in motion-as-code/app/public/fonts/extra). "base" = the engine's own Archivo.
+const fp = (family, file, extra = {}) => ({ family, file, ...extra });
+export const FONT_PAIRS = {
+  base: null,
+  "unbounded-caps": { caption: fp("Unbounded", "Unbounded-VF.ttf", { upper: true }) }, // the caption look you approved (Unbounded caps)
+  "bebas-inter": { display: fp("Bebas Neue", "BebasNeue-Regular.ttf", { upper: true, tracking: 1 }), caption: fp("Inter", "Inter-VF.ttf") },
+  "anton-poppins": { display: fp("Anton", "Anton-Regular.ttf", { upper: true }), caption: fp("Poppins", "Poppins-ExtraBold.ttf") },
+  "playfair-montserrat": { display: fp("Playfair Display", "PlayfairDisplay-VF.ttf"), caption: fp("Montserrat", "Montserrat-VF.ttf") },
+  "oswald-montserrat": { display: fp("Oswald", "Oswald-VF.ttf", { upper: true }), caption: fp("Montserrat", "Montserrat-VF.ttf") },
+  "grotesk": { display: fp("Space Grotesk", "SpaceGrotesk-VF.ttf"), caption: fp("Space Grotesk", "SpaceGrotesk-VF.ttf") },
+  "syne-inter": { display: fp("Syne", "Syne-VF.ttf"), caption: fp("Inter", "Inter-VF.ttf") },
+  "bricolage-inter": { display: fp("Bricolage Grotesque", "BricolageGrotesque-VF.ttf"), caption: fp("Inter", "Inter-VF.ttf") },
+  "archivo-black": { display: fp("Archivo Black", "ArchivoBlack-Regular.ttf", { upper: true }), caption: fp("Poppins", "Poppins-Bold.ttf") },
+};
+// Looks (photo grade + post effects), from the references you gave: clean, film grain, warm gold, cinematic, B&W, glow, punchy.
+export const LOOKS = {
+  clean: { look: {} },
+  film: { look: { grain: 0.07, vignette: 0.4 } },
+  warm: { look: { photoFilter: "sepia(0.15) saturate(1.15) contrast(1.05)", grain: 0.04, bloom: 0.45 } },
+  cinematic: { look: { photoFilter: "contrast(1.12) saturate(0.92)", vignette: 0.5, halation: 0.2, grain: 0.05 } },
+  mono: { look: { photoFilter: "grayscale(1) contrast(1.15) brightness(1.05)", grain: 0.08, vignette: 0.45, photoDark: 0.8 } },
+  glow: { look: { bloom: 0.7, halation: 0.3 } },
+  punchy: { look: { ca: 1.2, bloom: 0.5 }, punch: 0.09 },
+};
+/** Style packs made with Style Clone that are ready to use. */
+export function stylePacks() {
+  const d = path.join(ROOT, "styles");
+  return fs.existsSync(d) ? fs.readdirSync(d).filter((x) => fs.existsSync(path.join(d, x, "style.json")) && JSON.parse(fs.readFileSync(path.join(d, x, "meta.json"), "utf8")).status === "ready") : [];
+}
 const HOOK_FOR_TOPIC = { question: "hook", number: "stats", myth: "myth", "stop-scroll": "statement", story: "statement", list: "checklist" };
 
 function recentSpecs() {
@@ -46,6 +77,7 @@ export function ingredients(spec) {
   for (const t of transitionsOf(spec)) set.add(`transition:${t}`);
   for (const s of spec.scenes) set.add(`plate:${s.plate}`);
   if (spec.style) set.add(`style:${spec.style}`);
+  else { set.add(`font:${spec.fontPair ?? "base"}`); set.add(`look:${typeof spec.look === "string" ? spec.look : "clean"}`); }
   return set;
 }
 const jaccard = (a, b) => { let n = 0; for (const x of a) if (b.has(x)) n++; return n / (a.size + b.size - n || 1); };
@@ -86,6 +118,10 @@ export function suggest(seed = Date.now()) {
   const mUse = usage(recent, (s) => path.basename(s.music ?? ""));
   const track = music.slice().sort((a, b) => (mUse[path.basename(a.file)] ?? 0) - (mUse[path.basename(b.file)] ?? 0) || rand() - 0.5)[0];
   const format = leastUsed(FORMATS, usage(recent, (s) => s.format ?? ""), rand);
+  // a style pack (learned from your reference reels) about every third reel; otherwise a font pair + look
+  const style = leastUsed(["none", ...stylePacks()], usage(recent, (s) => s.style ?? "none"), rand);
+  const fontPair = leastUsed(Object.keys(FONT_PAIRS), usage(recent, (s) => s.fontPair ?? "base"), rand);
+  const look = leastUsed(Object.keys(LOOKS), usage(recent, (s) => (typeof s.look === "string" ? s.look : "clean")), rand);
   const plan = [...PLANS[format]];
   const opener = HOOK_FOR_TOPIC[topic.hook];
   if (opener && plan[0] !== opener) {
@@ -94,7 +130,8 @@ export function suggest(seed = Date.now()) {
     plan[0] = opener;
   }
 
-  const recipe = { topic: topic.id, topicTitle: topic.title, angle: topic.angle, category: topic.category, hook: topic.hook, format, theme, captionStyle, transitions, music: track.file, musicTitle: track.title, scenes: plan };
+  const recipe = { topic: topic.id, topicTitle: topic.title, angle: topic.angle, category: topic.category, hook: topic.hook, format, theme, captionStyle, transitions, music: track.file, musicTitle: track.title, scenes: plan,
+    ...(style !== "none" ? { style } : { fontPair, look }) };
   const draft = { ...recipe, scenes: plan.map((p) => ({ plate: p })) };
   const worst = Math.max(0, ...recent.map((r) => jaccard(ingredients(draft), ingredients(r.spec))));
   return { ...recipe, overlapWithRecent: +worst.toFixed(2), ok: worst <= V.maxOverlapWithRecent };

@@ -1,545 +1,569 @@
 {
- "_note": "Scene templates (motion-as-code/app/src/scenes/tg-<id>.ts). Every template also takes chapter, bg (photo path or {src,dark,z0,z1,px0,px1}) and transition. Cue words in at{} / items[].at must be words of the voice script; they are searched from the scene start.",
- "photos": [
-  {
-   "src": "tg/balcony.jpg",
-   "shows": "warm-lit balcony with cables, dusk"
-  },
-  {
-   "src": "tg/facade.jpg",
-   "shows": "angled building facade, several balconies, sunset sky"
-  },
-  {
-   "src": "tg/view.jpg",
-   "shows": "view through cables: villas + pool, day"
-  },
-  {
-   "src": "tg/sunset.jpg",
-   "shows": "open balcony, chairs, city sunset through cables"
-  },
-  {
-   "src": "tg/residential.jpg",
-   "shows": "two balconies/windows with cables, dusk"
-  },
-  {
-   "src": "tg/institution.jpg",
-   "shows": "orange school/institution building with balconies"
-  },
-  {
-   "src": "tg/hospital.jpg",
-   "shows": "hospital corridor with cable windows, people"
-  }
- ],
- "templates": [
-  {
-   "id": "hook",
-   "name": "Hook",
-   "use": "Opening: kicker, spark line, a giant TITLE slams in; ghost=true fades it while the photo comes through",
-   "params": "kicker, title, sub1, sub2, ghost, at{line,title,fade,fadeEnd,sub2}",
-   "preview": "factory/templates/previews/hook.jpg",
-   "example": {
-    "chapter": "01 / EK SAWAAL",
-    "bg": "tg/view.jpg",
-    "kicker": "EK SAWAAL",
-    "title": "SAFETY",
-    "ghost": true,
-    "sub1": "JO DIKHE HI NAHI…",
-    "sub2": "KYA YEH SACH MEIN KAAM KARTI HAI?",
-    "at": {
-     "line": "sawaal",
-     "title": "safety",
-     "fade": "dikhe",
-     "fadeEnd": "nahi",
-     "sub2": "kya"
-    }
-   }
-  },
-  {
-   "id": "statement",
-   "name": "Statement",
-   "use": "Kinetic typography: up to 4 big lines slam in on cue words (hooks, punchlines)",
-   "params": "kicker, align, lines[{text,at,accent}]",
-   "preview": "factory/templates/previews/statement.jpg",
-   "example": {
-    "chapter": "01 / EK SAWAAL",
-    "bg": "tg/view.jpg",
-    "kicker": "EK SAWAAL",
-    "lines": [
-     {
-      "text": "SAFETY",
-      "at": "safety",
-      "accent": true
-     },
-     {
-      "text": "JO DIKHE",
-      "at": "dikhe"
-     },
-     {
-      "text": "HI NAHI?",
-      "at": "nahi"
-     }
-    ]
-   }
-  },
-  {
-   "id": "blueprint",
-   "name": "Blueprint",
-   "use": "Pen draws an opening in elevation; a real photo X-rays in",
-   "params": "title, chip, label, photo, at{title,chip}",
-   "preview": "factory/templates/previews/blueprint.jpg",
-   "example": {
-    "chapter": "02 / ENGINEERING",
-    "bg": "tg/facade.jpg",
-    "photo": "tg/balcony.jpg",
-    "title": "INVISIBLE GRILL",
-    "chip": "KA ENGINEERING",
-    "label": "BALCONY OPENING · ELEVATION",
-    "at": {
-     "title": "invisible",
-     "chip": "engineering"
-    }
-   }
-  },
-  {
-   "id": "rope",
-   "name": "3D Rope",
-   "use": "Engraved wire rope grows from a hairline, magnifier on a photo, spec labels",
-   "params": "big, bigSub, dim, chip, stamp, photo, lens, at{grow,big,bigSub,dim,chip,stamp}",
-   "preview": "factory/templates/previews/rope.jpg",
-   "example": {
-    "chapter": "03 / CABLE",
-    "bg": "tg/residential.jpg",
-    "photo": "tg/sunset.jpg",
-    "lens": "CLOSE-UP",
-    "big": "SS 316",
-    "bigSub": "STAINLESS STEEL",
-    "dim": "Ø 2.5 MM",
-    "chip": "MARINE GRADE",
-    "stamp": "NO RUST",
-    "at": {
-     "grow": "cable",
-     "big": "ss",
-     "bigSub": "stainless",
-     "dim": "do",
-     "chip": "marine",
-     "stamp": "jung"
-    }
-   }
-  },
-  {
-   "id": "gauge",
-   "name": "Gauge",
-   "use": "A dial counts 0 → value while the number is spoken, slams on a word",
-   "params": "value, max, unit, weightUnit, plus, chip, slam, showWeight, at{chip,count0,count1,slam}",
-   "preview": "factory/templates/previews/gauge.jpg",
-   "example": {
-    "chapter": "04 / LOAD TEST",
-    "bg": "tg/facade.jpg",
-    "value": 430,
-    "max": 500,
-    "unit": "KGF PER LINE",
-    "weightUnit": "KG",
-    "chip": "LOAD TEST · 1 LINE",
-    "slam": "ZYADA!",
-    "at": {
-     "chip": "test",
-     "count0": "chaar",
-     "count1": "kilo",
-     "slam": "zyada"
-    }
-   }
-  },
-  {
-   "id": "stats",
-   "name": "Stats",
-   "use": "1–4 number tiles counting up",
-   "params": "title, tiles[{value,decimals,prefix,suffix,label,at}], at{title}",
-   "preview": "factory/templates/previews/stats.jpg",
-   "example": {
-    "chapter": "03 / CABLE",
-    "title": "EK PATLI CABLE",
-    "at": {
-     "title": "cable"
-    },
-    "tiles": [
-     {
-      "value": 316,
-      "prefix": "SS ",
-      "label": "Stainless steel",
-      "at": "ss"
-     },
-     {
-      "value": 2.5,
-      "decimals": 1,
-      "suffix": " MM",
-      "label": "Cable thickness",
-      "at": "do"
-     }
-    ]
-   }
-  },
-  {
-   "id": "lines",
-   "name": "Lines",
-   "use": "Opening fills with cables one by one, dimension label, hot flash, stamp",
-   "params": "n, dimLabel, chip, stamp, photo, at{end,dim,hot,stamp}",
-   "preview": "factory/templates/previews/lines.jpg",
-   "example": {
-    "chapter": "05 / SPACING + TENSION",
-    "bg": "tg/commercial.jpg",
-    "photo": "tg/sunset.jpg",
-    "n": 9,
-    "dimLabel": "SAHI DOORI · EQUAL SPACING",
-    "chip": "POORI TENSION",
-    "stamp": "BACHCHE SAFE",
-    "at": {
-     "end": "jaata",
-     "dim": "doori",
-     "hot": "tension",
-     "stamp": "safe"
-    }
-   }
-  },
-  {
-   "id": "myth",
-   "name": "Myth vs Fact",
-   "use": "MYTH card struck out + stamp, then FACT card",
-   "params": "myth, fact, mythLabel, factLabel, bustedStamp, at{myth,busted,fact}",
-   "preview": "factory/templates/previews/myth.jpg",
-   "example": {
-    "chapter": "04 / MYTH",
-    "myth": "Steel hai toh jung lagega",
-    "fact": "SS 316 marine grade: jung ka sawaal hi nahi",
-    "at": {
-     "myth": "marine",
-     "busted": "jung",
-     "fact": "nahi"
-    }
-   }
-  },
-  {
-   "id": "compare",
-   "name": "Compare",
-   "use": "A vs B header cards, rows of ✓/✗ or short text, winner lights up",
-   "params": "left{title,sub,photo}, right{...}, rows[{label,a,b,at}], winner, winLabel, at{win}",
-   "preview": "factory/templates/previews/compare.jpg",
-   "example": {
-    "chapter": "05 / TEST",
-    "left": {
-     "title": "SS 316",
-     "sub": "Top Grills",
-     "photo": "tg/balcony.jpg"
-    },
-    "right": {
-     "title": "SS 304",
-     "sub": "Ordinary"
-    },
-    "rows": [
-     {
-      "label": "Load per line",
-      "a": "430+",
-      "b": "Kam",
-      "at": "line"
-     },
-     {
-      "label": "Marine grade",
-      "a": "✓",
-      "b": "✗",
-      "at": "kilo"
-     }
-    ],
-    "winner": "left",
-    "winLabel": "ZYADA STRONG",
-    "at": {
-     "win": "zyada"
-    }
-   }
-  },
-  {
-   "id": "checklist",
-   "name": "Checklist",
-   "use": "Up to 6 items ticked on cue words",
-   "params": "title, items[{text,at}], at{title}",
-   "preview": "factory/templates/previews/checklist.jpg",
-   "example": {
-    "chapter": "02 / ENGINEERING",
-    "title": "INVISIBLE GRILL",
-    "at": {
-     "title": "invisible"
-    },
-    "items": [
-     {
-      "text": "Samajhte hain",
-      "at": "samajhte"
-     },
-     {
-      "text": "Invisible grill",
-      "at": "grill"
-     },
-     {
-      "text": "Engineering",
-      "at": "engineering"
-     }
-    ]
-   }
-  },
-  {
-   "id": "reveal",
-   "name": "Reveal",
-   "use": "Accent line wipes to a full-screen photo; two big words slam in",
-   "params": "photo, card, chip, word1, word2, at{word1,word2}",
-   "preview": "factory/templates/previews/reveal.jpg",
-   "example": {
-    "chapter": "06 / NATEEJA",
-    "photo": "tg/view.jpg",
-    "card": "tg/sunset.jpg",
-    "chip": "REAL TOP GRILLS INSTALLATION",
-    "word1": "SAFE",
-    "word2": "OPEN",
-    "at": {
-     "word1": "safe",
-     "word2": "open"
-    }
-   }
-  },
-  {
-   "id": "gallery",
-   "name": "Gallery",
-   "use": "2–5 real photos drop in as polaroids",
-   "params": "title, photos[{src,label,at}], at{title}",
-   "preview": "factory/templates/previews/gallery.jpg",
-   "example": {
-    "chapter": "07 / NATEEJA",
-    "photos": [
-     {
+  "_note": "Scene templates (motion-as-code/app/src/scenes/tg-<id>.ts). Every template also takes chapter, bg (photo path or {src,dark,z0,z1,px0,px1}) and transition. Cue words in at{} / items[].at must be words of the voice script; they are searched from the scene start.",
+  "photos": [
+    {
       "src": "tg/balcony.jpg",
-      "label": "Balcony",
-      "at": "balcony"
-     },
-     {
+      "shows": "warm-lit balcony with cables, dusk"
+    },
+    {
+      "src": "tg/facade.jpg",
+      "shows": "angled building facade, several balconies, sunset sky"
+    },
+    {
       "src": "tg/view.jpg",
-      "label": "View",
-      "at": "view"
-     },
-     {
+      "shows": "view through cables: villas + pool, day"
+    },
+    {
       "src": "tg/sunset.jpg",
-      "label": "Open",
-      "at": "open"
-     }
-    ]
-   }
-  },
-  {
-   "id": "cards",
-   "name": "Cards",
-   "use": "3 stacked cards: photo or pen drawing (stair/window)",
-   "params": "cards[{label,photo|draw,at,px,z}], stamp, at{stamp}",
-   "preview": "factory/templates/previews/cards.jpg",
-   "example": {
-    "chapter": "07 / HAR JAGAH",
-    "bg": "tg/institution.jpg",
-    "stamp": "PERFECT FIT",
-    "at": {
-     "stamp": "perfect"
+      "shows": "open balcony, chairs, city sunset through cables"
     },
-    "cards": [
-     {
-      "label": "BALCONY",
-      "photo": "tg/balcony.jpg",
-      "at": "balcony"
-     },
-     {
-      "label": "KHIDKI",
-      "photo": "tg/residential.jpg",
-      "at": "khidki",
-      "px": 0.3,
-      "z": 1.15
-     },
-     {
-      "label": "STAIRCASE",
-      "draw": "stair",
-      "at": "staircase"
-     }
-    ]
-   }
-  },
-  {
-   "id": "hubs",
-   "name": "Hubs map",
-   "use": "City nodes pop around the brand with spark lines",
-   "params": "title, center, cities[], at{title,start,end}",
-   "preview": "factory/templates/previews/hubs.jpg",
-   "example": {
-    "chapter": "08 / HAR JAGAH",
-    "title": "PERFECT FIT",
-    "at": {
-     "title": "perfect",
-     "start": "balcony",
-     "end": "fit"
-    }
-   }
-  },
-  {
-   "id": "chat",
-   "name": "Chat",
-   "use": "Phone mockup with message bubbles + typing dots (no fake names)",
-   "params": "name, status, avatar, bubbles[{from:me|them,text,at}]",
-   "preview": "factory/templates/previews/chat.jpg",
-   "example": {
-    "chapter": "09 / PROCESS",
-    "bubbles": [
-     {
-      "from": "me",
-      "text": "Site visit kab ho sakti hai?",
-      "at": "process"
-     },
-     {
-      "from": "them",
-      "text": "Free site visit! Hum aa jaate hain.",
-      "at": "free"
-     },
-     {
-      "from": "them",
-      "text": "Sahi measurement + expert installation ✅",
-      "at": "measurement"
-     }
-    ]
-   }
-  },
-  {
-   "id": "steps",
-   "name": "Steps",
-   "use": "3-step process with photo thumbnails or a measuring tape",
-   "params": "title, steps[{n,a,b,sub,at,thumb|tape}], at{title}",
-   "preview": "factory/templates/previews/steps.jpg",
-   "example": {
-    "chapter": "08 / PROCESS",
-    "bg": "tg/hospital.jpg",
-    "title": "PROCESS SIMPLE HAI",
-    "at": {
-     "title": "process"
+    {
+      "src": "tg/residential.jpg",
+      "shows": "two balconies/windows with cables, dusk"
     },
-    "steps": [
-     {
-      "n": "01",
-      "a": "FREE",
-      "b": "SITE VISIT",
-      "sub": "Ghar aakar dekhte hain",
-      "at": "free",
-      "thumb": "tg/villa.jpg"
-     },
-     {
-      "n": "02",
-      "a": "SAHI",
-      "b": "MEASUREMENT",
-      "sub": "Har opening ka naap",
-      "at": "measurement",
-      "tape": true
-     },
-     {
-      "n": "03",
-      "a": "EXPERT",
-      "b": "INSTALLATION",
-      "sub": "Trained team, clean fit",
-      "at": "expert",
-      "thumb": "tg/balcony.jpg"
-     }
-    ]
-   }
-  },
-  {
-   "id": "timeline",
-   "name": "Timeline",
-   "use": "Vertical spine drawn by the pen; milestones pop",
-   "params": "title, milestones[{value,label,at}], at{title}",
-   "preview": "factory/templates/previews/timeline.jpg",
-   "example": {
-    "chapter": "06 / FITTING",
-    "title": "INSTALLATION",
-    "milestones": [
-     {
-      "value": "Doori",
-      "label": "Sahi spacing",
-      "at": "doori"
-     },
-     {
-      "value": "Tension",
-      "label": "Poori tension",
-      "at": "tension"
-     },
-     {
-      "value": "Safe",
-      "label": "Bachche safe",
-      "at": "safe"
-     }
-    ]
-   }
-  },
-  {
-   "id": "price",
-   "name": "Price tag",
-   "use": "Swinging price tag + chips",
-   "params": "kicker, price, unit, note, chips[{text,at}], at{price}",
-   "preview": "factory/templates/previews/price.jpg",
-   "example": {
-    "chapter": "10 / WARRANTY",
-    "kicker": "SAATH MEIN MILTI HAI",
-    "price": "7 SAAL",
-    "unit": "WARRANTY",
-    "at": {
-     "price": "saat"
+    {
+      "src": "tg/institution.jpg",
+      "shows": "orange school/institution building with balconies"
     },
-    "chips": [
-     {
-      "text": "Written certificate",
-      "at": "warranty"
-     }
-    ]
-   }
-  },
-  {
-   "id": "seal",
-   "name": "Seal",
-   "use": "Ring seal + giant number/word + serif line",
-   "params": "kicker, big, sub, at{big,sub}",
-   "preview": "factory/templates/previews/seal.jpg",
-   "example": {
-    "chapter": "09 / WARRANTY",
-    "bg": "tg/sunset.jpg",
-    "kicker": "SAATH MEIN MILTI HAI",
-    "big": "7",
-    "sub": "saal ki warranty",
-    "at": {
-     "big": "saat",
-     "sub": "warranty"
+    {
+      "src": "tg/hospital.jpg",
+      "shows": "hospital corridor with cable windows, people"
+    },
+    {
+      "src": "tg/after.jpg",
+      "shows": "wide balcony with cables, two armchairs, city skyline at sunset (the finished-install look)"
+    },
+    {
+      "src": "tg/cabledusk.jpg",
+      "shows": "modern facade, warm-lit balcony with cables, dark wood panels, dusk"
+    },
+    {
+      "src": "tg/cantilever.jpg",
+      "shows": "warm-lit balcony seen from below, plants, cables, evening sky"
+    },
+    {
+      "src": "tg/commercial.jpg",
+      "shows": "angled modern building, stacked balconies with cables and plants, dusk sky"
+    },
+    {
+      "src": "tg/school.jpg",
+      "shows": "orange-and-white institution building, two floors of balconies with cables, blue sky"
+    },
+    {
+      "src": "tg/villa.jpg",
+      "shows": "view through cables over villas and a pool, daytime"
     }
-   }
-  },
-  {
-   "id": "outro",
-   "name": "Outro (always last)",
-   "use": "Logo, tagline, glowing line, phone / Instagram / website (from brand facts)",
-   "params": "tag1, tag2, chip, at{logo,tag1,tag2,lineEnd,chip,phone,insta,url}",
-   "preview": "factory/templates/previews/outro.jpg",
-   "example": {
-    "bg": "tg/villa.jpg",
-    "logo": "tg/logo.png",
-    "title": "TOP GRILLS",
-    "tag1": "Safety jo dikhti nahi…",
-    "tag2": "par hamesha saath hai.",
-    "chip": "FREE SITE VISIT",
-    "at": {
-     "logo": "top",
-     "tag1": "safety",
-     "tag2": "par",
-     "lineEnd": "hai",
-     "chip": "free",
-     "phone": "visit",
-     "insta": "kijiye",
-     "url": "topgrills"
+  ],
+  "templates": [
+    {
+      "id": "hook",
+      "name": "Hook",
+      "use": "Opening: kicker, spark line, a giant TITLE slams in; ghost=true fades it while the photo comes through",
+      "params": "kicker, title, sub1, sub2, ghost, at{line,title,fade,fadeEnd,sub2}",
+      "preview": "factory/templates/previews/hook.jpg",
+      "example": {
+        "chapter": "01 / EK SAWAAL",
+        "bg": "tg/view.jpg",
+        "kicker": "EK SAWAAL",
+        "title": "SAFETY",
+        "ghost": true,
+        "sub1": "JO DIKHE HI NAHI…",
+        "sub2": "KYA YEH SACH MEIN KAAM KARTI HAI?",
+        "at": {
+          "line": "sawaal",
+          "title": "safety",
+          "fade": "dikhe",
+          "fadeEnd": "nahi",
+          "sub2": "kya"
+        }
+      }
+    },
+    {
+      "id": "statement",
+      "name": "Statement",
+      "use": "Kinetic typography: up to 4 big lines slam in on cue words (hooks, punchlines)",
+      "params": "kicker, align, lines[{text,at,accent}]",
+      "preview": "factory/templates/previews/statement.jpg",
+      "example": {
+        "chapter": "01 / EK SAWAAL",
+        "bg": "tg/view.jpg",
+        "kicker": "EK SAWAAL",
+        "lines": [
+          {
+            "text": "SAFETY",
+            "at": "safety",
+            "accent": true
+          },
+          {
+            "text": "JO DIKHE",
+            "at": "dikhe"
+          },
+          {
+            "text": "HI NAHI?",
+            "at": "nahi"
+          }
+        ]
+      }
+    },
+    {
+      "id": "blueprint",
+      "name": "Blueprint",
+      "use": "Pen draws an opening in elevation; a real photo X-rays in",
+      "params": "title, chip, label, photo, at{title,chip}",
+      "preview": "factory/templates/previews/blueprint.jpg",
+      "example": {
+        "chapter": "02 / ENGINEERING",
+        "bg": "tg/facade.jpg",
+        "photo": "tg/balcony.jpg",
+        "title": "INVISIBLE GRILL",
+        "chip": "KA ENGINEERING",
+        "label": "BALCONY OPENING · ELEVATION",
+        "at": {
+          "title": "invisible",
+          "chip": "engineering"
+        }
+      }
+    },
+    {
+      "id": "rope",
+      "name": "3D Rope",
+      "use": "Engraved wire rope grows from a hairline, magnifier on a photo, spec labels",
+      "params": "big, bigSub, dim, chip, stamp, photo, lens, at{grow,big,bigSub,dim,chip,stamp}",
+      "preview": "factory/templates/previews/rope.jpg",
+      "example": {
+        "chapter": "03 / CABLE",
+        "bg": "tg/residential.jpg",
+        "photo": "tg/sunset.jpg",
+        "lens": "CLOSE-UP",
+        "big": "SS 316",
+        "bigSub": "STAINLESS STEEL",
+        "dim": "Ø 2.5 MM",
+        "chip": "MARINE GRADE",
+        "stamp": "NO RUST",
+        "at": {
+          "grow": "cable",
+          "big": "ss",
+          "bigSub": "stainless",
+          "dim": "do",
+          "chip": "marine",
+          "stamp": "jung"
+        }
+      }
+    },
+    {
+      "id": "gauge",
+      "name": "Gauge",
+      "use": "A dial counts 0 → value while the number is spoken, slams on a word",
+      "params": "value, max, unit, weightUnit, plus, chip, slam, showWeight, at{chip,count0,count1,slam}",
+      "preview": "factory/templates/previews/gauge.jpg",
+      "example": {
+        "chapter": "04 / LOAD TEST",
+        "bg": "tg/facade.jpg",
+        "value": 430,
+        "max": 500,
+        "unit": "KGF PER LINE",
+        "weightUnit": "KG",
+        "chip": "LOAD TEST · 1 LINE",
+        "slam": "ZYADA!",
+        "at": {
+          "chip": "test",
+          "count0": "chaar",
+          "count1": "kilo",
+          "slam": "zyada"
+        }
+      }
+    },
+    {
+      "id": "stats",
+      "name": "Stats",
+      "use": "1–4 number tiles counting up",
+      "params": "title, tiles[{value,decimals,prefix,suffix,label,at}], at{title}",
+      "preview": "factory/templates/previews/stats.jpg",
+      "example": {
+        "chapter": "03 / CABLE",
+        "title": "EK PATLI CABLE",
+        "at": {
+          "title": "cable"
+        },
+        "tiles": [
+          {
+            "value": 316,
+            "prefix": "SS ",
+            "label": "Stainless steel",
+            "at": "ss"
+          },
+          {
+            "value": 2.5,
+            "decimals": 1,
+            "suffix": " MM",
+            "label": "Cable thickness",
+            "at": "do"
+          }
+        ]
+      }
+    },
+    {
+      "id": "lines",
+      "name": "Lines",
+      "use": "Opening fills with cables one by one, dimension label, hot flash, stamp",
+      "params": "n, dimLabel, chip, stamp, photo, at{end,dim,hot,stamp}",
+      "preview": "factory/templates/previews/lines.jpg",
+      "example": {
+        "chapter": "05 / SPACING + TENSION",
+        "bg": "tg/commercial.jpg",
+        "photo": "tg/sunset.jpg",
+        "n": 9,
+        "dimLabel": "SAHI DOORI · EQUAL SPACING",
+        "chip": "POORI TENSION",
+        "stamp": "BACHCHE SAFE",
+        "at": {
+          "end": "jaata",
+          "dim": "doori",
+          "hot": "tension",
+          "stamp": "safe"
+        }
+      }
+    },
+    {
+      "id": "myth",
+      "name": "Myth vs Fact",
+      "use": "MYTH card struck out + stamp, then FACT card",
+      "params": "myth, fact, mythLabel, factLabel, bustedStamp, at{myth,busted,fact}",
+      "preview": "factory/templates/previews/myth.jpg",
+      "example": {
+        "chapter": "04 / MYTH",
+        "myth": "Steel hai toh jung lagega",
+        "fact": "SS 316 marine grade: jung ka sawaal hi nahi",
+        "at": {
+          "myth": "marine",
+          "busted": "jung",
+          "fact": "nahi"
+        }
+      }
+    },
+    {
+      "id": "compare",
+      "name": "Compare",
+      "use": "A vs B header cards, rows of ✓/✗ or short text, winner lights up",
+      "params": "left{title,sub,photo}, right{...}, rows[{label,a,b,at}], winner, winLabel, at{win}",
+      "preview": "factory/templates/previews/compare.jpg",
+      "example": {
+        "chapter": "05 / TEST",
+        "left": {
+          "title": "SS 316",
+          "sub": "Top Grills",
+          "photo": "tg/balcony.jpg"
+        },
+        "right": {
+          "title": "SS 304",
+          "sub": "Ordinary"
+        },
+        "rows": [
+          {
+            "label": "Load per line",
+            "a": "430+",
+            "b": "Kam",
+            "at": "line"
+          },
+          {
+            "label": "Marine grade",
+            "a": "✓",
+            "b": "✗",
+            "at": "kilo"
+          }
+        ],
+        "winner": "left",
+        "winLabel": "ZYADA STRONG",
+        "at": {
+          "win": "zyada"
+        }
+      }
+    },
+    {
+      "id": "checklist",
+      "name": "Checklist",
+      "use": "Up to 6 items ticked on cue words",
+      "params": "title, items[{text,at}], at{title}",
+      "preview": "factory/templates/previews/checklist.jpg",
+      "example": {
+        "chapter": "02 / ENGINEERING",
+        "title": "INVISIBLE GRILL",
+        "at": {
+          "title": "invisible"
+        },
+        "items": [
+          {
+            "text": "Samajhte hain",
+            "at": "samajhte"
+          },
+          {
+            "text": "Invisible grill",
+            "at": "grill"
+          },
+          {
+            "text": "Engineering",
+            "at": "engineering"
+          }
+        ]
+      }
+    },
+    {
+      "id": "reveal",
+      "name": "Reveal",
+      "use": "Accent line wipes to a full-screen photo; two big words slam in",
+      "params": "photo, card, chip, word1, word2, at{word1,word2}",
+      "preview": "factory/templates/previews/reveal.jpg",
+      "example": {
+        "chapter": "06 / NATEEJA",
+        "photo": "tg/view.jpg",
+        "card": "tg/sunset.jpg",
+        "chip": "REAL TOP GRILLS INSTALLATION",
+        "word1": "SAFE",
+        "word2": "OPEN",
+        "at": {
+          "word1": "safe",
+          "word2": "open"
+        }
+      }
+    },
+    {
+      "id": "gallery",
+      "name": "Gallery",
+      "use": "2–5 real photos drop in as polaroids",
+      "params": "title, photos[{src,label,at}], at{title}",
+      "preview": "factory/templates/previews/gallery.jpg",
+      "example": {
+        "chapter": "07 / NATEEJA",
+        "photos": [
+          {
+            "src": "tg/balcony.jpg",
+            "label": "Balcony",
+            "at": "balcony"
+          },
+          {
+            "src": "tg/view.jpg",
+            "label": "View",
+            "at": "view"
+          },
+          {
+            "src": "tg/sunset.jpg",
+            "label": "Open",
+            "at": "open"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cards",
+      "name": "Cards",
+      "use": "3 stacked cards: photo or pen drawing (stair/window)",
+      "params": "cards[{label,photo|draw,at,px,z}], stamp, at{stamp}",
+      "preview": "factory/templates/previews/cards.jpg",
+      "example": {
+        "chapter": "07 / HAR JAGAH",
+        "bg": "tg/institution.jpg",
+        "stamp": "PERFECT FIT",
+        "at": {
+          "stamp": "perfect"
+        },
+        "cards": [
+          {
+            "label": "BALCONY",
+            "photo": "tg/balcony.jpg",
+            "at": "balcony"
+          },
+          {
+            "label": "KHIDKI",
+            "photo": "tg/residential.jpg",
+            "at": "khidki",
+            "px": 0.3,
+            "z": 1.15
+          },
+          {
+            "label": "STAIRCASE",
+            "draw": "stair",
+            "at": "staircase"
+          }
+        ]
+      }
+    },
+    {
+      "id": "hubs",
+      "name": "Hubs map",
+      "use": "City nodes pop around the brand with spark lines",
+      "params": "title, center, cities[], at{title,start,end}",
+      "preview": "factory/templates/previews/hubs.jpg",
+      "example": {
+        "chapter": "08 / HAR JAGAH",
+        "title": "PERFECT FIT",
+        "at": {
+          "title": "perfect",
+          "start": "balcony",
+          "end": "fit"
+        }
+      }
+    },
+    {
+      "id": "chat",
+      "name": "Chat",
+      "use": "Phone mockup with message bubbles + typing dots (no fake names)",
+      "params": "name, status, avatar, bubbles[{from:me|them,text,at}]",
+      "preview": "factory/templates/previews/chat.jpg",
+      "example": {
+        "chapter": "09 / PROCESS",
+        "bubbles": [
+          {
+            "from": "me",
+            "text": "Site visit kab ho sakti hai?",
+            "at": "process"
+          },
+          {
+            "from": "them",
+            "text": "Free site visit! Hum aa jaate hain.",
+            "at": "free"
+          },
+          {
+            "from": "them",
+            "text": "Sahi measurement + expert installation ✅",
+            "at": "measurement"
+          }
+        ]
+      }
+    },
+    {
+      "id": "steps",
+      "name": "Steps",
+      "use": "3-step process with photo thumbnails or a measuring tape",
+      "params": "title, steps[{n,a,b,sub,at,thumb|tape}], at{title}",
+      "preview": "factory/templates/previews/steps.jpg",
+      "example": {
+        "chapter": "08 / PROCESS",
+        "bg": "tg/hospital.jpg",
+        "title": "PROCESS SIMPLE HAI",
+        "at": {
+          "title": "process"
+        },
+        "steps": [
+          {
+            "n": "01",
+            "a": "FREE",
+            "b": "SITE VISIT",
+            "sub": "Ghar aakar dekhte hain",
+            "at": "free",
+            "thumb": "tg/villa.jpg"
+          },
+          {
+            "n": "02",
+            "a": "SAHI",
+            "b": "MEASUREMENT",
+            "sub": "Har opening ka naap",
+            "at": "measurement",
+            "tape": true
+          },
+          {
+            "n": "03",
+            "a": "EXPERT",
+            "b": "INSTALLATION",
+            "sub": "Trained team, clean fit",
+            "at": "expert",
+            "thumb": "tg/balcony.jpg"
+          }
+        ]
+      }
+    },
+    {
+      "id": "timeline",
+      "name": "Timeline",
+      "use": "Vertical spine drawn by the pen; milestones pop",
+      "params": "title, milestones[{value,label,at}], at{title}",
+      "preview": "factory/templates/previews/timeline.jpg",
+      "example": {
+        "chapter": "06 / FITTING",
+        "title": "INSTALLATION",
+        "milestones": [
+          {
+            "value": "Doori",
+            "label": "Sahi spacing",
+            "at": "doori"
+          },
+          {
+            "value": "Tension",
+            "label": "Poori tension",
+            "at": "tension"
+          },
+          {
+            "value": "Safe",
+            "label": "Bachche safe",
+            "at": "safe"
+          }
+        ]
+      }
+    },
+    {
+      "id": "price",
+      "name": "Price tag",
+      "use": "Swinging price tag + chips",
+      "params": "kicker, price, unit, note, chips[{text,at}], at{price}",
+      "preview": "factory/templates/previews/price.jpg",
+      "example": {
+        "chapter": "10 / WARRANTY",
+        "kicker": "SAATH MEIN MILTI HAI",
+        "price": "7 SAAL",
+        "unit": "WARRANTY",
+        "at": {
+          "price": "saat"
+        },
+        "chips": [
+          {
+            "text": "Written certificate",
+            "at": "warranty"
+          }
+        ]
+      }
+    },
+    {
+      "id": "seal",
+      "name": "Seal",
+      "use": "Ring seal + giant number/word + serif line",
+      "params": "kicker, big, sub, at{big,sub}",
+      "preview": "factory/templates/previews/seal.jpg",
+      "example": {
+        "chapter": "09 / WARRANTY",
+        "bg": "tg/sunset.jpg",
+        "kicker": "SAATH MEIN MILTI HAI",
+        "big": "7",
+        "sub": "saal ki warranty",
+        "at": {
+          "big": "saat",
+          "sub": "warranty"
+        }
+      }
+    },
+    {
+      "id": "outro",
+      "name": "Outro (always last)",
+      "use": "Logo, tagline, glowing line, phone / Instagram / website (from brand facts)",
+      "params": "tag1, tag2, chip, at{logo,tag1,tag2,lineEnd,chip,phone,insta,url}",
+      "preview": "factory/templates/previews/outro.jpg",
+      "example": {
+        "bg": "tg/villa.jpg",
+        "logo": "tg/logo.png",
+        "title": "TOP GRILLS",
+        "tag1": "Safety jo dikhti nahi…",
+        "tag2": "par hamesha saath hai.",
+        "chip": "FREE SITE VISIT",
+        "at": {
+          "logo": "top",
+          "tag1": "safety",
+          "tag2": "par",
+          "lineEnd": "hai",
+          "chip": "free",
+          "phone": "visit",
+          "insta": "kijiye",
+          "url": "topgrills"
+        }
+      }
     }
-   }
-  }
- ],
- "_photosNote": "Distinct real Top Grills photos (other files in public/tg are duplicates). No iron grills, no red-kurta presenter."
+  ],
+  "_photosNote": "Distinct real Top Grills photos (other files in public/tg are duplicates). No iron grills, no red-kurta presenter."
 }

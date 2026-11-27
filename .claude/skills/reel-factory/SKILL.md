@@ -43,6 +43,12 @@ Look at `factory/templates/catalog.json` for every template's params and a worki
 
 **script.md** must have `## Voice`, `## Caption`, `## Hashtags` (see brief). Voice rules:
 - Hinglish in Roman script, 110–150 words, one short line per row, hook in line 1, CTA last ("… visit kijiye *topgrills dot in*").
+- script.md also needs `## YouTube title` (≤70 chars, ends with #shorts), `## YouTube tags` (8–12, comma-separated) and
+  `## Alt text` (one plain sentence); they go into post.md.
+- Copy the recipe's look into spec.json: either `"style": "<pack>"`, or `"fontPair": "<id>", "look": "<id>"` (ids in
+  scripts/variety.mjs FONT_PAIRS / LOOKS). Wide fonts (unbounded-caps, syne-inter, bricolage-inter) need shorter
+  lines: check the stills for text that runs off the screen and shorten it, or switch to fontPair "base".
+- Use the photos at the top of the brief's photo list first (least used recently).
 - Only facts from facts.json (use the brief's list). Numbers as Hindi words (chaar sau tees, do point paanch, saat saal, ek sau pachaas).
 - Key words in *stars* (they get the accent colour in captions). ElevenLabs tags allowed: [excited] [curious] [short pause].
 - Never: iron bars / pinjra / replacing grills, Mumbai, competitor names, fake customers, the red-kurta presenter.

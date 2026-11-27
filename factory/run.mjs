@@ -18,6 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { FONT_PAIRS, LOOKS } from "../scripts/variety.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 process.chdir(ROOT);
@@ -148,7 +149,7 @@ function scriptParts(id) {
   const voice = sec("Voice");
   const lines = voice.split(/\r?\n/).filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.replace(/\[[^\]]*\]/g, "").replace(/\*/g, "").replace(/\s+/g, " ").trim()).filter(Boolean);
   const words = lines.join(" ").split(" ").filter(Boolean);
-  return { raw, voice, lines, words, caption: sec("Caption"), hashtags: sec("Hashtags") };
+  return { raw, voice, lines, words, caption: sec("Caption"), hashtags: sec("Hashtags"), ytTitle: sec("YouTube title"), ytTags: sec("YouTube tags"), alt: sec("Alt text") };
 }
 
 // ------------------------------------------------------------------ validation
@@ -169,6 +170,8 @@ function validate(id) {
   if (digits) warnings.push(`digits in the voice script (${digits.join(", ")}): write numbers as Hindi words so the voice says them the Indian way`);
   if (!/top\s*grills/i.test(sp.voice)) warnings.push("the voice never says “Top Grills”");
   if (!sp.caption) warnings.push('no "## Caption" section: post.md will have no caption text');
+  if (!sp.ytTitle) warnings.push('no "## YouTube title" section (YouTube Shorts title)');
+  if (!sp.alt) warnings.push('no "## Alt text" section (Instagram accessibility text)');
 
   let spec;
   try { spec = JSON.parse(fs.readFileSync(path.join(dir, "spec.json"), "utf8")); } catch (e) { errors.push(`spec.json is not valid JSON: ${e.message}`); return { errors, warnings }; }
@@ -196,6 +199,10 @@ function validate(id) {
       const photos = JSON.stringify(s.params ?? {}).match(/"tg\/[^"]+\.(?:jpe?g|png)"/g) ?? [];
       for (const ph of photos) if (!fs.existsSync(path.join(APP, "public", ph.slice(1, -1)))) errors.push(`scene ${i + 1}: photo ${ph} does not exist`);
     });
+  }
+  if (spec.fontPair || typeof spec.look === "string") {
+    if (spec.fontPair && !(spec.fontPair in FONT_PAIRS)) errors.push(`unknown fontPair "${spec.fontPair}" (use one of: ${Object.keys(FONT_PAIRS).join(", ")})`);
+    if (typeof spec.look === "string" && !(spec.look in LOOKS)) errors.push(`unknown look "${spec.look}" (use one of: ${Object.keys(LOOKS).join(", ")})`);
   }
   if (spec.style) {
     const sp2 = F("styles", spec.style, "style.json");
@@ -336,6 +343,16 @@ const STAGE_FN = {
     if (r.code !== 0) throw new Error(`timing data failed: ${r.out.trim().split("\n").pop()}`);
     const engSpec = readJson(path.join(reelDir(id), "spec.json"), {});
     if (logoOverlay(id)) engSpec.brand = ""; // the logo sits in that corner instead of the small "brand" text
+    // variety picks from recipe.json if the spec didn't copy them: style pack, or font pair + look
+    const recipe = readJson(path.join(reelDir(id), "recipe.json"), {});
+    if (engSpec.style === undefined && recipe.style) engSpec.style = recipe.style;
+    if (!engSpec.style) {
+      const fpId = engSpec.fontPair ?? recipe.fontPair, lookId = typeof engSpec.look === "string" ? engSpec.look : recipe.look;
+      if (fpId && FONT_PAIRS[fpId]) engSpec.fonts = FONT_PAIRS[fpId];
+      const L = lookId && LOOKS[lookId];
+      if (L) { engSpec.look = L.look; if (typeof L.punch === "number") engSpec.punch = L.punch; } else if (typeof engSpec.look === "string") delete engSpec.look;
+      log(id, `look: font pair ${fpId ?? "base"}, look ${lookId ?? "clean"}`);
+    } else log(id, `look: style pack ${engSpec.style}`);
     writeJson(path.join(ROOT, "motion-as-code", "data", "spec.json"), engSpec);
     const st = engSpec.style;
     if (st) fs.copyFileSync(F("styles", st, "style.json"), path.join(ROOT, "motion-as-code", "data", "style.json"));
@@ -435,6 +452,9 @@ const STAGE_FN = {
     const tags = (sp.hashtags.match(/#[\p{L}\p{N}_]+/gu) ?? ["#invisiblegrill", "#balconysafety", "#ss316", "#homesafety", "#topgrills"]).slice(0, 5);
     const post = [`# ${spec.title ?? id}`, "", "## Instagram caption", (sp.caption || spec.title || "").trim(), "",
       `📞 ${c.phone} (${c.phoneLabel ?? "Call / WhatsApp"})`, `🌐 ${c.website}`, `📸 ${c.instagram}`, "", tags.join(" "), "",
+      "## Instagram alt text", (sp.alt || `${spec.title ?? id}: ${c.name ?? ""} invisible grills, explained.`).trim(), "",
+      "## YouTube Shorts title", (sp.ytTitle || `${spec.title ?? id} #shorts`).trim().slice(0, 100), "",
+      "## YouTube tags", (sp.ytTags || tags.map((x) => x.replace(/^#/, "")).join(", ")).trim(), "",
       "## Files", "- instagram.mp4: upload to Instagram Reels (30 fps)", "- youtube.mp4: YouTube Shorts (60 fps)", "- master.mp4: full-quality master", "",
       "## Credits", `Music: ${track ? `"${track.title}"${track.artist ? ` by ${track.artist}` : ""} (Mixkit, Mixkit Music Free License)` : spec.music}`,
       `Voice: ElevenLabs (${settings().voice?.voiceName ?? "your account"})`, "Visual engine: pdoom-video by mexicat (MIT)", ""].join("\n");
@@ -506,7 +526,13 @@ function cmdNew() {
     if (!t) throw new Error(`no topic "${want}"`);
     Object.assign(recipe, { topic: t.id, topicTitle: t.title, angle: t.angle, category: t.category, hook: t.hook });
   }
-  const style = opt("style"); if (style) Object.assign(recipe, JSON.parse(style));
+  const style = opt("style");
+  if (style) {
+    const o = JSON.parse(style);
+    // a chosen style pack replaces the font/look pick, and a chosen font/look replaces the style pack
+    if (o.style) { delete recipe.fontPair; delete recipe.look; } else if (o.fontPair || o.look) delete recipe.style;
+    Object.assign(recipe, o);
+  }
   const topic = topics.find((x) => x.id === recipe.topic) ?? {};
   let id = `${today()}-${slug(recipe.topic)}`;
   for (let k = 2; fs.existsSync(reelDir(id)); k++) id = `${today()}-${slug(recipe.topic)}-${k}`;
@@ -516,6 +542,13 @@ function cmdNew() {
   setMeta(id, { id, title: recipe.topicTitle, topic: recipe.topic, createdAt: now(), stage: "script", status: "needs-script", recipe }, "brief written");
   writeJson(F("runs", "state.json"), { ...readJson(F("runs", "state.json"), {}), lastNewAt: now(), lastNewReel: id });
   return { reel: id, status: "needs-script", brief: `factory/reels/${id}/brief.md`, recipe };
+}
+
+/** Catalogue photos, least used in the recent reels first (so reels don't keep showing the same photos). */
+function photosByUse(photos) {
+  const specs = fs.readdirSync(F("reels")).filter((d) => !d.startsWith("_")).sort().reverse().slice(0, 14)
+    .map((d) => { try { return fs.readFileSync(path.join(reelDir(d), "spec.json"), "utf8"); } catch { return ""; } });
+  return photos.map((p) => ({ ...p, uses: specs.filter((t) => t.includes(p.src)).length })).sort((a, b) => a.uses - b.uses);
 }
 
 function brief(id, r, topic) {
@@ -534,7 +567,8 @@ Angle: ${r.angle}
 
 ## Recipe (picked for variety, do not change without reason)
 - format: **${r.format}** · theme: **${r.theme}** · captions: **${r.captionStyle}**
-- transitions: ${r.transitions.join(", ")} · music: ${r.musicTitle} (\`${r.music}\`)${r.style ? `
+- transitions: ${r.transitions.join(", ")} · music: ${r.musicTitle} (\`${r.music}\`)${r.fontPair ? `
+- fonts: **${r.fontPair}** · look: **${r.look}**: put \`"fontPair": "${r.fontPair}", "look": "${r.look}"\` in spec.json` : ""}${r.style ? `
 - **style pack: ${r.style}**: put \`"style": "${r.style}"\` in spec.json. Its fonts, theme, captions, photo grade and
   transitions replace the ones above. Read factory/styles/${r.style}/style.json (pacing + notes) before writing.` : ""}
 
@@ -548,8 +582,8 @@ ${(facts.rules ?? []).map((x) => `- ${x}`).join("\n")}
 ## Scene plan (you may swap one scene for another template if the script needs it)
 ${plan}
 
-## Photos you can use (\`bg\`, \`photo\`, \`card\`, \`photos[]\`, \`thumb\`)
-${cat.photos.map((p) => `- \`${p.src}\`: ${p.shows}`).join("\n")}
+## Photos you can use (\`bg\`, \`photo\`, \`card\`, \`photos[]\`, \`thumb\`): least used recently first, prefer the top ones
+${photosByUse(cat.photos).map((p) => `- \`${p.src}\`: ${p.shows}${p.uses ? ` (in ${p.uses} recent reel${p.uses > 1 ? "s" : ""})` : " (not used recently)"}`).join("\n")}
 
 ## What to write (in this folder)
 1. **script.md** with three sections:
@@ -558,7 +592,10 @@ ${cat.photos.map((p) => `- \`${p.src}\`: ${p.shows}`).join("\n")}
      (chaar sau tees, do point paanch, saat saal). Last line: call to action ending with "topgrills dot in".
    - \`## Caption\`: the Instagram caption (2–6 short lines, emojis ok, searchable words in the first line).
    - \`## Hashtags\`: exactly 5 hashtags.
-2. **spec.json**: copy the recipe fields (theme, captionStyle, transitions, music, format, hook, topic) and write
+   - \`## YouTube title\`: one line, max 70 characters, ends with #shorts.
+   - \`## YouTube tags\`: 8–12 search tags, comma-separated.
+   - \`## Alt text\`: one plain sentence describing what the reel shows (for Instagram accessibility).
+2. **spec.json**: copy the recipe fields (theme, captionStyle, transitions, music, format, hook, topic${r.style ? ", style" : ", fontPair, look"}) and write
    \`scenes\` from the plan. Each scene after the first needs \`cue\` = the first words of the line where it starts.
    Every \`at\` word must be spoken inside that scene. Last scene = outro.
 3. Run \`node factory/run.mjs continue ${id} --pause-after-stills\`, look at every still in \`stills/\`, fix problems,
@@ -636,7 +673,11 @@ async function cmdPlan() {
   const pending = by("needs-script", "needs-voice").length + T.filter((t) => t.do === "write-script").length;
   // new reels only in the main (night) run: within 1 h of automation.runTime, or when forced
   const runHour = Number(String(a.runTime ?? "01:00").split(":")[0]), hour = new Date().getHours();
-  const mainRun = flag("main-run") || Math.min(Math.abs(hour - runHour), 24 - Math.abs(hour - runHour)) <= 1;
+  // the main run makes new reels; if it was missed (laptop asleep / off) the next run makes up for it once the reel
+  // is overdue by half a day
+  const overdue = daysSince >= freqDays + 0.25;
+  const mainRun = flag("main-run") || overdue || Math.min(Math.abs(hour - runHour), 24 - Math.abs(hour - runHour)) <= 1;
+  out.catchUp = overdue && !flag("main-run");
   out.mainRun = mainRun;
   if (queuedReel && !pending) T.push({ do: "new-reel-from-queue", job: queuedReel.file, how: "node factory/run.mjs queue → write script + spec → continue (stops at needs-voice)" });
   else if (!pending && mainRun && daysSince >= freqDays - 0.25) T.push({ do: "new-reel", how: "node factory/run.mjs new → write script + spec → continue (stops at needs-voice)" });
