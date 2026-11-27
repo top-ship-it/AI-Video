@@ -103,7 +103,7 @@
       "id": "monsoon-rust",
       "category": "Material Metallurgy & Coastal Climate",
       "title": "Monsoon aur jung",
-      "angle": "Why ordinary steel rusts in Gujarat monsoon and SS 316 does not",
+      "angle": "Why ordinary steel rusts in monsoon rain and coastal air, and SS 316 does not",
       "hook": "question",
       "facts": [
         "material",
@@ -534,10 +534,9 @@
       "title": "8 hubs, poora Gujarat",
       "angle": "Surat, Ahmedabad, Gandhinagar, Vadodara, Rajkot, Morbi, Anand, Navsari",
       "hook": "number",
-      "facts": [
-        "serviceHubs"
-      ],
-      "status": "new"
+      "facts": [],
+      "status": "off",
+      "note": "Off: reels never mention Gujarat or its cities (owner, 27 Nov 2026)."
     },
     {
       "id": "surat",
@@ -547,10 +546,10 @@
       "hook": "question",
       "facts": [
         "material",
-        "ratedServiceLifeYears",
-        "serviceHubs"
+        "ratedServiceLifeYears"
       ],
-      "status": "new"
+      "status": "off",
+      "note": "Off: reels never mention Gujarat or its cities (owner, 27 Nov 2026)."
     },
     {
       "id": "ahmedabad-heat",
@@ -561,7 +560,8 @@
       "facts": [
         "material"
       ],
-      "status": "new"
+      "status": "off",
+      "note": "Off: reels never mention Gujarat or its cities (owner, 27 Nov 2026)."
     },
     {
       "id": "gift-city",
@@ -570,10 +570,10 @@
       "angle": "Modern towers, modern safety",
       "hook": "story",
       "facts": [
-        "anchorPullOut",
-        "serviceHubs"
+        "anchorPullOut"
       ],
-      "status": "new"
+      "status": "off",
+      "note": "Off: reels never mention Gujarat or its cities (owner, 27 Nov 2026)."
     },
     {
       "id": "how-to-book",

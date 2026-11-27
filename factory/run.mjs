@@ -166,6 +166,10 @@ function validate(id) {
   else if (n < 95 || n > 165) warnings.push(`voice script has ${n} words (≈ ${Math.round(n / 2.45)} s); 110–150 is the sweet spot`);
   const banned = sp.voice.match(/\b(pinjra|pinjre|iron|lohe|loha|lohey|mumbai)\b/gi);
   if (banned) errors.push(`banned words in the script: ${[...new Set(banned.map((x) => x.toLowerCase()))].join(", ")} (see brand rules)`);
+  // never Gujarat or any city / service area (owner, 27 Nov 2026): in the voice and in the on-screen text
+  const PLACES = /\b(gujarat|gujrat|gujarati|mumbai|bombay|surat|ahmedabad|amdavad|gandhinagar|vadodara|baroda|rajkot|morbi|navsari|gift city)\b/gi;
+  const placeHits = [...(sp.voice.match(PLACES) ?? []), ...((fs.existsSync(path.join(dir, "spec.json")) ? JSON.stringify(readJson(path.join(dir, "spec.json"), {}).scenes ?? []) : "").match(PLACES) ?? [])];
+  if (placeHits.length) errors.push(`places are not allowed in reels: ${[...new Set(placeHits.map((x) => x.toLowerCase()))].join(", ")} (never mention Gujarat or any city)`);
   const digits = sp.voice.replace(/SS\s?3[01][46]/gi, "").match(/\d[\d.,]*/g);
   if (digits) warnings.push(`digits in the voice script (${digits.join(", ")}): write numbers as Hindi words so the voice says them the Indian way`);
   if (!/top\s*grills/i.test(sp.voice)) warnings.push("the voice never says “Top Grills”");
@@ -184,6 +188,7 @@ function validate(id) {
     let from = 0;
     spec.scenes.forEach((s, i) => {
       if (!fs.existsSync(path.join(APP, "src", "scenes", `tg-${s.plate}.ts`))) errors.push(`scene ${i + 1}: unknown template "${s.plate}"`);
+      if (s.plate === "hubs") errors.push(`scene ${i + 1}: the "hubs" template shows cities and is not allowed: use another template`);
       if (i === 0) { starts.push(0); return; }
       if (!s.cue) { errors.push(`scene ${i + 1} (${s.plate}): missing "cue"`); starts.push(from); return; }
       const k = findSeq(s.cue, from);

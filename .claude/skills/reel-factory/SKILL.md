@@ -51,7 +51,8 @@ Look at `factory/templates/catalog.json` for every template's params and a worki
 - Use the photos at the top of the brief's photo list first (least used recently).
 - Only facts from facts.json (use the brief's list). Numbers as Hindi words (chaar sau tees, do point paanch, saat saal, ek sau pachaas).
 - Key words in *stars* (they get the accent colour in captions). ElevenLabs tags allowed: [excited] [curious] [short pause].
-- Never: iron bars / pinjra / replacing grills, Mumbai, competitor names, fake customers, the red-kurta presenter.
+- Never: iron bars / pinjra / replacing grills, Gujarat, Mumbai or any city / service area (no "hubs" template), competitor names,
+  fake customers, the red-kurta presenter.
 
 **spec.json**: copy the recipe fields (`theme`, `captionStyle`, `transitions`, `music`, `format`, `hook`, `topic`, `title`).
 `scenes[]` from the plan; you may swap scenes that don't suit the topic (keep variety: don't fall back to the first

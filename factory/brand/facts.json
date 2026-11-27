@@ -2,13 +2,12 @@
   "_note": "The ONLY facts a reel may state. Source: topgrills.in (src/content/site.ts + src/data/blogs/company-facts.json), copied 2026-11-25. Edit here (or in the dashboard) when the website changes.",
   "company": {
     "name": "Top Grills",
-    "brandLine": "Architectural Safety Systems · Gujarat",
+    "brandLine": "Architectural Safety Systems",
     "website": "topgrills.in",
     "phone": "+91 74879 70605",
     "phoneLabel": "Call / WhatsApp",
     "instagram": "@topgrillsindia",
-    "address": "601 Capitol Icon, Sargasan, Gandhinagar 382419",
-    "serviceHubs": ["Surat", "Ahmedabad", "Gandhinagar", "Vadodara", "Rajkot", "Morbi", "Anand", "Navsari"]
+    "address": "601 Capitol Icon, Sargasan, Gandhinagar 382419"
   },
   "product": {
     "material": "Marine-grade AISI SS 316 stainless steel",
@@ -39,10 +38,20 @@
     "We do not install SS 304: without molybdenum it pits in coastal and monsoon air",
     "We do not install 2.0 mm cable on balconies: it carries roughly a third less load"
   ],
-  "uses": ["Balconies", "Windows (khidki)", "Staircases", "High-rise flats", "Luxury villas", "Schools", "Hospitals", "Commercial buildings", "Pigeon protection"],
+  "uses": [
+    "Balconies",
+    "Windows (khidki)",
+    "Staircases",
+    "High-rise flats",
+    "Luxury villas",
+    "Schools",
+    "Hospitals",
+    "Commercial buildings",
+    "Pigeon protection"
+  ],
   "rules": [
     "Top Grills INSTALLS NEW invisible grills. Never frame it as replacing iron bars, never say 'pinjra', never show iron grills.",
-    "Never mention Mumbai. Service area = the Gujarat hubs above.",
+    "Never mention Gujarat, Mumbai or any city, state or service area (no city lists, no maps, no office address).",
     "Never show the red-kurta presenter.",
     "Write numbers as Hindi words in the voice script (chaar sau tees); captions turn them back into digits.",
     "No claim that is not in this file. No competitor names. No fake reviews or customer names.",
@@ -51,6 +60,9 @@
   "voice": {
     "language": "Hinglish (Roman script), fully Indian accent",
     "tone": "Confident, warm, explainer; short lines; strong hook in first 2 seconds",
-    "lengthSeconds": [40, 60]
+    "lengthSeconds": [
+      40,
+      60
+    ]
   }
 }

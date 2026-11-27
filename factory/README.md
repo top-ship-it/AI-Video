@@ -61,7 +61,7 @@ Every template also takes `chapter` and `bg` (photo path or {src, dark, z0, z1, 
 
 ## Variety (Phase 2, done 2026-11-26)
 - 20 scene templates (`tg-*.ts`): hook, statement, blueprint, rope, gauge, stats, lines, myth, compare, checklist,
-  reveal, gallery, cards, hubs, chat, steps, timeline, price, seal, outro. Previews: `templates/previews/*.jpg`.
+  reveal, gallery, cards, hubs (switched off: no cities), chat, steps, timeline, price, seal, outro. Previews: `templates/previews/*.jpg`.
 - Spec fields: `theme` (ink-signal, royal-gold, blueprint, crimson, emerald, violet-neon), `captionStyle` (orange-tile,
   glass-pill, underline, giant, typewriter, glow), `transitions` (rotation of sweep, iris, slats, flash, glitch,
   shutter; or per-scene `transition`), `numbers` (extra spoken numbers → digits), `music` (from `music/library.json`).

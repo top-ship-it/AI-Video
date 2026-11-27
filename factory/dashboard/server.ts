@@ -239,7 +239,7 @@ const TEMPLATES = [
   { id: 'reveal', name: 'Reveal', use: 'Full-screen photo wipe + two big words', params: 'photo, card, word1, word2, chip' },
   { id: 'gallery', name: 'Gallery', use: '2–5 real photos drop in as polaroids', params: 'title, photos[src, label, at]' },
   { id: 'cards', name: 'Cards', use: '3 stacked photo / drawing cards', params: 'cards[label, photo|draw, at], stamp' },
-  { id: 'hubs', name: 'Hubs map', use: 'City nodes pop around the brand with spark lines', params: 'title, center, cities[], at[start, end]' },
+  { id: 'hubs', name: 'Hubs map (not used)', use: 'Switched off: reels never show Gujarat or any city', params: 'title, center, cities[], at[start, end]' },
   { id: 'chat', name: 'Chat', use: 'Phone mockup, message bubbles with typing dots', params: 'name, status, bubbles[from, text, at]' },
   { id: 'steps', name: 'Steps', use: '3-step process with thumbnails / tape', params: 'title, steps[n, a, b, sub, at, thumb|tape]' },
   { id: 'timeline', name: 'Timeline', use: 'Vertical spine drawn by the pen, milestones pop', params: 'title, milestones[value, label, at]' },

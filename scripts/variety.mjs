@@ -27,7 +27,7 @@ export const PLANS = {
   compare: ["statement", "compare", "rope", "stats", "reveal", "outro"],
   story: ["statement", "gallery", "chat", "steps", "seal", "outro"],
   process: ["hook", "steps", "blueprint", "lines", "timeline", "outro"],
-  qa: ["chat", "statement", "stats", "hubs", "price", "outro"],
+  qa: ["chat", "statement", "stats", "checklist", "price", "outro"], // no "hubs": reels never show cities
 };
 // Font pairs (files in motion-as-code/app/public/fonts/extra). "base" = the engine's own Archivo.
 const fp = (family, file, extra = {}) => ({ family, file, ...extra });
@@ -145,7 +145,7 @@ export function check(spec, selfId) {
   return { ok: worst <= V.maxOverlapWithRecent, limit: V.maxOverlapWithRecent, worst, compared: rows };
 }
 
-if (import.meta.url === `file://${process.argv[1].replace(/\\/g, "/").replace(/^([A-Za-z]):/, "/$1:")}` || process.argv[1]?.endsWith("variety.mjs")) {
+if (process.argv[1] && import.meta.url === `file://${process.argv[1].replace(/\\/g, "/").replace(/^([A-Za-z]):/, "/$1:")}` || process.argv[1]?.endsWith("variety.mjs")) {
   const [cmd, arg] = process.argv.slice(2);
   if (cmd === "suggest") {
     const seedArg = process.argv.indexOf("--seed");

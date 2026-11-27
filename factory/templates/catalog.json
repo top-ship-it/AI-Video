@@ -388,22 +388,6 @@
       }
     },
     {
-      "id": "hubs",
-      "name": "Hubs map",
-      "use": "City nodes pop around the brand with spark lines",
-      "params": "title, center, cities[], at{title,start,end}",
-      "preview": "factory/templates/previews/hubs.jpg",
-      "example": {
-        "chapter": "08 / HAR JAGAH",
-        "title": "PERFECT FIT",
-        "at": {
-          "title": "perfect",
-          "start": "balcony",
-          "end": "fit"
-        }
-      }
-    },
-    {
       "id": "chat",
       "name": "Chat",
       "use": "Phone mockup with message bubbles + typing dots (no fake names)",
