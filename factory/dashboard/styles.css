@@ -497,3 +497,17 @@ a { color: var(--accent-2); }
 html.gl-glass .btn, html.gl-glass .chip, html.gl-glass .input, html.gl-glass .select, html.gl-glass .textarea,
 html.gl-glass .nav, html.gl-glass .seg, html.gl-glass .todo, html.gl-glass .copy-line { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 html.gl-glass .card, html.gl-glass .side { will-change: auto; }
+
+/* ---------- brand facts form ---------- */
+.fact-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: end; }
+.add-fact { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; padding-top: 10px; border-top: 1px dashed var(--line-2); }
+.list-row { display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: start; }
+.list-n { width: 26px; height: 26px; margin-top: 8px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; color: var(--accent-2); background: rgba(168, 129, 63, 0.12); }
+.list-tools { display: flex; gap: 2px; margin-top: 4px; }
+.list-row .textarea { resize: vertical; line-height: 1.45; }
+.chip.tag { gap: 6px; padding-right: 4px; color: var(--text); }
+.chip.tag button { border: 0; background: rgba(40, 44, 50, 0.08); color: var(--muted); width: 18px; height: 18px; border-radius: 50%; cursor: pointer; line-height: 1; font-size: 13px; }
+.chip.tag button:hover { background: rgba(179, 71, 59, 0.15); color: var(--bad); }
+@media (max-width: 860px) { .add-fact { grid-template-columns: 1fr; } }
+/* text boxes in the facts form grow with their text */
+.list-row .textarea, .fact-row .textarea { field-sizing: content; min-height: 42px; max-height: 260px; }
