@@ -7,7 +7,7 @@ import type { SceneClass } from './engine/scene';
 import type { Lyrics } from './engine/lyrics';
 import type { AudioData } from './engine/audio';
 import type { ReelSpec } from './spec';
-import { applyStyle, applyTheme, loadStyleFonts, MERGE, REEL, STYLE, type StylePack } from './scenes/tg-kit';
+import { applyStyle, applyTheme, CAMERA, loadStyleFonts, MERGE, REEL, STYLE, type StylePack } from './scenes/tg-kit';
 
 const modules = import.meta.glob<{ default: SceneClass }>('./scenes/*.ts');
 const scene = (name: string) => () => {
@@ -24,7 +24,9 @@ if (SPEC.captionStyle) REEL.captionStyle = SPEC.captionStyle;
 // Style pack (Style Clone): factory copies factory/styles/<id>/style.json to data/style.json. It wins over the spec's look.
 export const STYLEPACK: StylePack | null = SPEC.style ? await (await fetch('data/style.json', { cache: 'no-store' })).json() : null;
 applyStyle(STYLEPACK);
-STYLE.gradeAll = (SPEC as any).gradeAll === true; // per-scene grades unless a reel asks for one look everywhere
+STYLE.gradeAll = (SPEC as any).gradeAll === true;
+// the editor's camera moves (push-in, key-word punch-ins, impact shake): calm / normal / energetic / off
+CAMERA.amount = ({ calm: 0.5, normal: 1, energetic: 1.6, off: 0 } as Record<string, number>)[(SPEC as any).camera ?? 'normal'] ?? 1; // per-scene grades unless a reel asks for one look everywhere
 await loadStyleFonts(STYLEPACK?.fonts);
 // Factory variety without a style pack: a font pair and a look (photo grade, grain, bloom …) chosen per reel
 if (!STYLEPACK && (SPEC.fonts || SPEC.look || typeof SPEC.punch === 'number')) {

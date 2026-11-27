@@ -42,6 +42,10 @@ export const GRADES: Record<string, string> = {
   muted: 'saturate(0.55) contrast(1.06)',
   mono: 'grayscale(1) contrast(1.15) brightness(1.04)',
   noir: 'grayscale(1) contrast(1.35) brightness(0.95)',
+  cinematic: 'contrast(1.14) saturate(1.1) sepia(0.1) hue-rotate(-8deg)', // film look: deep contrast, warm skin, cool shadows feel
+  fresh: 'saturate(1.2) brightness(1.05) contrast(1.04)', // bright, clean, daytime
+  dramatic: 'contrast(1.3) saturate(0.85) brightness(0.92)', // tension, the problem
+  sunset: 'sepia(0.35) saturate(1.35) hue-rotate(-12deg) brightness(1.03)', // evening, emotion, family
 };
 /** The grade the current scene draws its photos with (set by TgPlate.render). */
 export const GRADE = { filter: '' };
@@ -113,8 +117,11 @@ export const THEMES: Record<string, ThemeTokens> = {
   emerald: { ink: '#05100C', ink2: '#0B1D16', graphite: '#3D5E51', ash: '#94B5A7', bone: '#ECF7F1', signal: '#2EE59D', ember: '#B4FF6A' },
   'violet-neon': { ink: '#0A0614', ink2: '#160D29', graphite: '#4D3D6E', ash: '#A596C7', bone: '#F3EEFF', signal: '#B46CFF', ember: '#FF6CD9' },
 };
-export const CAPTION_STYLES = ['orange-tile', 'glass-pill', 'underline', 'giant', 'typewriter', 'glow'] as const;
-export const TRANSITIONS = ['sweep', 'iris', 'slats', 'flash', 'glitch', 'shutter'] as const;
+export const CAPTION_STYLES = ['orange-tile', 'glass-pill', 'underline', 'giant', 'typewriter', 'glow', 'bold-stroke', 'highlight', 'cascade'] as const;
+export const TRANSITIONS = ['sweep', 'iris', 'slats', 'flash', 'glitch', 'shutter', 'whip', 'zoom', 'leak'] as const;
+/** Camera energy for the whole reel (spec.camera): calm 0.5 · normal 1 · energetic 1.6 · off 0. */
+export const CAMERA = { amount: 1 };
+const IMPACT_KEYS = ['title', 'big', 'slam', 'stamp', 'busted', 'value', 'win', 'myth', 'price', 'word1', 'word2', 'fact'];
 export function applyTheme(t: string | ThemeTokens | undefined) {
   const tokens = typeof t === 'string' ? THEMES[t] ?? {} : t ?? {};
   Object.assign(HEX, BASE_HEX, tokens);
@@ -153,6 +160,42 @@ export abstract class TgPlate extends Scene {
   bg: PhotoBg | null = null;
   bgImg: HTMLImageElement | null = null;
   brackets = true;
+  private cam: { punch: number[]; hit: number[] } | null = null;
+
+  /**
+   * The editor's camera over the whole frame: a slow push-in through the scene, a quick punch-in on each *key* word
+   * (at most one per 1.2 s), a short shake on impact cues (params.at title / big / slam / stamp / busted / value …)
+   * and a very small handheld drift. Pure function of time; strength from spec.camera.
+   */
+  camera(f: Frame): { zoom: number; shake: [number, number] } {
+    const A = CAMERA.amount;
+    if (!A) return { zoom: 1, shake: [0, 0] };
+    if (!this.cam) {
+      const { lyrics, start, end } = this.ctx;
+      const punch: number[] = [];
+      for (const w of lyrics.words as (Word & { key?: boolean })[]) if (w.key && w.start >= start + 0.45 && w.start < end - 0.25 && (!punch.length || w.start - punch.at(-1)! > 1.2)) punch.push(w.start);
+      const hit: number[] = [];
+      for (const [k, q] of Object.entries((this.ctx.params?.at ?? {}) as Record<string, unknown>)) {
+        if (!IMPACT_KEYS.includes(k) || typeof q !== 'string') continue;
+        try { const t = wordAt(lyrics, q, start); if (t < end) hit.push(t); } catch { /* cue checked by the factory */ }
+      }
+      this.cam = { punch, hit };
+    }
+    let z = 1 + 0.015 * A * ease.inOutQuad(f.p);
+    for (const t of this.cam.punch) {
+      const d = f.t - t;
+      if (d >= -0.03 && d < 0.6) z += 0.035 * A * (d < 0.08 ? ease.outCubic(clamp((d + 0.03) / 0.11)) : 1 - ease.inOutCubic(clamp((d - 0.08) / 0.52)));
+    }
+    let sx = 0, sy = 0;
+    for (const t of this.cam.hit) {
+      const d = f.t - t;
+      if (d >= 0 && d < 0.32) { const k = (1 - d / 0.32) ** 2 * 14 * A; sx += Math.sin(d * 95) * k; sy += Math.cos(d * 77) * k * 0.7; z += 0.02 * A * (1 - d / 0.32); }
+    }
+    const hd = 1.6 * A;
+    sx += Math.sin(f.t * 0.9) * hd + Math.sin(f.t * 2.3 + 1) * hd * 0.4;
+    sy += Math.cos(f.t * 0.7 + 2) * hd;
+    return { zoom: z, shake: [sx, sy] };
+  }
 
   abstract draw(c: CanvasRenderingContext2D, f: Frame): PostOverrides | void;
   drawGlow(_lb: LineBatch, _f: Frame) {}
@@ -202,7 +245,8 @@ export abstract class TgPlate extends Scene {
     if (this.glow.count) this.glow.render(renderer, out);
     // zoom punch at the cut
     const punch = 1 - prog(f.lt, 0, 0.35, ease.outCubic);
-    return { hud: 0, zoom: 1 + STYLE.punch * punch, ...STYLE.look.post, ...tr, ...post };
+    const cam = this.camera(f);
+    return { hud: 0, zoom: (1 + STYLE.punch * punch) * cam.zoom, shake: cam.shake, ...STYLE.look.post, ...tr, ...post };
   }
 }
 
@@ -255,6 +299,33 @@ export function transition(c: CanvasRenderingContext2D, f: Frame, kind: string):
       c.save(); c.fillStyle = HEX.ink2; c.fillRect(0, 0, W, h); c.fillRect(0, H - h, W, h);
       c.fillStyle = HEX.signal; if (p < 1) { c.fillRect(0, h - 4, W, 4); c.fillRect(0, H - h, W, 4); } c.restore();
       return {};
+    }
+    case 'whip': { // whip pan: the new scene arrives smeared sideways and snaps into place
+      if (lt > 0.3) return {};
+      const k = 1 - ease.outCubic(lt / 0.3), cv = c.canvas, s = cv.width / W, off = W * 0.32 * k;
+      c.save(); c.globalAlpha = 0.22 * k;
+      for (let n = 1; n <= 6; n++) c.drawImage(cv, 0, 0, cv.width, cv.height, off * (n / 6), 0, W, H);
+      c.restore(); void s;
+      return { shake: [off * 0.12, 0], ca: 5 * k };
+    }
+    case 'zoom': { // zoom-blur punch: radial streaks out of the centre, settling in 0.3 s
+      if (lt > 0.32) return {};
+      const k = 1 - ease.outCubic(lt / 0.32), cv = c.canvas;
+      c.save();
+      for (let n = 1; n <= 5; n++) { const z = 1 + 0.05 * n * k; c.globalAlpha = 0.2 * k; c.drawImage(cv, 0, 0, cv.width, cv.height, (W - W * z) / 2, (H - H * z) / 2, W * z, H * z); }
+      c.restore();
+      return { zoom: 1 + 0.1 * k * k, ca: 3 * k };
+    }
+    case 'leak': { // warm film light leak washing across the cut
+      if (lt > 0.7) return {};
+      const q = lt / 0.7, a = Math.sin(Math.PI * q);
+      const x = lerp(-W * 0.3, W * 1.3, ease.inOutCubic(q)), y = H * (0.35 + 0.2 * Math.sin(q * 3));
+      c.save(); c.globalCompositeOperation = 'screen';
+      const g = c.createRadialGradient(x, y, 0, x, y, W * 0.9);
+      g.addColorStop(0, `rgba(255,214,150,${0.85 * a})`); g.addColorStop(0.35, `rgba(255,140,60,${0.45 * a})`); g.addColorStop(1, 'rgba(255,90,40,0)');
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+      c.restore();
+      return { flash: 0.08 * a, halation: 0.3 };
     }
     default: { // 'sweep': an accent line wipes down the frame
       if (lt > 0.4) return {};
@@ -551,7 +622,7 @@ export function drawCaption(c: CanvasRenderingContext2D, lyrics: Lyrics, t: numb
   if (!line) return;
   const toks = tokens(line.words);
   if (style === 'giant') return captionGiant(c, toks, t, y);
-  const maxN = style === 'typewriter' ? 5 : 4;
+  const maxN = style === 'typewriter' || style === 'cascade' ? 5 : style === 'bold-stroke' ? 3 : 4;
   const chunks: Tok[][] = [];
   let cur: Tok[] = [];
   for (const k of toks) {
@@ -563,18 +634,22 @@ export function drawCaption(c: CanvasRenderingContext2D, lyrics: Lyrics, t: numb
   for (const x of chunks) if (x[0]!.start - 0.1 <= t) ch = x;
   const t0 = ch[0]!.start;
   const pop = prog(t, t0 - 0.1, t0 + 0.15, ease.outBack);
-  const fam = style === 'typewriter' ? F.mono(600) : captionFamily(style === 'underline' ? 112 : 100, style === 'glass-pill' ? 700 : 800);
-  let size = style === 'typewriter' ? 50 : style === 'glass-pill' ? 58 : 64;
+  const fam = style === 'typewriter' ? F.mono(600) : captionFamily(style === 'underline' ? 112 : 100, style === 'glass-pill' ? 700 : style === 'bold-stroke' ? 900 : 800);
+  let size = style === 'typewriter' ? 50 : style === 'glass-pill' ? 58 : style === 'bold-stroke' ? 80 : style === 'cascade' ? 62 : 64;
   c.save();
   c.font = font(fam, size);
   c.textBaseline = 'middle';
-  const upper = style === 'underline' || !!STYLE.caption?.upper;
+  const upper = style === 'underline' || style === 'bold-stroke' || !!STYLE.caption?.upper;
   const text = (k: Tok) => (upper ? k.w.toUpperCase() : k.w);
-  const gap = style === 'typewriter' ? 22 : 18;
+  const gap = style === 'typewriter' ? 22 : style === 'bold-stroke' ? Math.round(size * 0.32) : style === 'cascade' ? 22 : 18;
   let ws = ch.map((k) => c.measureText(text(k)).width);
   let total = ws.reduce((a, b) => a + b, 0) + gap * (ch.length - 1);
   if (total > W - 140) { size = Math.floor((size * (W - 140)) / total); c.font = font(fam, size); ws = ch.map((k) => c.measureText(text(k)).width); total = ws.reduce((a, b) => a + b, 0) + gap * (ch.length - 1); }
-  if (style !== 'typewriter') { c.translate(W / 2, y); c.scale(0.85 + 0.15 * pop, 0.85 + 0.15 * pop); c.translate(-W / 2, -y); }
+  if (style !== 'typewriter' && style !== 'cascade') {
+    c.translate(W / 2, y); c.scale(0.85 + 0.15 * pop, 0.85 + 0.15 * pop);
+    if (style === 'bold-stroke') c.rotate((hash(Math.round(t0 * 10), 41) - 0.5) * 0.06); // each phrase lands at a slightly different angle
+    c.translate(-W / 2, -y);
+  }
   if (style === 'glass-pill') {
     c.fillStyle = rgba('ink', 0.62); c.strokeStyle = rgba('bone', 0.22); c.lineWidth = 2;
     c.beginPath(); c.roundRect((W - total) / 2 - 34, y - size * 0.85, total + 68, size * 1.7, size * 0.85); c.fill(); c.stroke();
@@ -610,6 +685,37 @@ export function drawCaption(c: CanvasRenderingContext2D, lyrics: Lyrics, t: numb
         if (live) { c.shadowColor = HEX.signal; c.shadowBlur = 30; c.fillStyle = HEX.bone; c.fillText(word, x, y + 2); c.fillText(word, x, y + 2); }
         else { c.fillStyle = k.key && said ? HEX.ember : said ? rgba('bone', 0.85) : rgba('bone', 0.35); c.fillText(word, x, y + 2); }
         break;
+      case 'bold-stroke': { // pro reel captions: heavy caps, thick black outline, the live word bigger in the accent colour
+        const sc = live ? 1 + 0.05 + 0.05 * (1 - prog(t, k.start, k.start + 0.16, ease.outCubic)) : 1; // a small bounce; the gap below leaves room
+        c.save(); c.translate(x + ws[i]! / 2, y + 2); c.scale(sc, sc);
+        c.lineJoin = 'round'; c.miterLimit = 2; c.lineWidth = size * 0.2; c.strokeStyle = 'rgba(0,0,0,0.92)'; c.shadowBlur = 18;
+        c.strokeText(word, -ws[i]! / 2, 0);
+        c.shadowBlur = 0; c.fillStyle = live ? HEX.signal : k.key && said ? HEX.ember : HEX.bone;
+        c.fillText(word, -ws[i]! / 2, 0);
+        c.restore();
+        break;
+      }
+      case 'highlight': { // a marker swipes behind the live word
+        if (live) {
+          const q = prog(t, k.start - 0.02, k.start + 0.12, ease.outCubic);
+          c.save(); c.shadowColor = 'transparent'; c.fillStyle = HEX.signal;
+          c.beginPath(); c.moveTo(x - 10, y - size * 0.5); c.lineTo(x - 10 + (ws[i]! + 22) * q, y - size * 0.56); c.lineTo(x - 14 + (ws[i]! + 22) * q, y + size * 0.52); c.lineTo(x - 14, y + size * 0.58); c.closePath(); c.fill();
+          c.restore(); c.fillStyle = HEX.ink; c.shadowBlur = 0;
+        } else c.fillStyle = k.key && said ? HEX.ember : said ? HEX.bone : rgba('bone', 0.55);
+        c.fillText(word, x, y + 2);
+        break;
+      }
+      case 'cascade': { // words drop in one by one as they are spoken and stay; key words larger in the accent colour
+        if (!said) break;
+        const q = prog(t, k.start - 0.04, k.start + 0.2, ease.outBack);
+        c.save(); c.globalAlpha = clamp(q * 1.6);
+        const ks = k.key ? 1.22 : 1;
+        c.translate(x + ws[i]! / 2, y + 2 - (1 - q) * 46); c.scale(ks, ks);
+        c.fillStyle = k.key ? HEX.signal : live ? HEX.bone : rgba('bone', 0.88);
+        c.fillText(word, -ws[i]! / 2, 0);
+        c.restore();
+        break;
+      }
       default: // orange-tile
         if (live) {
           c.shadowColor = 'transparent'; c.fillStyle = HEX.signal;
