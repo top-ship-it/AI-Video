@@ -15,8 +15,8 @@ const settings = JSON.parse(fs.readFileSync(path.join(ROOT, "settings.json"), "u
 const V = { topicCooldownDays: 30, maxOverlapWithRecent: 0.5, recentWindow: 14, ...(settings.variety ?? {}) };
 
 export const THEMES = ["ink-signal", "royal-gold", "blueprint", "crimson", "emerald", "violet-neon"];
-export const CAPTIONS = ["orange-tile", "glass-pill", "underline", "giant", "typewriter", "glow"];
-export const TRANSITIONS = ["sweep", "iris", "slats", "flash", "glitch", "shutter"];
+export const CAPTIONS = ["orange-tile", "glass-pill", "underline", "giant", "typewriter", "glow", "bold-stroke", "highlight", "cascade"];
+export const TRANSITIONS = ["sweep", "iris", "slats", "flash", "glitch", "shutter", "whip", "zoom", "leak"];
 export const FORMATS = ["explainer", "myth-fact", "tips", "countdown", "compare", "story", "process", "qa"];
 // Scene plans per format (template names). The script writer fills texts and cue words.
 export const PLANS = {

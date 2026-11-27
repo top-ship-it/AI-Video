@@ -527,3 +527,5 @@ html.gl-glass .card, html.gl-glass .side { will-change: auto; }
 
 .seg.seg3 { grid-template-columns: repeat(3, 1fr); min-width: 300px; }
 .seg.seg4 { grid-template-columns: repeat(4, 1fr); min-width: 400px; }
+
+.span3 { grid-column: 1 / -1; }

@@ -51,14 +51,22 @@ Look at `factory/templates/catalog.json` for every template's params and a worki
 - Use the photos at the top of the brief's photo list first (least used recently).
 - **Edit plan first** (`## Edit plan` in script.md, one numbered line per scene): purpose · grade · transition ·
   sound moment · why. Then build the spec from it. Grades per scene with `params.grade` (natural, vivid, warm, golden,
-  cool, muted, mono, noir, "style"); colour is the default. A style pack's black-and-white look is an ACCENT for at
+  cool, muted, cinematic, fresh, dramatic, sunset, mono, noir, "style"); colour is the default. A style pack's black-and-white look is an ACCENT for at
   most a third of the scenes (myth, "before", flashback), never the whole reel; the outro is always in colour.
 - **Still review like an editor** (before approve-render), for EVERY still: text cut off / overlapping / unreadable?
   numbers and contact right? Does the scene look the way the edit plan says (grade, mood)? Is there colour variety
   across the reel, not one flat look? Does each scene read in 1 second? If anything fails: fix the spec and re-run
   stills; do not approve a reel you would not post yourself.
 - Only facts from facts.json (use the brief's list). Numbers as Hindi words (chaar sau tees, do point paanch, saat saal, ek sau pachaas).
-- Key words in *stars* (they get the accent colour in captions). ElevenLabs tags allowed: [excited] [curious] [short pause].
+- Key words in *stars* (5–10): they get a camera punch-in, an accent sound and the accent colour in captions.
+- **Voice must sound like a real person** (the brief's "Voice" section): an emotion arc with 5–9 eleven_v3 audio tags,
+  at least 3 different feelings ([curious] [surprised] [serious] [confident] [excited] [warmly] [chuckles] [sighs]
+  [whispers] …), one question to the viewer, "..." pauses, short punches mixed with longer lines, reactions to facts.
+  The check refuses a voice with fewer than 4 emotion tags.
+- **Edit like a real editor** (the brief's "Edit it like a real editor" section): `at` sync points every 2–3 s, 1–3 big
+  moments with impact cues (title / big / slam / stamp / busted / value), `"camera"` calm / normal / energetic,
+  transitions by meaning (whip, zoom, leak, flash, glitch, iris, shutter, sweep, slats), at least 3 different ones.
+- Voice library: with "Claude picks" in the dashboard, the brief lists the voices; put `"voice": "<id>"` in spec.json.
 - Never: iron bars / pinjra / replacing grills, Gujarat, Mumbai or any city / service area (no "hubs" template), competitor names,
   fake customers, the red-kurta presenter.
 
@@ -105,9 +113,9 @@ Save style rules the user approves into this skill or `factory/brand/facts.json`
    `sheets/sheet_N.jpg` (every 0.5 s, timestamped) and `shots/shot_NN.jpg` (middle of every shot). Status needs-claude.
 2. Open the sheets and several shots with Read. Work out: title + caption fonts (pick the closest in
    `motion-as-code/app/public/fonts/extra/fonts.json`, or Archivo / Cormorant / Plex), caption look (closest of
-   orange-tile, glass-pill, underline, giant, typewriter, glow + whether UPPERCASE), the colour grade (B&W? warm? teal?),
+   orange-tile, glass-pill, underline, giant, typewriter, glow, bold-stroke, highlight, cascade + whether UPPERCASE), the colour grade (B&W? warm? teal?),
    which background extras fit (grid, ticker, brackets, embers, chapter labels), transitions (closest of sweep, iris,
-   slats, flash, glitch, shutter, none) and energy (`punch`, grain, bloom, vignette).
+   slats, flash, glitch, shutter, whip, zoom, leak, none) and energy (`punch`, grain, bloom, vignette).
 3. Write `factory/styles/<id>/style.json` like `factory/styles/2026-11-25-bts-cinematic/style.json`: id, name, source,
    summary, measured, theme (ink, ink2, graphite, ash, bone, signal, ember from the measured palette: ink = darkest,
    bone = lightest text colour, signal = the accent), fonts {display, caption: {family, file, upper}}, captionStyle,

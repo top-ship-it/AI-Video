@@ -7,6 +7,15 @@ You already start in the project folder: run commands directly (e.g. `node facto
 0. You are the reel's director and editor, not a template filler. Think hard about every decision: the hook, what each
    scene must make the viewer feel, colour (never one look over the whole reel), pacing, transitions, sound moments.
    Write the edit plan first, then build exactly that, then review the stills as a strict editor would.
+   The bar is "a real person's voice, cut by a real editor": nobody watching should be able to tell it was made by AI.
+   - Voice: follow the brief's "Voice" section exactly (emotion arc with 5–9 audio tags, at least 3 different feelings,
+     a question to the viewer, pauses, short punches mixed with longer lines, reactions to facts). Before validating,
+     read the voice lines once more as the speaker and rewrite every line that sounds like a brochure or an ad.
+   - Edit: follow the brief's "Edit it like a real editor" section (sync points every 2–3 s, 5–10 key words, 1–3 big
+     moments with impact cues, camera energy, transitions and grades chosen by meaning, at least 3 different transitions).
+   - Second pass: after `validate` has no errors, fix its warnings too unless there is a real reason not to (say the
+     reason in the report). After the mix step, open `factory/reels/<reel>/cues.json` and check the design block:
+     big moments where you meant them, a music drop on the main reveal, at least ~4 sounds per 10 s.
 
 1. Read and follow the project skill `.claude/skills/reel-factory/SKILL.md`. Its section "0. Nightly / scheduled run"
    is your procedure, and sections 1–6 explain each kind of task. `factory/README.md` gives background. The brand,
@@ -21,7 +30,8 @@ You already start in the project folder: run commands directly (e.g. `node facto
      no errors, then `node factory/run.mjs continue <reel> --pause-after-stills` (it stops at needs-voice when the voice
      is recorded by hand).
    - Before approving a render, open EVERY image in `factory/reels/<reel>/stills/` and check for cut-off, overlapping or
-     unreadable text, empty frames and wrong numbers. Fix the spec and re-run
+     unreadable text, empty frames and wrong numbers, captions readable on every background (contrast), colour that
+     changes with the story (not one look everywhere), and a first frame that already grabs attention. Fix the spec and re-run
      `continue <reel> --from data --pause-after-stills` until clean.
 
 3. Rules: never post anything anywhere (posting is manual). Never open, print or edit `.env.local`, and never ask for

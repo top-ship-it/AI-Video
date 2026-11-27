@@ -46,9 +46,17 @@ function checkSettings(s: any): string | null {
   if (a.runner !== undefined && !['claude-app', 'dashboard'].includes(a.runner)) return 'Unknown schedule runner.';
   if (!['manual-website', 'api'].includes(v.mode)) return 'Unknown voice mode.';
   if (v.minCreditsToRun !== undefined && !num(v.minCreditsToRun, 0, 1e7)) return 'Credits limit must be 0 or more.';
+  if (v.pick !== undefined && !['rotate', 'fixed', 'match'].includes(v.pick)) return 'Unknown voice choice.';
+  if (v.stability !== undefined && !['creative', 'natural', 'robust'].includes(v.stability)) return 'Unknown voice expressiveness.';
+  if (v.voices !== undefined) {
+    if (!Array.isArray(v.voices) || v.voices.length > 30) return 'The voice list must have at most 30 voices.';
+    for (const x of v.voices) if (!x || !/^[A-Za-z0-9]{10,40}$/.test(String(x.id ?? '')) || typeof x.name !== 'string' || !x.name.trim()) return 'Every voice needs a valid ElevenLabs voice ID and a name.';
+    if (v.mode === 'api' && !v.voices.some((x: any) => x.enabled !== false)) return 'Turn on at least one voice.';
+  }
   if (va.topicCooldownDays !== undefined && !num(va.topicCooldownDays, 1, 365)) return 'Topic pause must be 1 to 365 days.';
   if (va.maxOverlapWithRecent !== undefined && !num(va.maxOverlapWithRecent, 0.1, 1)) return 'Max overlap must be between 0.1 and 1.';
   if (au.musicDb !== undefined && !num(au.musicDb, -40, 0)) return 'Music level must be between -40 and 0 dB.';
+  if (au.design !== undefined) { const d = au.design; if (typeof d !== 'object' || !d) return 'Sound design settings are broken.'; for (const k of ['voicePolish', 'ambience', 'subs', 'swells', 'musicDrop', 'stereo']) if (d[k] !== undefined && typeof d[k] !== 'boolean') return 'Sound design switches must be on or off.'; if (d.minPerTen !== undefined && !num(d.minPerTen, 0, 8)) return 'Sounds per 10 s must be 0 to 8.'; }
   if (L.height !== undefined && !num(L.height, 60, 400)) return 'Logo size must be 60 to 400 pixels.';
   if (L.corner !== undefined && !['top-right', 'top-left'].includes(L.corner)) return 'Logo corner must be top right or top left.';
   if (s.engine?.auth !== undefined && !['plan', 'api-key'].includes(s.engine.auth)) return 'Claude must run on your plan login or on an API key.';
@@ -160,6 +168,21 @@ async function elevenStatus(force = false, keyOverride?: string) {
   } catch (e) {
     return { ok: false, error: `Could not reach ElevenLabs: ${(e as Error).message}` };
   }
+}
+
+/** Voices in the user's ElevenLabs account (free call), or one voice by ID. */
+async function elevenVoices(id?: string) {
+  const key = getEnv('ELEVENLABS_API_KEY');
+  if (!key) return { ok: false, error: 'Add your ElevenLabs key on the API keys page first.' };
+  if (id && !/^[A-Za-z0-9]{10,40}$/.test(id)) return { ok: false, error: 'That does not look like an ElevenLabs voice ID.' };
+  try {
+    const r = await fetch(`https://api.elevenlabs.io/v1/voices${id ? `/${id}` : ''}`, { headers: { 'xi-api-key': key } });
+    logUsage({ service: 'elevenlabs', kind: id ? 'voice-lookup' : 'voice-list', source: 'dashboard', ok: r.ok, ...(r.ok ? {} : { error: `HTTP ${r.status}` }) });
+    if (!r.ok) return { ok: false, error: r.status === 404 || r.status === 400 ? 'No voice with this ID in your ElevenLabs account. Add it to My Voices on elevenlabs.io first (Voice Library → Add).' : r.status === 401 ? 'Key rejected by ElevenLabs (401)' : `ElevenLabs answered ${r.status}` };
+    const j: any = await r.json();
+    const one = (x: any) => ({ id: x.voice_id, name: x.name, category: x.category, preview: x.preview_url ?? null, labels: x.labels ?? {}, description: x.description ?? '' });
+    return id ? { ok: true, voice: one(j) } : { ok: true, voices: (j.voices ?? []).map(one) };
+  } catch (e) { return { ok: false, error: `Could not reach ElevenLabs: ${(e as Error).message}` }; }
 }
 
 // ------------------------------------------------------------------ reels
@@ -509,6 +532,8 @@ async function api(req: Request, url: URL): Promise<Response> {
   }
   if (p === '/startup' && m === 'GET') return json(startup());
   if (p === '/startup' && m === 'POST') { const b = await body(); return json(startup(!!b.on)); }
+  if (p === '/eleven/voices' && m === 'GET') return json(await elevenVoices());
+  { const mv = p.match(/^\/eleven\/voice\/([A-Za-z0-9]+)$/); if (mv && m === 'GET') return json(await elevenVoices(mv[1])); }
   if (p === '/db' && m === 'GET') return json(await dbStatus());
   if (p === '/db/sync' && m === 'POST') return json(await syncDb());
   if (p.startsWith('/logs/') && m === 'GET') return json(logsApi(p.slice(6), url));

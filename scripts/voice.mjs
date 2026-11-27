@@ -48,15 +48,24 @@ if (!voiceId || voiceId.includes("paste")) {
 const modelArg = process.argv.find((a) => a.startsWith("--model="));
 const modelId = (modelArg ? modelArg.split("=")[1] : "") || process.env.ELEVENLABS_MODEL_ID || "eleven_v3";
 
+// Expressiveness. eleven_v3 takes stability 0 / 0.5 / 1 (Creative / Natural / Robust): lower = more emotion and
+// reaction to the [tags], higher = steadier. Older models get settings tuned for a lively, human read.
+const stabArg = (process.argv.find((a) => a.startsWith("--stability=")) ?? "").split("=")[1] || "natural";
+const V3_STAB = { creative: 0, natural: 0.5, robust: 1 };
+const voiceSettings = modelId === "eleven_v3"
+  ? { stability: V3_STAB[stabArg] ?? 0.5 }
+  : { stability: stabArg === "creative" ? 0.25 : stabArg === "robust" ? 0.6 : 0.38, similarityBoost: 0.8, style: stabArg === "robust" ? 0.2 : 0.45, useSpeakerBoost: true };
+
 const client = new ElevenLabsClient({ apiKey });
 const reqDir = path.dirname(scriptPath), outputFormat = process.env.ELEVENLABS_OUTPUT_FORMAT || "mp3_44100_128";
 // the exact request, kept with the reel (dashboard → Usage & logs → Prompts)
-fs.writeFileSync(path.join(reqDir, "voice-request.json"), JSON.stringify({ at: new Date().toISOString(), service: "ElevenLabs text to speech", voiceId, modelId, outputFormat, chars: text.length, text }, null, 2));
+fs.writeFileSync(path.join(reqDir, "voice-request.json"), JSON.stringify({ at: new Date().toISOString(), service: "ElevenLabs text to speech", voiceId, modelId, voiceSettings, outputFormat, chars: text.length, text }, null, 2));
 let res;
 try {
   res = await client.textToSpeech.convertWithTimestamps(voiceId, {
     text,
     modelId,
+    voiceSettings,
     // 192 kbps needs Creator tier; 128 kbps works on every plan. Override with ELEVENLABS_OUTPUT_FORMAT.
     outputFormat,
   });

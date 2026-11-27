@@ -6,6 +6,13 @@
 //  - a transition sound at every cut, matching the scene's transition
 //  - hits / pops / clicks / ticks on the cue words in each scene's params.at and on list items' `at`
 // Each SFX's own peak is measured so the loudest moment lands exactly on its cue.
+// Sound design on top (settings.audio.design, on by default), like a real editor's session:
+//  - the voice gets a "recorded on a good mic" chain (clean low end, presence, gentle compression, de-ess, tiny room)
+//  - a quiet ambience bed (room tone / air) runs under the whole reel, ducked by the voice: no dead digital silence
+//  - the biggest moments get a reverse swell INTO the hit plus a sub-bass boom under it
+//  - the music dips just before the main reveal and comes back on it (a "drop")
+//  - whooshes travel across the stereo field, small UI sounds sit slightly left / right
+//  - when a scene is too quiet, the script's *key words* get accents (at least ~4 sounds per 10 s)
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -19,6 +26,7 @@ const MUSIC = spec.music ?? "audio/mixkit/doc/curiosity.mp3";
 // beat cutting are copied as rules, never its audio
 const readJsonSafe = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
 const PROFILE = spec.style ? readJsonSafe(path.join("factory", "styles", spec.style, "sound.json")) : null;
+const DESIGN = { voicePolish: true, ambience: true, subs: true, swells: true, musicDrop: true, stereo: true, minPerTen: 4, ...(settings.audio?.design ?? {}) };
 const MUSIC_DB = PROFILE ? Math.max(-24, Math.min(-14, PROFILE.musicLevelDb ?? -21)) : settings.audio?.musicDb ?? -21;
 // The sound for each role is picked from factory/sfx/library.json (all packs), least used in recent reels first,
 // so every reel sounds different; each file is levelled to the role's peak. LEGACY = what older reels used.
@@ -79,7 +87,7 @@ spec.scenes.forEach((s, i) => {
 const transitionFor = (i) => spec.scenes[i].transition ?? (spec.transitions?.length ? spec.transitions[i % spec.transitions.length] : "sweep");
 
 // ---- cues: [time the sound should PEAK, sound, extra dB, priority]
-const TRANSITION_SFX = { sweep: ["whoosh", 0.22], slats: ["whoosh", 0.25], iris: ["swoosh", 0.2], shutter: ["shutter", 0.15], flash: ["impact", 0.05], glitch: ["glitch", 0.08] };
+const TRANSITION_SFX = { sweep: ["whoosh", 0.22], slats: ["whoosh", 0.25], iris: ["swoosh", 0.2], shutter: ["shutter", 0.15], flash: ["impact", 0.05], glitch: ["glitch", 0.08], whip: ["whoosh", 0.12], zoom: ["impact", 0.04], leak: ["swoosh", 0.3] };
 const KEY_SFX = { title: ["hit", 0, 3], big: ["impact", -2, 3], slam: ["hit", -2, 3], word1: ["impact", -6, 2], word2: ["impact", -6, 2], stamp: ["impact", -4, 2],
   logo: ["shine", 0, 3], url: ["pop", 0, 2], chip: ["click", 0, 1], dim: ["click", 0, 1], phone: ["click", 0, 1], insta: ["click", 0, 1], hot: ["swoosh", 0, 1],
   myth: ["impact", -6, 2], busted: ["hit", -4, 3], fact: ["pop", 0, 2], price: ["kaching", 0, 3], win: ["impact", -4, 2], value: ["hit", -4, 3] };
@@ -153,6 +161,29 @@ if (PROFILE?.sfx?.perTenSeconds) {
   }
 }
 
+// ---- sound design: never too quiet, and the big moments get weight
+const reelDur = words.at(-1)?.end ?? 30;
+if (DESIGN.minPerTen > 0) {
+  const floor = Math.round((Math.min(8, DESIGN.minPerTen) * reelDur) / 10);
+  if (kept.length < floor) {
+    const keys = words.filter((w) => w.key && !kept.some((c) => Math.abs(c[0] - w.start) < 0.45));
+    for (const w of keys) { if (kept.length >= floor) break; kept.push([w.start, P_ACCENT && P_ACCENT !== "riser" ? P_ACCENT : "pop", -4, 1]); }
+    kept.sort((a, b) => a[0] - b[0]);
+  }
+}
+// the big moments: priority-3 cues (title, slam, stamp, busted, value, price, logo …), at most one per 9 s, never in the first 1.2 s
+const big = [];
+for (const c of kept.filter((c) => c[3] >= 3 && c[1] !== "shine" && c[0] > 1.2)) if (!big.some((b) => Math.abs(b[0] - c[0]) < 9)) big.push(c);
+if (!big.length) { const k = kept.filter((c) => c[0] > 1.2).sort((a, b) => b[3] - a[3])[0]; if (k) big.push(k); }
+const ROLE_HAS = (r) => (LIB[r]?.files ?? []).some((f) => fs.existsSync(f));
+for (const b of big) {
+  if (DESIGN.swells && ROLE_HAS("reverse") && !kept.some((c) => c[1] === "riser" && Math.abs(c[0] - b[0]) < 1)) kept.push([b[0] - 0.02, "reverse", -3, 2]);
+  if (DESIGN.subs && ROLE_HAS("sub")) kept.push([b[0] + 0.01, "sub", -5, 2]);
+}
+kept.sort((a, b) => a[0] - b[0]);
+// the main reveal = the biggest moment after the first third: the music dips 0.7 s before it and comes back on it
+const reveal = big.find((b) => b[0] > reelDur * 0.3) ?? null;
+
 // ---- mix
 function pcm(file) {
   const out = spawnSync("ffmpeg", ["-v", "error", "-i", file, "-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1"], { maxBuffer: 1 << 28 }).stdout;
@@ -166,7 +197,7 @@ for (const k of used) {
   for (let i = 0; i < s.length; i++) if (Math.abs(s[i]) > m) { m = Math.abs(s[i]); at = i; }
   peak[k] = at / 8000;
   const peakDb = m > 0 ? 20 * Math.log10(m / 32768) : -20;
-  S[k] = [file, +(TARGET_PEAK(k) - peakDb).toFixed(1)]; // gain that brings this file's peak to the role's level
+  S[k] = [file, +(TARGET_PEAK(k) - peakDb).toFixed(1), s.length / 8000]; // gain that brings this file's peak to the role's level; length
 }
 const voice = fs.existsSync(path.join(dir, "voice.mp3")) ? path.join(dir, "voice.mp3") : path.join(dir, "voice.wav");
 const dur = +spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", voice]).stdout.toString();
@@ -183,10 +214,18 @@ if (PROFILE?.beatSync && track?.sound?.bpm) {
 }
 const args = ["-v", "error", "-y", "-i", voice, "-i", MUSIC];
 for (const k of used) args.push("-i", S[k][0]);
+const AMB = DESIGN.ambience && ROLE_HAS("ambience") ? pickFile("ambience") : null;
+const ambIdx = AMB ? used.length + 2 : -1;
+if (AMB) args.push("-stream_loop", "-1", "-i", AMB);
+// voice: as if recorded on a good microphone in a treated room (not the dry, too-perfect TTS sound)
+const VOICE_CHAIN = DESIGN.voicePolish
+  ? "highpass=f=80,equalizer=f=220:t=q:w=1.1:g=-2,equalizer=f=3400:t=q:w=1.3:g=2.2,equalizer=f=10500:t=q:w=1:g=-1.2,acompressor=threshold=0.09:ratio=2.8:attack=6:release=140:makeup=1.5,deesser=i=0.35,aecho=0.85:0.6:13|21:0.07|0.045,"
+  : "";
+const dropExpr = DESIGN.musicDrop && reveal ? `,volume='if(between(t,${(reveal[0] - 0.7).toFixed(2)},${reveal[0].toFixed(2)}),0.35,1)':eval=frame` : "";
 const fx = [
-  `[0:a]aresample=48000,pan=stereo|c0=c0|c1=c0,apad=pad_dur=1.2[v]`,
-  `[v]asplit=2[vmix][vkey]`,
-  `[1:a]aresample=48000,atrim=${musicStart}:${(musicStart + total).toFixed(3)},asetpts=PTS-STARTPTS,volume=${MUSIC_DB}dB,afade=t=in:d=0.8,afade=t=out:st=${Math.max(0, total - 2.5)}:d=2.5[m0]`,
+  `[0:a]aresample=48000,${VOICE_CHAIN}pan=stereo|c0=c0|c1=c0,apad=pad_dur=1.2[v]`,
+  AMB ? `[v]asplit=3[vmix][vkey][vkey2]` : `[v]asplit=2[vmix][vkey]`,
+  `[1:a]aresample=48000,atrim=${musicStart}:${(musicStart + total).toFixed(3)},asetpts=PTS-STARTPTS,volume=${MUSIC_DB}dB${dropExpr},afade=t=in:d=0.8,afade=t=out:st=${Math.max(0, total - 2.5)}:d=2.5[m0]`,
   `[m0][vkey]sidechaincompress=threshold=0.04:ratio=4:attack=20:release=400[m]`,
 ];
 const counts = {};
@@ -194,16 +233,31 @@ for (const c of kept) counts[c[1]] = (counts[c[1]] ?? 0) + 1;
 for (const k of used) { const idx = used.indexOf(k) + 2, n = counts[k]; fx.push(`[${idx}:a]asplit=${n}${Array.from({ length: n }, (_, j) => `[${k}${j}]`).join("")}`); }
 const nextIdx = {};
 const labels = ["[vmix]", "[m]"];
+if (AMB) {
+  // the bed sits ~26 dB under the voice peak and ducks further while someone speaks; fades in and out with the reel
+  fx.push(`[${ambIdx}:a]aresample=48000,pan=stereo|c0=c0|c1=c0,atrim=0:${total.toFixed(3)},asetpts=PTS-STARTPTS,volume=${(TARGET_PEAK("ambience") + 9).toFixed(1)}dB,afade=t=in:d=1.2,afade=t=out:st=${Math.max(0, total - 1.5)}:d=1.5[a0]`);
+  fx.push(`[a0][vkey2]sidechaincompress=threshold=0.05:ratio=3:attack=40:release=600[amb]`);
+  labels.push("[amb]");
+}
 kept.forEach(([t, k, db], i) => {
   const j = (nextIdx[k] = (nextIdx[k] ?? -1) + 1);
   const start = Math.max(0, t - peak[k]);
-  fx.push(`[${k}${j}]aresample=48000,pan=stereo|c0=c0|c1=c0,volume=${S[k][1] + db}dB,adelay=${Math.round(start * 1000)}:all=1[s${i}]`);
+  // stereo: whooshes travel across (direction alternates per cut), small UI sounds sit a little left or right, hits / subs stay centred
+  let pan = "pan=stereo|c0=c0|c1=c0";
+  if (DESIGN.stereo && ["whoosh", "swoosh", "reverse"].includes(k)) {
+    const d = Math.max(0.3, Math.min(1.2, (S[k][2] ?? 0.6))), lr = i % 2 ? 1 : -1;
+    pan += `,aeval=exprs='val(0)*(0.55-${0.45 * lr}*(2*min(t/${d.toFixed(2)},1)-1))|val(1)*(0.55+${0.45 * lr}*(2*min(t/${d.toFixed(2)},1)-1))':c=stereo`;
+  } else if (DESIGN.stereo && ["pop", "click", "tick", "shutter"].includes(k)) {
+    const x = ((Math.imul(i + 1, 2654435761) >>> 0) % 1000) / 1000 * 0.5 - 0.25; // -0.25 … 0.25
+    pan = `pan=stereo|c0=${(1 - x).toFixed(2)}*c0|c1=${(1 + x).toFixed(2)}*c0`;
+  }
+  fx.push(`[${k}${j}]aresample=48000,${pan},volume=${S[k][1] + db}dB,adelay=${Math.round(start * 1000)}:all=1[s${i}]`);
   labels.push(`[s${i}]`);
 });
-fx.push(`${labels.join("")}amix=inputs=${labels.length}:normalize=0:duration=longest,atrim=0:${total},loudnorm=I=${settings.audio?.targetLufs ?? -14}:TP=-1.5:LRA=11,aresample=48000[out]`);
+fx.push(`${labels.join("")}amix=inputs=${labels.length}:normalize=0:duration=longest,atrim=0:${total},acompressor=threshold=0.25:ratio=2:attack=10:release=200,alimiter=limit=0.5:attack=4:release=80:level=false,loudnorm=I=${settings.audio?.targetLufs ?? -14}:TP=-1.5:LRA=11,alimiter=limit=0.84:attack=2:release=50:level=false,aresample=48000[out]`);
 args.push("-filter_complex", fx.join(";"), "-map", "[out]", "-c:a", "pcm_s16le", path.join(dir, "mix.wav"));
 const r = spawnSync("ffmpeg", args, { stdio: "inherit" });
 if (r.status !== 0) process.exit(r.status ?? 1);
 spawnSync("ffmpeg", ["-v", "error", "-y", "-i", path.join(dir, "mix.wav"), "-c:a", "libmp3lame", "-b:a", "320k", "motion-as-code/audio/track.mp3"], { stdio: "inherit" });
-fs.writeFileSync(path.join(dir, "cues.json"), JSON.stringify({ music: MUSIC, musicDb: MUSIC_DB, musicStart, cutsOnBeat, soundProfile: spec.style && PROFILE ? spec.style : null, sounds: Object.fromEntries(used.map((k) => [k, S[k][0]])), cues: kept.map(([t, k, db]) => ({ t: +t.toFixed(3), sfx: k, file: S[k][0], db })) }, null, 1));
-console.log(`mix.wav: ${total.toFixed(2)} s, music ${path.basename(MUSIC)} at ${MUSIC_DB} dB${PROFILE ? ` (sound profile of ${spec.style}${cutsOnBeat ? `, music from ${musicStart}s: ${cutsOnBeat} cuts on the beat` : ""})` : ""}, ${kept.length} SFX cues (${used.map((k) => `${k}=${path.basename(S[k][0])}`).join(", ")}) → motion-as-code/audio/track.mp3`);
+fs.writeFileSync(path.join(dir, "cues.json"), JSON.stringify({ design: { ...DESIGN, ambience: AMB, bigMoments: big.map((b) => +b[0].toFixed(2)), musicDropAt: reveal ? +reveal[0].toFixed(2) : null }, music: MUSIC, musicDb: MUSIC_DB, musicStart, cutsOnBeat, soundProfile: spec.style && PROFILE ? spec.style : null, sounds: Object.fromEntries(used.map((k) => [k, S[k][0]])), cues: kept.map(([t, k, db]) => ({ t: +t.toFixed(3), sfx: k, file: S[k][0], db })) }, null, 1));
+console.log(`mix.wav: ${total.toFixed(2)} s, music ${path.basename(MUSIC)} at ${MUSIC_DB} dB${PROFILE ? ` (sound profile of ${spec.style}${cutsOnBeat ? `, music from ${musicStart}s: ${cutsOnBeat} cuts on the beat` : ""})` : ""}, ${kept.length} SFX cues (${(kept.length / reelDur * 10).toFixed(1)} per 10 s; ${big.length} big moment(s)${AMB ? `, ambience ${path.basename(AMB)}` : ""}${reveal ? `, music drop at ${reveal[0].toFixed(1)}s` : ""}${DESIGN.voicePolish ? ", voice polished" : ""}) (${used.map((k) => `${k}=${path.basename(S[k][0])}`).join(", ")}) → motion-as-code/audio/track.mp3`);

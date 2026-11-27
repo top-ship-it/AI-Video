@@ -18,7 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { FONT_PAIRS, LOOKS, musicFor } from "../scripts/variety.mjs";
+import { CAPTIONS, FONT_PAIRS, LOOKS, TRANSITIONS, musicFor } from "../scripts/variety.mjs";
 import { soundProfile } from "../scripts/audio_profile.mjs";
 import { logUsage } from "../scripts/usage_log.mjs";
 
@@ -203,6 +203,27 @@ function validate(id) {
   if (!sp.caption) warnings.push('no "## Caption" section: post.md will have no caption text');
   if (!sp.ytTitle) warnings.push('no "## YouTube title" section (YouTube Shorts title)');
   if (!sp.alt) warnings.push('no "## Alt text" section (Instagram accessibility text)');
+  // ---- delivery: emotion tags, questions, pauses (eleven_v3 performs the [tags]; without them it reads flat)
+  if ((settings().voice?.model ?? "eleven_v3") === "eleven_v3" && sp.voice) {
+    const vLines = sp.voice.split(/\r?\n/).filter((l) => l.trim() && !l.startsWith("#"));
+    const tags = [...sp.voice.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1].trim().toLowerCase());
+    const emo = tags.filter((t) => !/pause|breath|inhale|exhale/.test(t));
+    if (emo.length < 4) errors.push(`only ${emo.length} emotion tag(s) in the voice: a real person changes feeling as they talk. Use 5–9 tags like [curious] [surprised] [serious] [confident] [excited] [warmly] [chuckles] [sighs], at each change of feeling`);
+    else if (new Set(emo).size < 3) errors.push(`the voice uses only ${new Set(emo).size} different emotion tag(s) (${[...new Set(emo)].join(", ")}): use at least 3 different feelings (hook → tension → proof → warm close)`);
+    let run = 1;
+    for (let i = 1; i < vLines.length; i++) {
+      const a = vLines[i - 1].match(/^\s*\[([^\]]+)\]/)?.[1], b = vLines[i].match(/^\s*\[([^\]]+)\]/)?.[1];
+      run = a && b && a.toLowerCase() === b.toLowerCase() ? run + 1 : 1;
+      if (run >= 3) { warnings.push(`three lines in a row start with [${b}]: a person doesn't hold one feeling that long`); break; }
+    }
+    if (tags.length > vLines.length + 2) warnings.push(`${tags.length} tags for ${vLines.length} lines: too many tags make the read jumpy, keep about one per change of feeling`);
+    if (!/\?/.test(sp.voice)) warnings.push("no question in the voice: one real question (to the viewer) makes it sound like talking, not reading");
+    if (!/\.\.\.|…|\[(short |long )?pause\]/.test(sp.voice)) warnings.push('no pause in the voice: add "..." or [short pause] before the key reveal');
+    const lens = vLines.map((l) => l.replace(/\[[^\]]*\]|\*/g, "").trim().split(/\s+/).length);
+    if (lens.length >= 6 && Math.max(...lens) - Math.min(...lens) < 4) warnings.push("every line has about the same length: mix very short punches (2–3 words) with longer lines, like real speech");
+    const caps = (sp.voice.replace(/\[[^\]]*\]/g, "").match(/\b[A-Z]{3,}\b/g) ?? []).filter((w) => !/^(SS|TOP|GRILLS|KN|MM|KGF)$/.test(w));
+    if (caps.length > 3) warnings.push(`${caps.length} words in CAPITALS: stress at most 3 words, or the voice shouts`);
+  }
 
   let spec;
   try { spec = JSON.parse(fs.readFileSync(path.join(dir, "spec.json"), "utf8")); } catch (e) { errors.push(`spec.json is not valid JSON: ${e.message}`); return { errors, warnings }; }
@@ -225,7 +246,7 @@ function validate(id) {
     // ---- colour: black-and-white only where it means something, never the whole reel
     const MONO = /grayscale\(\s*(0?\.[5-9]\d*|1(\.0+)?)\s*\)/;
     const styleFilter = spec.style ? readJson(F("styles", spec.style, "style.json"), {}).look?.photoFilter ?? "" : "";
-    const NAMED = { natural: "", vivid: "", warm: "", golden: "", cool: "", muted: "", mono: "grayscale(1)", noir: "grayscale(1)" };
+    const NAMED = { natural: "", vivid: "", warm: "", golden: "", cool: "", muted: "", cinematic: "", fresh: "", dramatic: "", sunset: "", mono: "grayscale(1)", noir: "grayscale(1)" };
     const eff = (g) => (typeof g === "string" && g ? (g === "style" ? styleFilter : g in NAMED ? NAMED[g] : g) : spec.gradeAll ? styleFilter : "");
     const monoN = spec.scenes.filter((x) => MONO.test(eff(x.params?.grade))).length;
     const maxMono = Math.max(1, Math.floor(spec.scenes.length / 3));
@@ -260,6 +281,24 @@ function validate(id) {
       const photos = JSON.stringify(s.params ?? {}).match(/"tg\/[^"]+\.(?:jpe?g|png)"/g) ?? [];
       for (const ph of photos) if (!fs.existsSync(path.join(APP, "public", ph.slice(1, -1)))) errors.push(`scene ${i + 1}: photo ${ph} does not exist`);
     });
+  }
+  // ---- the editor's choices: known styles, a camera, sync points, big moments, key words
+  if (spec.captionStyle && !CAPTIONS.includes(spec.captionStyle) && !spec.style) errors.push(`unknown captionStyle "${spec.captionStyle}" (use one of: ${CAPTIONS.join(", ")})`);
+  const badTr = [...(spec.transitions ?? []), ...(spec.scenes ?? []).map((x) => x.transition).filter(Boolean)].filter((x) => !TRANSITIONS.includes(x) && x !== "none");
+  if (badTr.length) errors.push(`unknown transition(s) ${[...new Set(badTr)].join(", ")} (use: ${TRANSITIONS.join(", ")})`);
+  if (spec.camera !== undefined && !["calm", "normal", "energetic", "off"].includes(spec.camera)) errors.push('camera must be "calm", "normal", "energetic" or "off"');
+  if (spec.voice !== undefined && !voiceLibrary().some((x) => x.id === spec.voice)) errors.push(`voice "${spec.voice}" is not in the voice library (dashboard → Automation → Voice library)`);
+  if (Array.isArray(spec.scenes) && spec.scenes.length >= 3) {
+    const keyN = [...sp.voice.matchAll(/\*([^*]+)\*/g)].length;
+    if (keyN < 4) warnings.push(`only ${keyN} *key words*: mark 5–10 (they get the camera punch-ins, accent sounds and accent colour in the captions)`);
+    else if (keyN > 16) warnings.push(`${keyN} *key words*: too many punches feel nervous, keep 5–12`);
+    const atN = spec.scenes.reduce((a, x) => a + Object.keys(x.params?.at ?? {}).length + Object.values(x.params ?? {}).filter(Array.isArray).reduce((b, arr) => b + arr.filter((it) => it?.at).length, 0), 0);
+    const secs = n / 2.2;
+    if (atN < secs / 4) warnings.push(`only ${atN} sync points (\`at\` cues) for ~${Math.round(secs)} s: give every number, list item and key moment an \`at\` word so motion and sound land on the voice (about one per 2–3 s)`);
+    const IMPACT = ["title", "big", "slam", "stamp", "busted", "value", "win", "price"];
+    if (!spec.scenes.some((x) => Object.keys(x.params?.at ?? {}).some((k) => IMPACT.includes(k)))) warnings.push(`no big moment: give the main reveal an impact cue (at.${IMPACT.slice(0, 5).join(" / at.")}) so it gets the swell, sub-bass, shake and the music drop`);
+    const trs = spec.scenes.slice(1).map((x, i) => x.transition ?? spec.transitions?.[(i + 1) % (spec.transitions?.length || 1)] ?? "sweep");
+    if (trs.length >= 4 && new Set(trs).size < 3) warnings.push("fewer than 3 different transitions: choose each cut by meaning (whip = change of topic, zoom = into a detail, leak = warm moment, flash = reveal, glitch = myth / problem)");
   }
   if (spec.fontPair || typeof spec.look === "string") {
     if (spec.fontPair && !(spec.fontPair in FONT_PAIRS)) errors.push(`unknown fontPair "${spec.fontPair}" (use one of: ${Object.keys(FONT_PAIRS).join(", ")})`);
@@ -380,9 +419,11 @@ const STAGE_FN = {
       setMeta(id, { status: "needs-voice", stage: "voice" }, `not enough ElevenLabs credits (${el.left} left, need ~${chars})`);
       return { stop: "needs-voice", note: `only ${el.left} credits left` };
     }
-    const r = await run(id, "node", ["scripts/voice.mjs", path.join("factory", "reels", id, "script.md"), `--voice=${s.voice.voiceId}`, ...(s.voice.model ? [`--model=${s.voice.model}`] : [])]);
+    const vc = reelVoice(id) ?? { id: s.voice.voiceId, name: s.voice.voiceName };
+    const r = await run(id, "node", ["scripts/voice.mjs", path.join("factory", "reels", id, "script.md"), `--voice=${vc.id}`, ...(s.voice.model ? [`--model=${s.voice.model}`] : []), `--stability=${s.voice.stability ?? "natural"}`]);
     if (r.code !== 0) throw new Error(`ElevenLabs voice failed: ${r.out.trim().split("\n").pop()}`);
-    return { note: `${chars} characters` };
+    setMeta(id, { voice: { id: vc.id, name: vc.name } });
+    return { note: `${chars} characters, voice ${vc.name}` };
   },
   async align(id) {
     const dir = reelDir(id);
@@ -587,6 +628,32 @@ async function cmdContinue(id) {
   return { reel: id, status: "ready" };
 }
 
+// ------------------------------------------------------------------ voice library (settings.voice.voices)
+/** The voices to choose from: settings.voice.voices (enabled ones), else the single default voice. */
+function voiceLibrary() {
+  const v = settings().voice ?? {};
+  const list = (Array.isArray(v.voices) ? v.voices : []).filter((x) => x && x.id && x.enabled !== false);
+  return list.length ? list : v.voiceId ? [{ id: v.voiceId, name: v.voiceName ?? "Default voice" }] : [];
+}
+/** The voice for a new reel: fixed = the default; rotate / match = the least used in recent reels (match lets Claude change it). */
+function chooseVoice(seed) {
+  const v = settings().voice ?? {}, lib = voiceLibrary();
+  if (!lib.length) return null;
+  if ((v.pick ?? "rotate") === "fixed") return lib.find((x) => x.id === v.voiceId) ?? lib[0];
+  const recent = fs.readdirSync(F("reels")).filter((d) => !d.startsWith("_")).sort().reverse().slice(0, 8)
+    .map((d) => { const m = readJson(path.join(reelDir(d), "meta.json"), {}); return m.voice?.id ?? m.recipe?.voice?.id; }).filter(Boolean);
+  const uses = (id) => recent.filter((x) => x === id).length + (recent[0] === id ? 0.5 : 0); // not the same voice twice in a row when there is a choice
+  const min = Math.min(...lib.map((x) => uses(x.id)));
+  const best = lib.filter((x) => uses(x.id) === min);
+  return best[[...seed].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7) % best.length];
+}
+/** The voice a reel is spoken in: spec.voice (Claude's pick, must be in the library), else the recipe's, else the default. */
+function reelVoice(id) {
+  const lib = voiceLibrary(), spec = readJson(path.join(reelDir(id), "spec.json"), {}), meta = readJson(path.join(reelDir(id), "meta.json"), {});
+  const want = spec.voice ?? meta.recipe?.voice?.id;
+  return lib.find((x) => x.id === want) ?? (want ? { id: want, name: want } : null) ?? lib[0] ?? null;
+}
+
 function cmdNew() {
   const sug = spawnSync("node", ["scripts/variety.mjs", "suggest"], { cwd: ROOT, encoding: "utf8" });
   if (sug.status !== 0) throw new Error(sug.stderr.trim() || "suggest failed");
@@ -611,6 +678,8 @@ function cmdNew() {
     }
   }
   const topic = topics.find((x) => x.id === recipe.topic) ?? {};
+  const vc = chooseVoice(`${today()}:${recipe.topic}`);
+  if (vc) recipe.voice = { id: vc.id, name: vc.name, ...(vc.tone ? { tone: vc.tone } : {}), ...(vc.gender ? { gender: vc.gender } : {}) };
   let id = `${today()}-${slug(recipe.topic)}`;
   for (let k = 2; fs.existsSync(reelDir(id)); k++) id = `${today()}-${slug(recipe.topic)}-${k}`;
   fs.mkdirSync(reelDir(id), { recursive: true });
@@ -626,6 +695,29 @@ function photosByUse(photos) {
   const specs = fs.readdirSync(F("reels")).filter((d) => !d.startsWith("_")).sort().reverse().slice(0, 14)
     .map((d) => { try { return fs.readFileSync(path.join(reelDir(d), "spec.json"), "utf8"); } catch { return ""; } });
   return photos.map((p) => ({ ...p, uses: specs.filter((t) => t.includes(p.src)).length })).sort((a, b) => a.uses - b.uses);
+}
+
+/** The voice part of the brief: who speaks, and how to write a human, emotional read for eleven_v3. */
+function voiceBriefBlock(r) {
+  const v = settings().voice ?? {}, lib = voiceLibrary(), pickMode = v.pick ?? "rotate";
+  const who = r.voice ? `Voice for this reel: **${r.voice.name}**${r.voice.tone ? ` (${r.voice.tone}${r.voice.gender ? `, ${r.voice.gender}` : ""})` : r.voice.gender ? ` (${r.voice.gender})` : ""}. Write for this person's way of speaking.` : "";
+  const choose = pickMode === "match" && lib.length > 1
+    ? `\nYou choose the voice: put \`"voice": "<id>"\` in spec.json, the one that suits this topic best:\n${lib.map((x) => `- \`${x.id}\`: ${x.name}${x.tone ? ` · ${x.tone}` : ""}${x.gender ? ` · ${x.gender}` : ""}${x.notes ? ` · ${x.notes}` : ""}`).join("\n")}`
+    : "";
+  return `${who}${choose}
+The model is ElevenLabs **eleven_v3**: it *performs* the text. Flat text = flat, robotic voice. So:
+- **Talk, don't announce.** Write how a friendly expert speaks on a phone call: "Dekhiye...", "Sach bataun?", "Arre, yeh toh
+  sabse zaroori hai", "na?", "bilkul". At most 2 such words per reel; never sound like a TV ad.
+- **Feelings change through the reel** (an emotion arc): hook = [curious] / [surprised] → problem = [serious] / [concerned] →
+  proof = [confident] / [excited] → close = [warmly] / [smiling]. Put an audio tag at the START of a line where the
+  feeling changes: 5–9 tags, at least 3 different ones, never the same tag 3 lines in a row. Good tags: [curious]
+  [surprised] [serious] [concerned] [confident] [excited] [proud] [warmly] [smiling] [chuckles] [laughs softly] [sighs]
+  [whispers] [emphatic] [matter-of-fact] [short pause] [long pause] [breathes in]. Tags are not spoken and not shown.
+- **Rhythm like speech:** mix 2–3-word punches ("Bas. Itna hi.") with longer lines; one real question to the viewer; "..."
+  where a person would stop to think or before a reveal; one word in CAPITALS (max 3 per reel) for real stress.
+- **React to your own facts** instead of listing them: "...baarah kilonewton se zyada. [surprised] Haan, BAARAH!"
+- A tiny human moment helps: a [chuckles], a [sighs] at the problem, a [whispers] secret. One or two, not more.
+- Read it out loud in your head: if it sounds like a brochure, rewrite it.`;
 }
 
 function brief(id, r, topic) {
@@ -662,12 +754,34 @@ ${plan}
 ## Photos you can use (\`bg\`, \`photo\`, \`card\`, \`photos[]\`, \`thumb\`): least used recently first, prefer the top ones
 ${photosByUse(cat.photos).map((p) => `- \`${p.src}\`: ${p.shows}${p.uses ? ` (in ${p.uses} recent reel${p.uses > 1 ? "s" : ""})` : " (not used recently)"}`).join("\n")}
 
+## Voice: write it so nobody can tell it is AI
+${voiceBriefBlock(r)}
+
+## Edit it like a real editor (not a template)
+- **First 1.5 s:** movement + a sound + a question or number on screen. Never a still first frame.
+- **Something changes every 1.5–3 s** (a new element, a cue, a punch-in, a colour change): that is what keeps people watching.
+- **Sync points:** give every number, list item and key moment an \`at\` word (about one per 2–3 s). Motion, sound
+  effects and caption accents all land on those words. More sync = more "edited" feel.
+- **Key words:** mark 5–10 *words* in the voice: each gets a camera punch-in, an accent sound and the accent colour.
+- **Big moments (1–3):** put an impact cue on the main reveal / proof (\`at.title\`, \`at.big\`, \`at.slam\`, \`at.stamp\`,
+  \`at.busted\`, \`at.value\`). They get a reverse swell into the hit, a sub-bass boom, a camera shake, and the music
+  dips just before the main one and comes back on it.
+- **Camera:** \`"camera"\` in spec.json = \`calm\` (story, emotion, home), \`normal\`, or \`energetic\` (myth-busting, numbers, countdown).
+- **Transitions by meaning** (\`scene.transition\`): \`whip\` change of topic · \`zoom\` into a detail / proof · \`leak\` warm,
+  emotional moment · \`flash\` reveal · \`glitch\` myth / problem · \`iris\` focus on one thing · \`shutter\` photos ·
+  \`sweep\` / \`slats\` neutral. At least 3 different ones per reel.
+- **Grades by meaning** (\`params.grade\`): \`cinematic\` film look · \`fresh\` bright daytime · \`dramatic\` tension / problem ·
+  \`sunset\` evening, family · \`warm\` \`golden\` \`cool\` \`vivid\` \`muted\` \`natural\` · \`mono\` / \`noir\` only as an accent.
+- Captions use the recipe's style (${CAPTIONS.join(", ")}); keep it unless the style pack sets one.
+- Sound is designed automatically from your cues (ambience, swells, sub-bass, stereo whooshes, music drop): your job
+  is to put the cues on the right words.
+
 ## What to write (in this folder)
 1. **script.md** with three sections:
-   - \`## Voice\`: ${B.language}, ${B.words[0]}–${B.words[1]} words (${B.secMin}–${B.secMax} s), one short line per row, strong hook in the first
-     line, ElevenLabs tags allowed ([excited] [curious] [short pause]), key words in *stars*, numbers as Hindi words
-     (chaar sau tees, do point paanch, saat saal)${B.tone ? `. Tone: ${B.tone}` : ""}. Last line: call to action ending with "${B.cta}".
-     Never use these words: ${B.banned.join(", ") || "(none listed)"}.
+   - \`## Voice\`: ${B.language}, ${B.words[0]}–${B.words[1]} words (${B.secMin}–${B.secMax} s), one line per row, strong hook in the first
+     line, key words in *stars*, numbers as Hindi words (chaar sau tees, do point paanch, saat saal)${B.tone ? `. Tone: ${B.tone}` : ""}.
+     Last line: call to action ending with "${B.cta}". Never use these words: ${B.banned.join(", ") || "(none listed)"}.
+     **It must sound like a real person talking to one friend, not an ad being read** (see "Voice" below).
    - \`## Caption\`: the Instagram caption (2–6 short lines, emojis ok, searchable words in the first line).
    - \`## Hashtags\`: exactly 5 hashtags.
    - \`## YouTube title\`: one line, max 70 characters, ends with #shorts.
@@ -676,7 +790,7 @@ ${photosByUse(cat.photos).map((p) => `- \`${p.src}\`: ${p.shows}${p.uses ? ` (in
    - \`## Edit plan\` (write it BEFORE spec.json, think like a reel editor): one numbered line per scene:
      purpose (what the viewer should feel / learn) · grade · transition in · the sound moment · why this choice.
      Vary the edit with the story: open strong in the first 2 s, a contrast moment, proof, a calm close.
-2. **spec.json**: copy the recipe fields (theme, captionStyle, transitions, music, format, hook, topic${r.style ? ", style" : ", fontPair, look"}) and write
+2. **spec.json**: copy the recipe fields (theme, captionStyle, transitions, music, format, hook, topic${r.style ? ", style" : ", fontPair, look"}), add \`"camera"\`, and write
    \`scenes\` from the plan. Each scene after the first needs \`cue\` = the first words of the line where it starts.
    For every number you write in Hindi words, add it to \`numbers\` (e.g. \`{ "say": "paanch sau", "show": "500" }\`) so captions show digits.
    Every \`at\` word must be spoken inside that scene. Last scene = outro.

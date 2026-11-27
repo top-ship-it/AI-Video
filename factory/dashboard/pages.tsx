@@ -109,6 +109,7 @@ export function Overview({ go }: { go: Go }) {
           </div>
         </div>
         <Disk />
+        <VoiceLibrary s={s} set={set} />
         <div className="card span2">
           <h3><I.list /> Queue <small>{data.queue.length} waiting</small></h3>
           {data.engineCurrent?.kind === 'render' && <div style={{ marginBottom: 12 }}><RenderProgress p={data.engineCurrent.progress} title={`Rendering “${data.engineCurrent.reel}”`} paused={!!data.paused?.frozen} /></div>}
@@ -602,8 +603,10 @@ export function Automation() {
           <div className="stack" style={{ gap: 14 }}>
             <Field label="Voice mode" hint="Automatic: the factory makes the voice itself with this voice (paid ElevenLabs plan). Manual: you record it on the website and upload it."><select className="select" value={s.voice.mode} onChange={(e) => set('voice.mode', e.target.value)}>
               <option value="manual-website">I record on the ElevenLabs website (Raju)</option><option value="api">Automatic through the API</option></select></Field>
-            <Field label="Voice ID"><input className="input mono" value={s.voice.voiceId} onChange={(e) => set('voice.voiceId', e.target.value)} /></Field>
-            <Field label="Voice name"><input className="input" value={s.voice.voiceName} onChange={(e) => set('voice.voiceName', e.target.value)} /></Field>
+            <Field label="Which voice each reel uses" hint="Rotate: a different voice from your library each time. Claude picks: Claude chooses the voice that suits the topic. Always the default: one voice."><select className="select" value={s.voice.pick ?? 'rotate'} onChange={(e) => set('voice.pick', e.target.value)}>
+              <option value="rotate">Rotate through my voices</option><option value="match">Claude picks the best voice per topic</option><option value="fixed">Always the default voice</option></select></Field>
+            <Field label="Expressiveness" hint="Expressive = most emotion and reaction to the tags (sometimes surprising). Natural = human and balanced. Steady = calm, very consistent."><select className="select" value={s.voice.stability ?? 'natural'} onChange={(e) => set('voice.stability', e.target.value)}>
+              <option value="creative">Expressive (most emotion)</option><option value="natural">Natural (recommended)</option><option value="robust">Steady</option></select></Field>
             <Field label="Skip a run when credits are below"><input className="input" type="number" min={0} value={s.voice.minCreditsToRun} onChange={(e) => set('voice.minCreditsToRun', Number(e.target.value))} /></Field>
           </div>
         </div>
@@ -630,6 +633,11 @@ export function Automation() {
             <Field label="Don't repeat a topic for (days)"><input className="input" type="number" min={1} value={s.variety.topicCooldownDays} onChange={(e) => set('variety.topicCooldownDays', Number(e.target.value))} /></Field>
             <Field label="Max overlap with recent reels" hint="0.5 = a new reel may share at most half its ingredients."><input className="input" type="number" step={0.05} min={0.1} max={1} value={s.variety.maxOverlapWithRecent} onChange={(e) => set('variety.maxOverlapWithRecent', Number(e.target.value))} /></Field>
             <Field label="Music level (dB)" hint="-21 = clearly under the voice."><input className="input" type="number" value={s.audio.musicDb} onChange={(e) => set('audio.musicDb', Number(e.target.value))} /></Field>
+            {(() => { const D = { voicePolish: true, ambience: true, subs: true, swells: true, musicDrop: true, stereo: true, minPerTen: 4, ...(s.audio.design ?? {}) }; const setD = (k: string, v: any) => set('audio.design', { ...D, [k]: v }); return <>
+              <div className="dim" style={{ fontSize: 12.5, marginTop: 4 }}>Sound design (like a real editor's mix)</div>
+              {([['voicePolish', 'Voice sounds recorded on a good mic'], ['ambience', 'Quiet ambience under the whole reel'], ['swells', 'Swell into the big moments'], ['subs', 'Sub-bass boom on the big moments'], ['musicDrop', 'Music drops before the main reveal'], ['stereo', 'Whooshes move left ↔ right']] as const).map(([k, l]) => <div key={k} className="row between"><span>{l}</span><Toggle on={D[k] !== false} onChange={(v) => setD(k, v)} label={l} /></div>)}
+              <Field label="At least this many sounds per 10 s" hint="Accents are added on the script's key words when a reel is too quiet. 4 is lively; 0 turns it off."><input className="input" type="number" min={0} max={8} value={D.minPerTen} onChange={(e) => setD('minPerTen', Number(e.target.value))} /></Field>
+            </>; })()}
             <Field label="Posting"><select className="select" value={s.posting.mode} onChange={(e) => set('posting.mode', e.target.value)}><option value="manual">Manual (I upload)</option><option value="auto" disabled>Automatic (later)</option></select></Field>
           </div>
         </div>
@@ -644,6 +652,75 @@ export function Automation() {
         </div>
       </div>
     </>
+  );
+}
+
+/** The ElevenLabs voices the factory can use: add by ID or from the account, preview, switch on/off, pick the default. */
+const TONES = ['narrator', 'friendly', 'energetic', 'calm', 'storyteller', 'expert'];
+function VoiceLibrary({ s, set }: { s: any; set: (p: string, v: any) => void }) {
+  const toast = useToast();
+  const voices: any[] = Array.isArray(s.voice.voices) && s.voice.voices.length ? s.voice.voices : s.voice.voiceId ? [{ id: s.voice.voiceId, name: s.voice.voiceName || 'Default voice', enabled: true }] : [];
+  const save = (v: any[]) => set('voice.voices', v);
+  const patch = (id: string, k: string, val: any) => save(voices.map((x) => (x.id === id ? { ...x, [k]: val } : x)));
+  const [newId, setNewId] = useState(''); const [busy, setBusy] = useState(false);
+  const [browse, setBrowse] = useState<any[] | null>(null);
+  const [playing, setPlaying] = useState<HTMLAudioElement | null>(null);
+  const play = (url?: string) => { playing?.pause(); if (!url) { toast('No preview for this voice', 'err'); return; } const a = new Audio(url); a.play().catch(() => toast('Could not play the preview', 'err')); setPlaying(a); };
+  const add = (v: any) => {
+    if (voices.some((x) => x.id === v.id)) { toast(`${v.name} is already in the list`, 'err'); return; }
+    const g = String(v.labels?.gender ?? '').toLowerCase();
+    save([...voices, { id: v.id, name: v.name, enabled: true, preview: v.preview ?? undefined, gender: g === 'male' || g === 'female' ? g : undefined, tone: 'narrator', notes: [v.labels?.accent, v.labels?.description, v.labels?.use_case].filter(Boolean).join(' · ') || undefined }]);
+    toast(`${v.name} added. Press Save settings.`);
+  };
+  const lookup = async () => {
+    const id = newId.trim(); if (!id) return;
+    setBusy(true);
+    try { const r = await api<any>(`/eleven/voice/${encodeURIComponent(id)}`); if (!r.ok) toast(r.error, 'err'); else { add(r.voice); setNewId(''); } } catch (e) { toast((e as Error).message, 'err'); }
+    setBusy(false);
+  };
+  const openBrowse = async () => { setBusy(true); try { const r = await api<any>('/eleven/voices'); if (!r.ok) toast(r.error, 'err'); else setBrowse(r.voices); } catch (e) { toast((e as Error).message, 'err'); } setBusy(false); };
+  // the default voice's preview, fetched once (older settings have no preview link)
+  useEffect(() => {
+    const miss = voices.find((v) => !v.preview);
+    if (!miss) return;
+    api<any>(`/eleven/voice/${encodeURIComponent(miss.id)}`).then((r) => { if (r.ok && r.voice.preview) patch(miss.id, 'preview', r.voice.preview); }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voices.map((v) => v.id).join()]);
+  return (
+    <div className="card span3">
+      <h3><I.mic /> Voice library <small>{voices.filter((x) => x.enabled !== false).length} on · the factory uses them in turn</small></h3>
+      <p className="dim" style={{ margin: '0 0 12px', fontSize: 12.5 }}>A voice must be in <b>My Voices</b> of your ElevenLabs account (Voice Library → Add to my voices). Tone tells Claude how to write for it. Checking and previewing voices is free. Press <b>Save settings</b> after changes.</p>
+      <div style={{ overflowX: 'auto' }}>
+        <table className="table">
+          <thead><tr><th></th><th>Name</th><th>Tone</th><th>Gender</th><th>Voice ID</th><th>Default</th><th>On</th><th></th></tr></thead>
+          <tbody>{voices.map((v) => (
+            <tr key={v.id}>
+              <td><button className="btn sm" title="Preview" onClick={() => play(v.preview)}><I.play /></button></td>
+              <td><input className="input" style={{ minWidth: 150 }} value={v.name} onChange={(e) => patch(v.id, 'name', e.target.value)} />{v.notes && <div className="dim" style={{ fontSize: 11.5, marginTop: 3 }}>{v.notes}</div>}</td>
+              <td><select className="select" value={v.tone ?? 'narrator'} onChange={(e) => patch(v.id, 'tone', e.target.value)}>{TONES.map((t) => <option key={t} value={t}>{t}</option>)}</select></td>
+              <td><select className="select" value={v.gender ?? ''} onChange={(e) => patch(v.id, 'gender', e.target.value || undefined)}><option value="">—</option><option value="male">male</option><option value="female">female</option></select></td>
+              <td className="mono dim" style={{ fontSize: 12 }}>{v.id}</td>
+              <td><input type="radio" name="default-voice" checked={s.voice.voiceId === v.id} onChange={() => { set('voice', { ...s.voice, voices, voiceId: v.id, voiceName: v.name }); }} /></td>
+              <td><Toggle on={v.enabled !== false} onChange={(on) => patch(v.id, 'enabled', on)} label={`Use ${v.name}`} /></td>
+              <td><button className="btn sm danger" disabled={voices.length < 2} title="Remove" onClick={() => save(voices.filter((x) => x.id !== v.id))}><I.trash /></button></td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+      <div className="row" style={{ marginTop: 12, flexWrap: 'wrap', gap: 8 }}>
+        <input className="input mono" style={{ maxWidth: 300 }} placeholder="Paste a voice ID" value={newId} onChange={(e) => setNewId(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') lookup(); }} />
+        <button className="btn" disabled={busy || !newId.trim()} onClick={lookup}>{busy ? <Spinner /> : <I.plus />} Add voice</button>
+        <button className="btn" disabled={busy} onClick={openBrowse}><I.list /> Choose from my ElevenLabs voices</button>
+      </div>
+      {browse && <Modal title="My ElevenLabs voices" wide onClose={() => { playing?.pause(); setBrowse(null); }}>
+        <div className="stack" style={{ gap: 6 }}>{browse.map((v) => (
+          <div key={v.id} className="row between" style={{ padding: '8px 4px', borderBottom: '1px solid var(--line)' }}>
+            <span><b>{v.name}</b> <span className="dim" style={{ fontSize: 12 }}>{v.category}{v.labels?.gender ? ` · ${v.labels.gender}` : ''}{v.labels?.accent ? ` · ${v.labels.accent}` : ''}{v.labels?.use_case ? ` · ${v.labels.use_case}` : ''}</span></span>
+            <span className="row" style={{ gap: 6 }}><button className="btn sm" onClick={() => play(v.preview)}><I.play /></button><button className="btn sm primary" disabled={voices.some((x) => x.id === v.id)} onClick={() => add(v)}>{voices.some((x) => x.id === v.id) ? 'Added' : 'Add'}</button></span>
+          </div>
+        ))}{!browse.length && <p className="muted">No voices in your account yet.</p>}</div>
+      </Modal>}
+    </div>
   );
 }
 

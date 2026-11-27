@@ -38,12 +38,16 @@ const topicWith = (k) => topics.find((t) => (t.facts ?? []).includes(k))?.id;
 fs.rmSync(DIR, { recursive: true, force: true }); fs.mkdirSync(DIR, { recursive: true });
 for (const f of ["script.md", "alignment.json", "voice.mp3", "recipe.json"]) fs.copyFileSync(path.join(SRC, f), path.join(DIR, f));
 fs.writeFileSync(path.join(DIR, "script.md"), fs.readFileSync(path.join(DIR, "script.md"), "utf8").replace(/Gujarat ka/g, "Baarish ka"));
+// the check now needs an emotional read (5+ audio tags, 3+ different feelings): tag the first voice lines
+{
+  const raw = fs.readFileSync(path.join(DIR, "script.md"), "utf8"), [head, rest] = [raw.split(/^## Voice\s*$/m)[0], raw.split(/^## Voice\s*$/m)[1]];
+  const [voice, ...after] = rest.split(/^(?=## )/m), TAGS = ["[curious]", "[serious]", "[confident]", "[excited]", "[warmly]"];
+  let k = 0;
+  const tagged = voice.split("\n").map((l) => (l.trim() && !l.trim().startsWith("[") && k < TAGS.length ? `${TAGS[k++]} ${l}` : l)).join("\n");
+  fs.writeFileSync(path.join(DIR, "script.md"), `${head}## Voice${tagged}${after.join("")}`);
+}
 // the check now needs an edit plan (one line per scene)
-fs.appendFileSync(path.join(DIR, "script.md"), "
-## Edit plan
-" + Array.from({ length: 6 }, (_, i) => `${i + 1}. scene ${i + 1} · natural · cut · hit · test plan`).join("
-") + "
-");
+fs.appendFileSync(path.join(DIR, "script.md"), "\n## Edit plan\n" + Array.from({ length: 6 }, (_, i) => `${i + 1}. scene ${i + 1} · natural · cut · hit · test plan`).join("\n") + "\n");
 const spec0 = JSON.parse(fs.readFileSync(path.join(SRC, "spec.json"), "utf8"));
 spec0.id = ID; delete spec0.ticker;
 for (const s of spec0.scenes) if (s.cue) s.cue = s.cue.replace(/Gujarat ka/g, "Baarish ka");
