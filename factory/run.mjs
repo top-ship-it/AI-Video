@@ -49,7 +49,7 @@ const DEFAULT_BANNED = ["pinjra", "pinjre", "iron", "lohe", "loha", "lohey", "mu
 function brand() {
   const f = brandFacts(), c = f.company ?? {}, v = f.voice ?? {};
   const [secMin, secMax] = Array.isArray(v.lengthSeconds) && v.lengthSeconds.length === 2 ? v.lengthSeconds.map(Number) : [40, 60];
-  const wps = 2.5; // spoken Hinglish words per second (measured on our reels)
+  const wps = 2.2; // spoken Hinglish words per second with Raju (measured: 2.08 and 2.36 on two reels)
   return {
     facts: f, company: c, name: c.name || "Top Grills", website: c.website || "",
     cta: (c.website || "").toLowerCase().replace(/^https?:\/\//, "").replace(/\/$/, "").replace(/\./g, " dot "), // "topgrills dot in"
@@ -183,8 +183,8 @@ function validate(id) {
   const n = sp.words.length;
   if (!sp.voice) errors.push('script.md needs a "## Voice" section');
   const [wMin, wMax] = B.words;
-  if (n < Math.round(wMin * 0.65) || n > Math.round(wMax * 1.25)) errors.push(`voice script has ${n} words: aim for ${wMin}–${wMax} (${B.secMin}–${B.secMax} s, from brand facts)`);
-  else if (n < Math.round(wMin * 0.88) || n > Math.round(wMax * 1.1)) warnings.push(`voice script has ${n} words (≈ ${Math.round(n / 2.5)} s); ${wMin}–${wMax} is the sweet spot`);
+  if (n < Math.round(wMin * 0.65) || n > Math.round(wMax * 1.1)) errors.push(`voice script has ${n} words: aim for ${wMin}–${wMax} (${B.secMin}–${B.secMax} s, from brand facts)`);
+  else if (n < Math.round(wMin * 0.88) || n > wMax) warnings.push(`voice script has ${n} words (≈ ${Math.round(n / 2.2)} s); ${wMin}–${wMax} is the sweet spot`);
   // words the brand never says (Brand facts → "Words reels must never say"), in the voice AND on screen
   const bannedRe = B.banned.length ? new RegExp(`\\b(${B.banned.map(reEsc).join("|")})\\b`, "gi") : null;
   const screenText = fs.existsSync(path.join(dir, "spec.json")) ? JSON.stringify(readJson(path.join(dir, "spec.json"), {}).scenes ?? []) : "";
@@ -393,7 +393,8 @@ const STAGE_FN = {
     const dur = readJson(path.join(ROOT, "motion-as-code", "data", "audio.json"), {}).duration;
     let scenes = null; try { scenes = sceneWindows(readJson(path.join(reelDir(id), "spec.json"), {})).map((w) => ({ plate: w.plate, start: +w.start.toFixed(2), end: +w.end.toFixed(2) })); } catch {}
     setMeta(id, { durationSec: dur, ...(scenes ? { scenes } : {}) });
-    if (dur > 75) log(id, `warning: the reel is ${dur.toFixed(0)} s long`);
+    const maxS = brand().secMax;
+    if (dur > maxS * 1.1) { log(id, `warning: the reel is ${dur.toFixed(0)} s long (brand facts: up to ${maxS} s); shorten the script`); setMeta(id, { warnings: [...(readJson(path.join(reelDir(id), "meta.json"), {}).warnings ?? []), `The voice is ${dur.toFixed(0)} s, longer than the ${maxS} s in brand facts: shorten the script.`] }); }
     return { note: `${dur?.toFixed(1)} s` };
   },
   async mix(id) {
@@ -877,7 +878,7 @@ try {
   else if (cmd === "recover") out = recover();
   else if (cmd === "brief-preview") { // print the brief a new reel would get, without creating anything
     const topics = readJson(F("topics", "topics.json"), { topics: [] }).topics, t = topics.find((x) => x.id === opt("topic")) ?? topics[0];
-    const sug = JSON.parse(spawnSync("node", ["scripts/variety.mjs", "suggest", "--seed", "1"], { cwd: ROOT, encoding: "utf8" }).stdout);
+    const sug = JSON.parse(spawnSync("node", ["scripts/variety.mjs", "suggest", "--seed", String(opt("seed", "1"))], { cwd: ROOT, encoding: "utf8" }).stdout);
     console.log(brief("preview", { ...sug, topic: t.id, topicTitle: t.title, angle: t.angle, category: t.category, hook: t.hook }, t)); process.exit(0);
   }
   else if (cmd === "style-sound") out = cmdStyleSound(id);

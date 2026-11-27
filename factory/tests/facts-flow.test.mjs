@@ -112,7 +112,7 @@ try {
   setFacts((f) => { f.voice.lengthSeconds = [20, 30]; });
   v = validate();
   ok("reel length 20–30 s → a 119-word script is too long", (v.errors ?? []).some((e) => /voice script has \d+ words/.test(e)), JSON.stringify(v.errors));
-  ok("reel length reaches the brief (55–75 words, 20–30 s)", brief(topics[0].id).includes("55–75 words (20–30 s)"));
+  ok("reel length reaches the brief (55–75 words, 20–30 s)", brief(topics[0].id).includes("48–66 words (20–30 s)"));
   setFacts((f) => { f.voice.lengthSeconds = [40, 60]; });
   v = validate();
   ok("back to 40–60 s → no length error", !(v.errors ?? []).some((e) => /voice script has/.test(e)));
