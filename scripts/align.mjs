@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import dotenv from "dotenv";
 import { ElevenLabsClient } from "@elevenlabs/elevenlabs-js";
+import { logUsage } from "./usage_log.mjs";
 dotenv.config({ path: ".env.local", quiet: true });
 
 const scriptPath = process.argv[2];
@@ -16,10 +17,15 @@ const keyWords = [...starred.matchAll(/\*([^*]+)\*/g)].flatMap((m) => m[1].split
 const text = starred.replace(/\*/g, "").replace(/\[[^\]]*\]/g, "").replace(/\s+/g, " ").trim();
 
 const client = new ElevenLabsClient({ apiKey: process.env.ELEVENLABS_API_KEY });
-const res = await client.forcedAlignment.create({
-  file: fs.createReadStream(path.join(dir, "voice.mp3")),
-  text,
-});
+fs.writeFileSync(path.join(dir, "alignment-request.json"), JSON.stringify({ at: new Date().toISOString(), service: "ElevenLabs forced alignment (word timing)", audio: "voice.mp3", chars: text.length, text }, null, 2));
+let res;
+try {
+  res = await client.forcedAlignment.create({ file: fs.createReadStream(path.join(dir, "voice.mp3")), text });
+} catch (e) {
+  logUsage({ service: "elevenlabs", kind: "word-timing", reel: path.basename(dir), chars: text.length, ok: false, error: String(e?.message ?? e).slice(0, 300) });
+  throw e;
+}
+logUsage({ service: "elevenlabs", kind: "word-timing", reel: path.basename(dir), chars: text.length, ok: true });
 const chars = res.characters;
 const alignment = {
   characters: chars.map((c) => c.text),

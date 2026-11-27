@@ -520,3 +520,9 @@ html.gl-glass .card, html.gl-glass .side { will-change: auto; }
 .modal::before, .modal::after { display: none !important; content: none !important; }
 .modal.reveal, .modal.reveal.in { opacity: 1 !important; transform: none !important; filter: none !important; }
 .modal:hover { background: rgba(252, 250, 246, 0.96) !important; border-color: rgba(255, 255, 255, 0.9) !important; }
+
+/* ---------- start / pause / stop ---------- */
+.control-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px; border-radius: 14px; background: rgba(255, 255, 255, 0.55); border: 1px solid rgba(40, 44, 50, 0.1); box-shadow: inset 0 1px 0 #fff; }
+.control-bar .chip { margin-right: 4px; }
+
+.seg.seg3 { grid-template-columns: repeat(3, 1fr); min-width: 300px; }

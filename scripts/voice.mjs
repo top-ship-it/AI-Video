@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import dotenv from "dotenv";
 import { ElevenLabsClient } from "@elevenlabs/elevenlabs-js";
+import { logUsage } from "./usage_log.mjs";
 
 dotenv.config({ path: ".env.local", quiet: true });
 
@@ -48,12 +49,21 @@ const modelArg = process.argv.find((a) => a.startsWith("--model="));
 const modelId = (modelArg ? modelArg.split("=")[1] : "") || process.env.ELEVENLABS_MODEL_ID || "eleven_v3";
 
 const client = new ElevenLabsClient({ apiKey });
-const res = await client.textToSpeech.convertWithTimestamps(voiceId, {
-  text,
-  modelId,
-  // 192 kbps needs Creator tier; 128 kbps works on every plan. Override with ELEVENLABS_OUTPUT_FORMAT.
-  outputFormat: process.env.ELEVENLABS_OUTPUT_FORMAT || "mp3_44100_128",
-});
+const reqDir = path.dirname(scriptPath), outputFormat = process.env.ELEVENLABS_OUTPUT_FORMAT || "mp3_44100_128";
+// the exact request, kept with the reel (dashboard → Usage & logs → Prompts)
+fs.writeFileSync(path.join(reqDir, "voice-request.json"), JSON.stringify({ at: new Date().toISOString(), service: "ElevenLabs text to speech", voiceId, modelId, outputFormat, chars: text.length, text }, null, 2));
+let res;
+try {
+  res = await client.textToSpeech.convertWithTimestamps(voiceId, {
+    text,
+    modelId,
+    // 192 kbps needs Creator tier; 128 kbps works on every plan. Override with ELEVENLABS_OUTPUT_FORMAT.
+    outputFormat,
+  });
+} catch (e) {
+  logUsage({ service: "elevenlabs", kind: "voice", reel: path.basename(reqDir), chars: text.length, voiceId, modelId, ok: false, error: String(e?.message ?? e).slice(0, 300) });
+  throw e;
+}
 
 const dir = path.dirname(scriptPath);
 const slug = path.basename(dir);
@@ -77,4 +87,5 @@ if (!/[\\/]factory[\\/]reels[\\/]/.test(path.resolve(dir))) {
 }
 
 const dur = a.characterEndTimesSeconds.at(-1) ?? 0;
+logUsage({ service: "elevenlabs", kind: "voice", reel: slug, chars: text.length, voiceId, modelId, ok: true, seconds: +dur.toFixed(1) });
 console.log(`Saved voice.mp3 (${dur.toFixed(1)} s) and alignment.json in ${dir}`);

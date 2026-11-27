@@ -8,6 +8,7 @@
 // Files: factory/runs/engine/<id>.json (run info), <id>.log (feed, one JSON event per line), scheduler.json.
 import path from 'node:path';
 import fs from 'node:fs';
+import { logUsage } from '../../scripts/usage_log.mjs';
 
 const ROOT = path.resolve(import.meta.dir, '..', '..');
 const F = (...p: string[]) => path.join(ROOT, 'factory', ...p);
@@ -246,30 +247,93 @@ function scheduleRetry(minutes: number): number | null {
   return at;
 }
 let watchdog: ReturnType<typeof setTimeout> | null = null;
+let watchdogDeadline = 0, watchdogRun: Run | null = null, watchdogMinutes = 0;
 /** Stop a run that takes far too long (a hung run would block the factory forever). */
-function startWatchdog(run: Run, minutes: number) {
+function startWatchdog(run: Run, minutes: number, ms = minutes * 60e3) {
   if (watchdog) clearTimeout(watchdog);
+  watchdogDeadline = Date.now() + ms; watchdogRun = run; watchdogMinutes = minutes;
   watchdog = setTimeout(() => {
     if (current?.run.id !== run.id) return;
     push(run, { kind: 'error', text: `Stopped: it took longer than ${minutes} minutes.` });
     stopRun(`Stopped automatically: it took longer than ${minutes} minutes.`);
-  }, minutes * 60e3);
+  }, ms);
 }
+
+// ------------------------------------------------------------------ pause / resume
+// Pause = hold the factory: nothing new starts (no scheduled run, no render) and a running RENDER is frozen in place
+// (Windows: every process of it is suspended, so it continues from the same frame on resume). A Claude run can't be
+// frozen safely in the middle of its conversation with Anthropic, so it finishes; nothing starts after it.
+const controlFile = path.join(DIR, 'control.json');
+type Paused = { at: string; frozen: boolean; pid?: number; reel?: string; watchdogLeft?: number };
+let paused: Paused | null = readJson<any>(controlFile, {}).paused ?? null;
+const saveControl = () => writeJson(controlFile, { paused });
+/** Freeze or unfreeze a process and all its children. */
+function freezeTree(pid: number, freeze: boolean): boolean {
+  if (process.platform !== 'win32') {
+    try { process.kill(-pid, freeze ? 'SIGSTOP' : 'SIGCONT'); return true; } catch { try { process.kill(pid, freeze ? 'SIGSTOP' : 'SIGCONT'); return true; } catch { return false; } }
+  }
+  const fn = freeze ? 'NtSuspendProcess' : 'NtResumeProcess';
+  const ps = `$ErrorActionPreference='SilentlyContinue'
+Add-Type -Name N -Namespace W -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr h); [DllImport("ntdll.dll")] public static extern int NtResumeProcess(IntPtr h);'
+$all = Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId
+$ids = [System.Collections.ArrayList]@(${pid}); $i = 0
+while ($i -lt $ids.Count) { foreach ($c in ($all | Where-Object { $_.ParentProcessId -eq $ids[$i] })) { [void]$ids.Add($c.ProcessId) }; $i++ }
+$n = 0
+foreach ($id in $ids) { try { $p = [System.Diagnostics.Process]::GetProcessById([int]$id); [void][W.N]::${fn}($p.Handle); $n++ } catch {} }
+"$n"`;
+  const r = Bun.spawnSync(['powershell', '-NoProfile', '-Command', ps], { stdout: 'pipe', stderr: 'pipe' });
+  return r.exitCode === 0 && Number(r.stdout.toString().trim()) > 0;
+}
+export function pauseFactory() {
+  if (paused) return { paused };
+  let frozen = false;
+  if (current?.run.kind === 'render' && current.proc.pid) {
+    frozen = freezeTree(current.proc.pid, true);
+    if (frozen) {
+      if (watchdog) { clearTimeout(watchdog); watchdog = null; }
+      push(current.run, { kind: 'warn', text: 'Paused: the render is frozen in place. Press Start to continue from the same frame.' });
+    }
+  } else if (current?.run.kind === 'claude') push(current.run, { kind: 'warn', text: 'Pause asked: Claude finishes this run, then nothing new starts until you press Start.' });
+  paused = { at: nowIso(), frozen, pid: frozen ? current?.proc.pid : undefined, reel: current?.run.reel, watchdogLeft: frozen ? Math.max(60e3, watchdogDeadline - Date.now()) : undefined };
+  saveControl();
+  return { paused };
+}
+export function resumeFactory() {
+  if (!paused) return { paused: null };
+  if (paused.frozen && paused.pid) {
+    freezeTree(paused.pid, false);
+    if (current?.run && current.proc.pid === paused.pid) {
+      push(current.run, { kind: 'info', text: 'Resumed.' });
+      startWatchdog(current.run, watchdogMinutes || 300, paused.watchdogLeft);
+      if (current.run.progress) current.run.progress.at = nowIso(); // the countdown continues from where it stopped
+    }
+  }
+  paused = null; saveControl();
+  setTimeout(tick, 500);
+  return { paused: null };
+}
+// a dashboard restart while a render was frozen: let it run on (it finishes by itself and sets the reel's status)
+if (paused?.frozen && paused.pid && alive(paused.pid)) { freezeTree(paused.pid, false); paused = { ...paused, frozen: false, pid: undefined }; saveControl(); }
 
 // Keep the laptop awake while the dashboard runs the schedule (a running program asking Windows not to go to sleep,
 // like a video player does; it changes no settings and ends when the dashboard closes). Closing the lid still sleeps.
-let awake: ReturnType<typeof Bun.spawn> | null = null;
-function keepAwake(on: boolean) {
-  if (process.platform !== 'win32') return;
-  if (on && !awake) {
-    const ps = "Add-Type -Name P -Namespace W -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint f);'; while ($true) { [W.P]::SetThreadExecutionState([uint32]2147483649) | Out-Null; Start-Sleep -Seconds 50 }";
-    awake = Bun.spawn(['powershell', '-NoProfile', '-WindowStyle', 'Hidden', '-Command', ps], { stdout: 'ignore', stderr: 'ignore' });
-  } else if (!on && awake) { try { awake.kill(); } catch {} awake = null; }
+let awake: ReturnType<typeof Bun.spawn> | null = null, awakeLevel = 0;
+/** level 0 = nothing, 1 = system stays on (idle), 2 = system + screen stay on (a run is active: on laptops with Modern
+ *  Standby the screen turning off would put the laptop to sleep in the middle of a render). Closing the lid still sleeps. */
+function keepAwake(level: number) {
+  if (process.platform !== 'win32' || level === awakeLevel) return;
+  if (awake) { try { awake.kill(); } catch {} awake = null; }
+  awakeLevel = level;
+  if (!level) return;
+  const flags = level === 2 ? 2147483651 : 2147483649; // ES_CONTINUOUS | ES_SYSTEM_REQUIRED (| ES_DISPLAY_REQUIRED)
+  const ps = `Add-Type -Name P -Namespace W -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint f);'; while ($true) { [W.P]::SetThreadExecutionState([uint32]${flags}) | Out-Null; Start-Sleep -Seconds 50 }`;
+  awake = Bun.spawn(['powershell', '-NoProfile', '-WindowStyle', 'Hidden', '-Command', ps], { stdout: 'ignore', stderr: 'ignore' });
 }
 process.on('exit', () => { try { awake?.kill(); } catch {} });
-export const keepAwakeOn = () => !!awake;
+export const keepAwakeOn = () => awakeLevel;
 
 export async function startClaude(trigger = 'manual'): Promise<Run> {
+  if (paused && trigger !== 'manual') throw new Error('The factory is paused.');
   if (PREVIEW) throw new Error('This is the design preview: it never runs Claude.');
   if (current) throw new Error(`Already running: ${current.run.kind === 'claude' ? 'Claude' : `render of ${current.run.reel}`}. Wait or press Stop.`);
   const bin = claudeBin();
@@ -294,6 +358,9 @@ export async function startClaude(trigger = 'manual'): Promise<Run> {
   delete env.ANTHROPIC_API_KEY; // plan mode never falls back to an API key
   if (apiKey) env.ANTHROPIC_API_KEY = apiKey; // API-key mode: Claude Code bills this key
   env.REEL_FACTORY_ENGINE = 'dashboard'; // tells run.mjs plan that this run comes from the dashboard
+  // the exact prompt and settings, kept with the run (dashboard → Usage & logs → Prompts)
+  const effort = settings().engine?.effort ?? 'high';
+  fs.writeFileSync(path.join(DIR, `${run.id}.prompt.md`), `<!-- Claude Code · ${run.trigger} · ${apiKey ? 'Claude API key' : 'Claude plan login'} · effort ${effort}${model ? ` · model ${model}` : ''} · ${nowIso()} -->\n${prompt}`);
   const proc = Bun.spawn(args, { cwd: ROOT, stdin: new Blob([prompt]), stdout: 'pipe', stderr: 'pipe', env });
   run.pid = proc.pid; save(run);
   current = { run, proc };
@@ -322,6 +389,10 @@ export async function startClaude(trigger = 'manual'): Promise<Run> {
         else if (ev.type === 'result') {
           run.summary = String(ev.result ?? '').trim().split('\n').filter(Boolean).pop()?.slice(0, 400); seen += ` ${ev.result ?? ''}`;
           run.turns = ev.num_turns; run.durationMs = ev.duration_ms;
+          const u = ev.usage ?? {};
+          (run as any).tokens = { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 };
+          (run as any).costUsd = typeof ev.total_cost_usd === 'number' ? +ev.total_cost_usd.toFixed(4) : undefined;
+          (run as any).model = ev.modelUsage ? Object.keys(ev.modelUsage).join(', ') : undefined;
           if (ev.is_error || ev.subtype !== 'success') run.error = `Claude stopped: ${ev.subtype ?? 'error'}`;
           push(run, { kind: ev.is_error ? 'error' : 'done', text: run.error ?? run.summary ?? 'Finished.' });
         }
@@ -353,6 +424,8 @@ export async function startClaude(trigger = 'manual'): Promise<Run> {
     } else if (!(fs.existsSync(reportFile) && fs.statSync(reportFile).size > reportBefore)) {
       report(`Claude finished but wrote no report. Its last words: ${run.summary ?? '(none)'}`);
     }
+    logUsage({ service: 'claude', kind: 'run', id: run.id, trigger: run.trigger, ok: run.status === 'done', status: run.status, turns: run.turns ?? 0, tools,
+      durationSec: run.durationMs ? Math.round(run.durationMs / 1000) : undefined, tokens: (run as any).tokens, costUsd: (run as any).costUsd, auth: apiKey ? 'api-key' : 'plan', ...(run.error ? { error: run.error } : {}) });
     save(run); current = null; statusCache = null;
     setTimeout(tick, 2000); // a render may now be waiting
   });
@@ -417,6 +490,7 @@ export function startRender(reel: string, trigger = 'worker'): Run {
 export function stopRun(reason = 'Stopped from the dashboard.') {
   if (!current) throw new Error('Nothing is running.');
   const { run, proc } = current;
+  if (paused?.frozen && paused.pid === proc.pid) { freezeTree(proc.pid, false); paused = { ...paused, frozen: false, pid: undefined }; saveControl(); }
   run.status = 'stopped'; run.error = reason;
   if (process.platform === 'win32') Bun.spawnSync(['taskkill', '/PID', String(proc.pid), '/T', '/F']); // also its renderer / browser children
   else { try { process.kill(-proc.pid!, 'SIGTERM'); } catch { proc.kill(); } }
@@ -446,6 +520,8 @@ export function tick() {
   const s = settings(), a = s.automation ?? {};
   try {
     writeJson(path.join(DIR, 'heartbeat.json'), { at: nowIso(), pid: process.pid }); // "the dashboard is up and renders"
+    if (s.engine?.keepAwake !== false && current && !paused?.frozen) keepAwake(2);
+    if (paused) return; // held: no render, no scheduled run until Start
     // 1. renders Claude approved run even when automation is paused: the owner (or Claude) asked for them
     if (!current && !factoryBusy()) {
       const reels = fs.readdirSync(F('reels')).filter((d) => !d.startsWith('_'));
@@ -454,7 +530,8 @@ export function tick() {
       if (q) { startRender(q, 'worker'); return; }
     }
     // 2. the scheduled Claude run
-    keepAwake(a.runner === 'dashboard' && !!a.enabled && s.engine?.keepAwake !== false);
+    const want = s.engine?.keepAwake !== false;
+    keepAwake(!want ? 0 : current && !(paused?.frozen) ? 2 : a.runner === 'dashboard' && a.enabled ? 1 : 0);
     if (a.runner !== 'dashboard' || !a.enabled || current || factoryBusy()) return;
     const st = readJson<any>(schedFile, {});
     const now = Date.now();
@@ -489,7 +566,7 @@ export function engineState() {
     runner: a.runner ?? 'claude-app', enabled: !!a.enabled,
     nextRun: a.runner === 'dashboard' && a.enabled ? nextSlot()?.toISOString() ?? null : null,
     renderQueue: queued, factoryBusy: factoryBusy(), history,
-    keepAwake: keepAwakeOn(), retryAt: readJson<any>(schedFile, {}).retryAt ?? null,
+    keepAwake: keepAwakeOn(), retryAt: readJson<any>(schedFile, {}).retryAt ?? null, paused,
   };
 }
 export function feed(id: string, since = 0) {

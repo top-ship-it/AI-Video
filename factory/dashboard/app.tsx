@@ -8,6 +8,7 @@ startGlass(); // real refractive glass (falls back to the CSS glass without WebG
 import { Engine } from './engine-page';
 import { AccountMenu, AuthGate } from './auth-page';
 import { Facts } from './facts-page';
+import { Logs } from './logs-page';
 import { Automation, Keys, Library, Overview, ReelPage, StyleClone, Templates, Topics, Variety } from './pages';
 
 const NAV: { id: string; label: string; icon: keyof typeof I }[] = [
@@ -20,6 +21,7 @@ const NAV: { id: string; label: string; icon: keyof typeof I }[] = [
   { id: 'facts', label: 'Brand facts', icon: 'shield' },
   { id: 'engine', label: 'Claude engine', icon: 'bolt' },
   { id: 'automation', label: 'Automation', icon: 'gear' },
+  { id: 'logs', label: 'Usage & logs', icon: 'clock' },
   { id: 'keys', label: 'API keys', icon: 'key' },
 ];
 
@@ -50,6 +52,7 @@ function App() {
       case 'facts': return <Facts />;
       case 'engine': return <Engine />;
       case 'automation': return <Automation />;
+      case 'logs': return <Logs />;
       case 'keys': return <Keys />;
       default: return <Overview go={go} />;
     }

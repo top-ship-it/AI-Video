@@ -3,6 +3,33 @@ import React, { useEffect, useRef, useState } from 'react';
 import { api, copy, fmtDate, I, RenderProgress, Spinner, Status, useApi, useConfirm, useToast } from './ui';
 import { Head } from './pages';
 
+/** Start / Pause / Stop for the whole factory, with its state. Used on the Overview and the Claude engine page. */
+export function ControlBar() {
+  const { data, reload } = useApi<any>('/engine', 4000);
+  const toast = useToast(); const confirm = useConfirm();
+  const [busy, setBusy] = useState(false);
+  if (!data) return null;
+  const cur = data.current, paused = data.paused;
+  const act = async (fn: () => Promise<any>, ok: string) => { setBusy(true); try { await fn(); toast(ok); } catch (e) { toast((e as Error).message, 'err'); } setBusy(false); reload(); };
+  const state = paused ? (paused.frozen ? `Paused · render of ${paused.reel} frozen` : cur ? 'Pausing after this Claude run' : 'Paused')
+    : cur ? (cur.kind === 'claude' ? 'Running · Claude is working' : `Running · rendering ${cur.reel}`) : data.enabled ? 'Idle · waiting for the next run' : 'Automation off';
+  const cls = paused ? 'warn' : cur ? 'ok' : data.enabled ? 'info' : 'bad';
+  const start = () => paused ? act(() => api('/engine/resume', { body: {} }), 'Resumed') : act(() => api('/engine/run', { body: {} }), 'Claude started');
+  const pause = async () => {
+    if (cur?.kind === 'claude' && !(await confirm({ title: 'Pause the factory?', text: 'Claude finishes the step it is on (it cannot be frozen mid-conversation). After that nothing new starts until you press Start.', ok: 'Pause' }))) return;
+    act(() => api('/engine/pause', { body: {} }), cur?.kind === 'render' ? 'Render frozen. Press Start to continue.' : 'Factory paused');
+  };
+  const stop = async () => { if (await confirm({ title: 'Stop the current run?', text: cur?.kind === 'render' ? 'The render stops and has to start again from the beginning later. Use Pause to keep its progress.' : 'Claude stops now. Finished work is kept.', ok: 'Stop', danger: true })) act(() => api('/engine/stop', { body: {} }), 'Stopped'); };
+  return (
+    <div className="control-bar">
+      <span className={`chip ${cls}`}>{state}</span>
+      <button className="btn sm primary" disabled={busy || (!paused && !!cur)} onClick={start} title={paused ? 'Resume' : 'Start the factory now'}><I.play /> {paused ? 'Resume' : 'Start'}</button>
+      <button className="btn sm" disabled={busy || !!paused} onClick={pause} title="Pause"><span style={{ fontWeight: 900 }}>❚❚</span> Pause</button>
+      <button className="btn sm danger" disabled={busy || !cur} onClick={stop} title="Stop the current run"><span style={{ fontWeight: 900 }}>■</span> Stop</button>
+    </div>
+  );
+}
+
 const KIND: Record<string, { ico: string; cls: string }> = {
   info: { ico: '•', cls: 'dim' }, text: { ico: '✦', cls: '' }, tool: { ico: '›', cls: 'mono muted' }, log: { ico: '·', cls: 'mono dim' },
   warn: { ico: '!', cls: 'warn' }, error: { ico: '✕', cls: 'bad' }, done: { ico: '✓', cls: 'ok' },
@@ -60,8 +87,7 @@ export function Engine() {
   return (
     <>
       <Head title="Claude engine" sub="Claude Code works for you in the background, on your own Claude plan. No API key needed."
-        right={cur ? <button className="btn danger" disabled={busy} onClick={stop}><I.x /> Stop</button>
-          : <button className="btn primary" disabled={busy || !ready} onClick={runNow}><I.bolt /> Run now</button>} />
+        right={<ControlBar />} />
       <div className="grid g3">
         <div className="card">
           <h3><I.shield /> Claude Code</h3>
@@ -120,7 +146,7 @@ export function Engine() {
         <div className="card span2">
           <h3>{cur ? <><span className="pulse" /> Live: {cur.kind === 'claude' ? 'Claude is working' : `rendering ${cur.reel}`}</> : <><I.eye /> Activity</>}
             <small>{shownRun ? `${shownRun.kind === 'claude' ? 'Claude' : 'Render'} · ${fmtDate(shownRun.startedAt)} · ${dur(shownRun.startedAt, shownRun.endedAt)}` : ''}</small></h3>
-          {cur?.kind === 'render' && <div style={{ marginBottom: 12 }}><RenderProgress p={cur.progress} title={`Rendering ${cur.reel}`} /></div>}
+          {cur?.kind === 'render' && <div style={{ marginBottom: 12 }}><RenderProgress p={cur.progress} title={`Rendering ${cur.reel}`} paused={!!data.paused?.frozen} /></div>}
           {shown ? <Feed key={shown} id={shown} live={cur?.id === shown} /> : <EmptyEngine ready={ready} />}
           {shownRun?.summary && !cur && <div className="note" style={{ marginTop: 12 }}>{shownRun.summary}</div>}
           {shownRun?.error && !cur && <div className="note warn" style={{ marginTop: 12 }}>{shownRun.error}</div>}

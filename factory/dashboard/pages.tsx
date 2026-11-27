@@ -1,5 +1,6 @@
 // Dashboard pages.
 import React, { useEffect, useRef, useState } from 'react';
+import { ControlBar } from './engine-page';
 import { api, copy, Empty, Field, fmtDate, I, media, Modal, RenderProgress, Spinner, Status, statusLabel, Toggle, useApi, useConfirm, useToast } from './ui';
 
 export type Go = (route: string) => void;
@@ -41,7 +42,7 @@ export function Overview({ go }: { go: Go }) {
   };
   return (
     <>
-      <Head title="Overview" sub="Your Top Grills reel factory at a glance." right={<button className="btn primary" onClick={queueNow} disabled={busy}><I.bolt /> Make a reel now</button>} />
+      <Head title="Overview" sub="Your Top Grills reel factory at a glance." right={<div className="row"><ControlBar />{<button className="btn primary" onClick={queueNow} disabled={busy}><I.bolt /> Make a reel now</button>}</div>} />
       {(data.todo?.length > 0 || data.lastReport) && <div className="grid g2" style={{ marginBottom: 18 }}>
         <div className="card">
           <h3><I.inbox /> Your to-do <small>{data.todo?.filter((t: any) => t.kind !== 'info').length ?? 0}</small></h3>
@@ -110,7 +111,7 @@ export function Overview({ go }: { go: Go }) {
         <Disk />
         <div className="card span2">
           <h3><I.list /> Queue <small>{data.queue.length} waiting</small></h3>
-          {data.engineCurrent?.kind === 'render' && <div style={{ marginBottom: 12 }}><RenderProgress p={data.engineCurrent.progress} title={`Rendering “${data.engineCurrent.reel}”`} /></div>}
+          {data.engineCurrent?.kind === 'render' && <div style={{ marginBottom: 12 }}><RenderProgress p={data.engineCurrent.progress} title={`Rendering “${data.engineCurrent.reel}”`} paused={!!data.paused?.frozen} /></div>}
           {data.current && !(data.engineCurrent?.kind === 'render') && <RunSteps run={data.current} />}
           {data.queue.length ? (
             <div className="stack">{data.queue.map((q: any, i: number) => <div key={i} className="row between"><span><b>{jobLabel(q)}</b> <span className="muted">· {fmtDate(q.requestedAt)}</span></span><Status s={q.status} /></div>)}</div>

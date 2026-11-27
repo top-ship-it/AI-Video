@@ -8,7 +8,9 @@ import path from 'node:path';
 import fs from 'node:fs';
 import dashboard from './index.html';
 import * as auth from './auth';
-import { cancelLogin, claudeStatus, engineState, feed, loginState, logout, startClaude, startLogin, startRender, stopRun, submitLoginCode } from './engine';
+import { logUsage } from '../../scripts/usage_log.mjs';
+import { logsApi } from './logs';
+import { cancelLogin, claudeStatus, engineState, feed, loginState, logout, pauseFactory, resumeFactory, startClaude, startLogin, startRender, stopRun, submitLoginCode } from './engine';
 
 const ROOT = path.resolve(import.meta.dir, '..', '..'); // D:\AI Video
 const F = (...p: string[]) => path.join(ROOT, 'factory', ...p);
@@ -142,6 +144,7 @@ async function elevenStatus(force = false, keyOverride?: string) {
   if (!key) return { ok: false, error: 'No ElevenLabs key saved' };
   try {
     const r = await fetch('https://api.elevenlabs.io/v1/user/subscription', { headers: { 'xi-api-key': key } });
+    logUsage({ service: 'elevenlabs', kind: 'credit-check', source: 'dashboard', ok: r.ok, ...(r.ok ? {} : { error: `HTTP ${r.status}` }) });
     if (!r.ok) return { ok: false, error: r.status === 401 ? 'Key rejected by ElevenLabs (401)' : `ElevenLabs answered ${r.status}` };
     const s: any = await r.json();
     const data = {
@@ -342,7 +345,7 @@ async function api(req: Request, url: URL): Promise<Response> {
         waiting: reels.filter((r: any) => ['ready', 'needs-voice'].includes(r.status)).length,
         topicsNew: topics.filter((t: any) => t.status === 'new' || t.status === 'pinned').length,
       },
-      queue, current, engineCurrent: engineState().current,
+      queue, current, engineCurrent: engineState().current, paused: engineState().paused,
       eleven: await elevenStatus(),
       todo: await todoList(reels),
       lastReport: lastReport(),
@@ -488,6 +491,8 @@ async function api(req: Request, url: URL): Promise<Response> {
   if (p === '/engine' && m === 'GET') return json({ ...engineState(), claude: await claudeStatus(url.searchParams.has('refresh')), login: loginState(), auth: readJson<any>(F('settings.json'), {}).engine?.auth ?? 'plan', hasApiKey: !!getEnv('ANTHROPIC_API_KEY') });
   if (p === '/engine/run' && m === 'POST') { try { return json(await startClaude('manual')); } catch (e) { return bad((e as Error).message, 409); } }
   if (p === '/engine/render' && m === 'POST') { const b = await body(); try { return json(startRender(String(b.reel ?? ''), 'manual')); } catch (e) { return bad((e as Error).message, 409); } }
+  if (p === '/engine/pause' && m === 'POST') return json(pauseFactory());
+  if (p === '/engine/resume' && m === 'POST') return json(resumeFactory());
   if (p === '/engine/stop' && m === 'POST') { try { return json(stopRun()); } catch (e) { return bad((e as Error).message, 409); } }
   if (p === '/engine/login' && m === 'POST') { try { return json(await startLogin()); } catch (e) { return bad((e as Error).message, 409); } }
   if (p === '/engine/login/code' && m === 'POST') { const b = await body(); try { return json(submitLoginCode(b.code)); } catch (e) { return bad((e as Error).message, 400); } }
@@ -502,6 +507,7 @@ async function api(req: Request, url: URL): Promise<Response> {
   }
   if (p === '/startup' && m === 'GET') return json(startup());
   if (p === '/startup' && m === 'POST') { const b = await body(); return json(startup(!!b.on)); }
+  if (p.startsWith('/logs/') && m === 'GET') return json(logsApi(p.slice(6), url));
   if (p === '/eleven' && m === 'GET') return json(await elevenStatus(url.searchParams.has('refresh')));
 
   return bad('Unknown API route', 404);

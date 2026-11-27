@@ -20,6 +20,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { FONT_PAIRS, LOOKS, musicFor } from "../scripts/variety.mjs";
 import { soundProfile } from "../scripts/audio_profile.mjs";
+import { logUsage } from "../scripts/usage_log.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 process.chdir(ROOT);
@@ -472,8 +473,9 @@ const STAGE_FN = {
       r = await run(id, BUN, ["scripts/render.ts", "video", "--url", url, "--workers", "1", ...extra, "--out", fresh], { cwd: APP });
       if (/SCENE ERRORS/.test(r.out)) { try { fs.rmSync(fresh, { force: true }); } catch {} throw new Error(`a scene failed to load: ${(r.out.split("SCENE ERRORS:")[1] ?? "").trim().split("\n")[0]}`); }
       if (r.code === 0 && fs.existsSync(fresh)) { fs.renameSync(fresh, master); break; }
-      const gpu = /fence wait failed|CONTEXT_LOST|context lost/i.test(r.out);
-      log(id, `render attempt ${attempt} failed${gpu ? " (GPU reset)" : ""}`);
+      // GPU resets, and the browser connection dropping when the laptop slept, are transient: try again
+      const gpu = /fence wait failed|CONTEXT_LOST|context lost|websocket closed|Target (page, context or browser )?closed|Browser has been closed|socket hang up/i.test(r.out);
+      log(id, `render attempt ${attempt} failed${gpu ? " (GPU reset or sleep, retrying)" : ""}`);
       if (!gpu || attempt === 3) {
         const why = r.out.split("\n").map((l) => l.trim()).filter((l) => /error|failed/i.test(l) && !/Failed to load resource/.test(l)).pop() ?? r.out.trim().split("\n").slice(-3).join(" ");
         throw new Error(`render failed: ${why}`);
@@ -542,7 +544,11 @@ async function elevenCredits() {
   const env = fs.existsSync(".env.local") ? fs.readFileSync(".env.local", "utf8") : "";
   const key = env.match(/^ELEVENLABS_API_KEY=(.+)$/m)?.[1]?.trim();
   if (!key) return null;
-  try { const r = await fetch("https://api.elevenlabs.io/v1/user/subscription", { headers: { "xi-api-key": key } }); if (!r.ok) return null; const s = await r.json(); return { left: s.character_limit - s.character_count }; } catch { return null; }
+  try {
+    const r = await fetch("https://api.elevenlabs.io/v1/user/subscription", { headers: { "xi-api-key": key } });
+    logUsage({ service: "elevenlabs", kind: "credit-check", source: "factory", ok: r.ok, ...(r.ok ? {} : { error: `HTTP ${r.status}` }) });
+    if (!r.ok) return null; const s = await r.json(); return { left: s.character_limit - s.character_count };
+  } catch (e) { logUsage({ service: "elevenlabs", kind: "credit-check", source: "factory", ok: false, error: String(e?.message ?? e) }); return null; }
 }
 
 // ------------------------------------------------------------------ commands
