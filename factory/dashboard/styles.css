@@ -492,3 +492,8 @@ a { color: var(--accent-2); }
 .reel-card:hover .phone { box-shadow: 0 22px 44px rgba(40, 32, 18, 0.28), 0 0 0 1px rgba(168, 129, 63, 0.35); }
 .stills img:hover { box-shadow: 0 10px 24px rgba(40, 32, 18, 0.25); }
 .reel-card .t { color: var(--text); }
+
+/* smooth scrolling with the WebGL glass: no CSS blurs on top of the canvas (they were redrawn on every scroll step) */
+html.gl-glass .btn, html.gl-glass .chip, html.gl-glass .input, html.gl-glass .select, html.gl-glass .textarea,
+html.gl-glass .nav, html.gl-glass .seg, html.gl-glass .todo, html.gl-glass .copy-line { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+html.gl-glass .card, html.gl-glass .side { will-change: auto; }

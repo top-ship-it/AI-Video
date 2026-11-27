@@ -4,6 +4,7 @@
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 document.addEventListener('pointermove', (e) => {
+  if (document.documentElement.classList.contains('gl-glass')) return; // the WebGL glass draws its own cursor light
   const el = (e.target as HTMLElement | null)?.closest?.('.card, .btn') as HTMLElement | null;
   if (!el) return;
   const r = el.getBoundingClientRect();

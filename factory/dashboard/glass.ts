@@ -136,20 +136,56 @@ export function startGlass(): boolean {
   collect();
 
   let mx = -999, my = -999;
-  window.addEventListener('pointermove', (e) => { mx = e.clientX; my = e.clientY; }, { passive: true });
+  // while anything moves (scroll, mouse, resize) the glass is redrawn on EVERY frame, so it stays glued to the cards;
+  // when the page is still it only redraws ~20 times a second for the slow light on the cables
+  let busyUntil = 0;
+  const wake = () => { busyUntil = performance.now() + 450; };
+  window.addEventListener('pointermove', (e) => { mx = e.clientX; my = e.clientY; wake(); }, { passive: true });
+  for (const ev of ['scroll', 'wheel', 'touchmove', 'keydown']) window.addEventListener(ev, wake, { passive: true, capture: true });
   const rects = new Float32Array(MAX * 4), params = new Float32Array(MAX * 4);
   let dpr = 1, W = 0, H = 0;
   const resize = () => {
-    dpr = Math.min(window.devicePixelRatio || 1, 1.5); W = innerWidth; H = innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 1.25); W = innerWidth; H = innerHeight; wake();
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     gl.viewport(0, 0, canvas.width, canvas.height);
   };
   window.addEventListener('resize', resize); resize();
 
+  // Smooth wheel scrolling, done in the same frame as the glass: the page and the glass move together (a browser
+  // scrolls on its own thread, which would let the glass trail one frame behind the cards). Boxes that scroll by
+  // themselves (activity feed, dialogs, tables), keyboard, scrollbar and touch scrolling stay native.
+  let target = scrollY, cur = scrollY, gliding = false;
+  const scrollsItself = (el: Element | null, dy: number) => {
+    for (let e = el; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+      const st = getComputedStyle(e);
+      if (!/(auto|scroll)/.test(st.overflowY) || e.scrollHeight <= e.clientHeight + 1) continue;
+      if ((dy < 0 && e.scrollTop > 0) || (dy > 0 && e.scrollTop + e.clientHeight < e.scrollHeight - 1)) return true;
+    }
+    return false;
+  };
+  if (!reduce) window.addEventListener('wheel', (e) => {
+    if (e.ctrlKey || e.defaultPrevented || Math.abs(e.deltaX) > Math.abs(e.deltaY) || scrollsItself(e.target as Element, e.deltaY)) return;
+    if (document.querySelector('.modal-bg')) return; // a dialog is open: leave the page alone
+    e.preventDefault();
+    const dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * innerHeight : e.deltaY;
+    if (!gliding) { cur = scrollY; target = scrollY; }
+    target = Math.max(0, Math.min(document.documentElement.scrollHeight - innerHeight, target + dy));
+    gliding = true; wake();
+  }, { passive: false });
+  // scrollbar / keyboard / links moved the page: follow it
+  window.addEventListener('scroll', () => { if (!gliding) { cur = target = scrollY; } }, { passive: true });
+
   const t0 = performance.now(); let last = 0;
   const frame = (now: number) => {
     requestAnimationFrame(frame);
-    if (document.hidden || now - last < 33) return; // ~30 fps is plenty for glass
+    if (document.hidden) return;
+    if (gliding) {
+      cur += (target - cur) * 0.2;
+      if (Math.abs(target - cur) < 0.6) { cur = target; gliding = false; }
+      window.scrollTo(0, cur); wake();
+    }
+    const settling = items.some((it) => Math.abs(it.hover - Math.round(it.hover)) > 0.01 || Math.abs(it.alpha - Math.round(it.alpha)) > 0.01);
+    if (now >= busyUntil && !settling && now - last < 50) return;
     last = now;
     let n = 0;
     for (const it of items) {
