@@ -41,6 +41,25 @@ const args = process.argv.slice(2);
 const flag = (n) => args.includes(`--${n}`);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
 const settings = () => readJson(F("settings.json"), {});
+/** Brand facts (REEL_FACTS_FILE lets tests use a copy). */
+const FACTS_FILE = process.env.REEL_FACTS_FILE || F("brand", "facts.json");
+const brandFacts = () => readJson(FACTS_FILE, {});
+const DEFAULT_BANNED = ["pinjra", "pinjre", "iron", "lohe", "loha", "lohey", "mumbai"];
+/** Everything a reel takes from the brand facts, with safe defaults. */
+function brand() {
+  const f = brandFacts(), c = f.company ?? {}, v = f.voice ?? {};
+  const [secMin, secMax] = Array.isArray(v.lengthSeconds) && v.lengthSeconds.length === 2 ? v.lengthSeconds.map(Number) : [40, 60];
+  const wps = 2.5; // spoken Hinglish words per second (measured on our reels)
+  return {
+    facts: f, company: c, name: c.name || "Top Grills", website: c.website || "",
+    cta: (c.website || "").toLowerCase().replace(/^https?:\/\//, "").replace(/\/$/, "").replace(/\./g, " dot "), // "topgrills dot in"
+    language: v.language || "Hinglish (Roman script)", tone: v.tone || "",
+    secMin, secMax, words: [Math.round(secMin * wps * 1.1), Math.round(secMax * wps)], // sweet spot
+    banned: [...new Set([...(Array.isArray(f.bannedWords) ? f.bannedWords : DEFAULT_BANNED)].map((x) => String(x).trim().toLowerCase()).filter(Boolean))],
+    ticker: Array.isArray(f.ticker) && f.ticker.length ? f.ticker.map((x) => String(x).toUpperCase()).join("   ·   ") + "   ·   " : null,
+  };
+}
+const reEsc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const reelDir = (id) => F("reels", id);
 
 function log(id, msg) {
@@ -156,24 +175,28 @@ function scriptParts(id) {
 // ------------------------------------------------------------------ validation
 function validate(id) {
   const dir = reelDir(id), errors = [], warnings = [];
-  const facts = readJson(F("brand", "facts.json"), {});
+  const B = brand(), facts = B.facts;
   if (!fs.existsSync(path.join(dir, "script.md"))) errors.push("script.md is missing");
   if (!fs.existsSync(path.join(dir, "spec.json"))) errors.push("spec.json is missing");
   if (errors.length) return { errors, warnings };
   const sp = scriptParts(id);
   const n = sp.words.length;
   if (!sp.voice) errors.push('script.md needs a "## Voice" section');
-  if (n < 70 || n > 185) errors.push(`voice script has ${n} words: aim for 110–150 (40–60 s)`);
-  else if (n < 95 || n > 165) warnings.push(`voice script has ${n} words (≈ ${Math.round(n / 2.45)} s); 110–150 is the sweet spot`);
-  const banned = sp.voice.match(/\b(pinjra|pinjre|iron|lohe|loha|lohey|mumbai)\b/gi);
-  if (banned) errors.push(`banned words in the script: ${[...new Set(banned.map((x) => x.toLowerCase()))].join(", ")} (see brand rules)`);
+  const [wMin, wMax] = B.words;
+  if (n < Math.round(wMin * 0.65) || n > Math.round(wMax * 1.25)) errors.push(`voice script has ${n} words: aim for ${wMin}–${wMax} (${B.secMin}–${B.secMax} s, from brand facts)`);
+  else if (n < Math.round(wMin * 0.88) || n > Math.round(wMax * 1.1)) warnings.push(`voice script has ${n} words (≈ ${Math.round(n / 2.5)} s); ${wMin}–${wMax} is the sweet spot`);
+  // words the brand never says (Brand facts → "Words reels must never say"), in the voice AND on screen
+  const bannedRe = B.banned.length ? new RegExp(`\\b(${B.banned.map(reEsc).join("|")})\\b`, "gi") : null;
+  const screenText = fs.existsSync(path.join(dir, "spec.json")) ? JSON.stringify(readJson(path.join(dir, "spec.json"), {}).scenes ?? []) : "";
+  const banned = bannedRe ? [...(sp.voice.match(bannedRe) ?? []), ...(screenText.match(bannedRe) ?? [])] : null;
+  if (banned?.length) errors.push(`banned words in the script: ${[...new Set(banned.map((x) => x.toLowerCase()))].join(", ")} (see brand rules)`);
   // never Gujarat or any city / service area (owner, 27 Nov 2026): in the voice and in the on-screen text
   const PLACES = /\b(gujarat|gujrat|gujarati|mumbai|bombay|surat|ahmedabad|amdavad|gandhinagar|vadodara|baroda|rajkot|morbi|navsari|gift city)\b/gi;
   const placeHits = [...(sp.voice.match(PLACES) ?? []), ...((fs.existsSync(path.join(dir, "spec.json")) ? JSON.stringify(readJson(path.join(dir, "spec.json"), {}).scenes ?? []) : "").match(PLACES) ?? [])];
   if (placeHits.length) errors.push(`places are not allowed in reels: ${[...new Set(placeHits.map((x) => x.toLowerCase()))].join(", ")} (never mention Gujarat or any city)`);
   const digits = sp.voice.replace(/SS\s?3[01][46]/gi, "").match(/\d[\d.,]*/g);
   if (digits) warnings.push(`digits in the voice script (${digits.join(", ")}): write numbers as Hindi words so the voice says them the Indian way`);
-  if (!/top\s*grills/i.test(sp.voice)) warnings.push("the voice never says “Top Grills”");
+  if (!bare(sp.voice).includes(bare(B.name))) warnings.push(`the voice never says “${B.name}”`);
   if (!sp.caption) warnings.push('no "## Caption" section: post.md will have no caption text');
   if (!sp.ytTitle) warnings.push('no "## YouTube title" section (YouTube Shorts title)');
   if (!sp.alt) warnings.push('no "## Alt text" section (Instagram accessibility text)');
@@ -219,7 +242,7 @@ function validate(id) {
     }
   }
   // contact block always from brand facts
-  const c = facts.company ?? {};
+  const c = B.company;
   const contact = { phone: c.phone, phoneLabel: c.phoneLabel, instagram: c.instagram, website: c.website };
   if (JSON.stringify(spec.contact) !== JSON.stringify(contact)) { spec.contact = contact; writeJson(path.join(dir, "spec.json"), spec); warnings.push("contact block set from brand facts"); }
   // variety
@@ -348,7 +371,12 @@ const STAGE_FN = {
     const r = await run(id, "node", ["scripts/mac_data.mjs", path.join("factory", "reels", id)]);
     if (r.code !== 0) throw new Error(`timing data failed: ${r.out.trim().split("\n").pop()}`);
     const engSpec = readJson(path.join(reelDir(id), "spec.json"), {});
-    if (logoOverlay(id)) engSpec.brand = ""; // the logo sits in that corner instead of the small "brand" text
+    const B = brand();
+    engSpec.brand = logoOverlay(id) ? "" : B.name.toUpperCase(); // the logo sits in that corner instead of the brand text
+    if (!engSpec.ticker && B.ticker) engSpec.ticker = B.ticker;     // scrolling facts line from Brand facts → Ticker
+    // the last screen always shows the CURRENT contact details (also when a run skips the check step)
+    engSpec.contact = { phone: B.company.phone, phoneLabel: B.company.phoneLabel, instagram: B.company.instagram, website: B.company.website };
+    for (const sc of engSpec.scenes ?? []) if (sc.plate === "outro") sc.params = { title: B.name.toUpperCase(), ...(sc.params ?? {}) };
     // variety picks from recipe.json if the spec didn't copy them: style pack, or font pair + look
     const recipe = readJson(path.join(reelDir(id), "recipe.json"), {});
     if (engSpec.style === undefined && recipe.style) engSpec.style = recipe.style;
@@ -452,10 +480,10 @@ const STAGE_FN = {
     }
     for (const f of ["instagram.mp4", "youtube.mp4", "poster.jpg"]) fs.renameSync(tmp(f), path.join(dir, f));
     // post.md: caption from the script + contact + hashtags + credits
-    const sp = scriptParts(id), facts = readJson(F("brand", "facts.json"), {}), c = facts.company ?? {};
+    const sp = scriptParts(id), B = brand(), facts = B.facts, c = B.company;
     const spec = readJson(path.join(dir, "spec.json"), {});
     const track = readJson(F("music", "library.json"), { tracks: [] }).tracks.find((t) => t.file === spec.music);
-    const tags = (sp.hashtags.match(/#[\p{L}\p{N}_]+/gu) ?? ["#invisiblegrill", "#balconysafety", "#ss316", "#homesafety", "#topgrills"]).slice(0, 5);
+    const tags = (sp.hashtags.match(/#[\p{L}\p{N}_]+/gu) ?? ["#invisiblegrill", "#balconysafety", "#ss316", "#homesafety", `#${bare(B.name)}`]).slice(0, 5);
     const post = [`# ${spec.title ?? id}`, "", "## Instagram caption", (sp.caption || spec.title || "").trim(), "",
       `📞 ${c.phone} (${c.phoneLabel ?? "Call / WhatsApp"})`, `🌐 ${c.website}`, `📸 ${c.instagram}`, "", tags.join(" "), "",
       "## Instagram alt text", (sp.alt || `${spec.title ?? id}: ${c.name ?? ""} invisible grills, explained.`).trim(), "",
@@ -563,10 +591,10 @@ function photosByUse(photos) {
 }
 
 function brief(id, r, topic) {
-  const facts = readJson(F("brand", "facts.json"), {});
+  const B = brand(), facts = B.facts;
   const cat = readJson(F("templates", "catalog.json"), { templates: [], photos: [] });
   const pick = (k) => facts.product?.[k] ?? facts.pricing?.[k] ?? facts.company?.[k] ?? facts[k];
-  const allowed = (topic.facts ?? []).map((k) => `- ${k}: ${JSON.stringify(pick(k))}`).join("\n");
+  const allowed = (topic.facts ?? []).map((k) => pick(k) === undefined ? `- ${k}: (MISSING in brand facts: do not use this fact)` : `- ${k}: ${JSON.stringify(pick(k))}`).join("\n");
   const plan = r.scenes.map((p, i) => {
     const t = cat.templates.find((x) => x.id === p) ?? {};
     return `${i + 1}. **${p}**: ${t.use ?? ""}\n   params: ${t.params ?? ""}\n   example: \`${JSON.stringify(t.example ?? {})}\``;
@@ -598,9 +626,10 @@ ${photosByUse(cat.photos).map((p) => `- \`${p.src}\`: ${p.shows}${p.uses ? ` (in
 
 ## What to write (in this folder)
 1. **script.md** with three sections:
-   - \`## Voice\`: Hinglish (Roman script), 110–150 words (40–60 s), one short line per row, strong hook in the first
+   - \`## Voice\`: ${B.language}, ${B.words[0]}–${B.words[1]} words (${B.secMin}–${B.secMax} s), one short line per row, strong hook in the first
      line, ElevenLabs tags allowed ([excited] [curious] [short pause]), key words in *stars*, numbers as Hindi words
-     (chaar sau tees, do point paanch, saat saal). Last line: call to action ending with "topgrills dot in".
+     (chaar sau tees, do point paanch, saat saal)${B.tone ? `. Tone: ${B.tone}` : ""}. Last line: call to action ending with "${B.cta}".
+     Never use these words: ${B.banned.join(", ") || "(none listed)"}.
    - \`## Caption\`: the Instagram caption (2–6 short lines, emojis ok, searchable words in the first line).
    - \`## Hashtags\`: exactly 5 hashtags.
    - \`## YouTube title\`: one line, max 70 characters, ends with #shorts.
@@ -608,6 +637,7 @@ ${photosByUse(cat.photos).map((p) => `- \`${p.src}\`: ${p.shows}${p.uses ? ` (in
    - \`## Alt text\`: one plain sentence describing what the reel shows (for Instagram accessibility).
 2. **spec.json**: copy the recipe fields (theme, captionStyle, transitions, music, format, hook, topic${r.style ? ", style" : ", fontPair, look"}) and write
    \`scenes\` from the plan. Each scene after the first needs \`cue\` = the first words of the line where it starts.
+   For every number you write in Hindi words, add it to \`numbers\` (e.g. \`{ "say": "paanch sau", "show": "500" }\`) so captions show digits.
    Every \`at\` word must be spoken inside that scene. Last scene = outro.
 3. Run \`node factory/run.mjs continue ${id} --pause-after-stills\`, look at every still in \`stills/\`, fix problems,
    then \`node factory/run.mjs continue ${id}\`.
@@ -845,6 +875,11 @@ try {
   else if (cmd === "approve-render") out = cmdApproveRender(id);
   else if (cmd === "export") out = await cmdExport(id);
   else if (cmd === "recover") out = recover();
+  else if (cmd === "brief-preview") { // print the brief a new reel would get, without creating anything
+    const topics = readJson(F("topics", "topics.json"), { topics: [] }).topics, t = topics.find((x) => x.id === opt("topic")) ?? topics[0];
+    const sug = JSON.parse(spawnSync("node", ["scripts/variety.mjs", "suggest", "--seed", "1"], { cwd: ROOT, encoding: "utf8" }).stdout);
+    console.log(brief("preview", { ...sug, topic: t.id, topicTitle: t.title, angle: t.angle, category: t.category, hook: t.hook }, t)); process.exit(0);
+  }
   else if (cmd === "style-sound") out = cmdStyleSound(id);
   else if (cmd === "cleanup") out = cmdCleanup();
   else { console.log("Usage: node factory/run.mjs new|continue <id>|validate <id>|queue|status [<id>]|style-analyze <style>|style-preview <style> [--reel <id>]|plan|approve-render <id>|export <id>|recover|cleanup [--apply]"); process.exit(2); }

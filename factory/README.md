@@ -155,3 +155,9 @@ Every template also takes `chapter` and `bg` (photo path or {src, dark, z0, z1, 
 - Reels with a style pack: the closest-tempo / energy track is picked (`musicFor` in variety.mjs), and `mac_mix.mjs` uses
   the profile's music level, cut sound on the same share of cuts, accent sound, density (2–8 per 10 s) and, for
   beat-cut references, starts the music where its beats land on the scene cuts.
+
+## Tests
+- `node factory/tests/facts-flow.test.mjs [--render]`: checks that every brand fact reaches the reel (contact, name,
+  website / spoken closing line, product facts, missing facts, rules, banned words on voice and screen, Gujarat block,
+  reel length, language and tone, lists, ticker, last-screen contact, post.md). Uses a copy of the facts and a hidden
+  test reel; never changes real files. --render also renders stills + exports (a few minutes).

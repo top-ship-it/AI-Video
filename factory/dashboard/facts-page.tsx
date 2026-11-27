@@ -126,7 +126,9 @@ export function Facts() {
         <List title="How it works (process)" icon={<I.list />} hint="The steps a reel may describe, in order." items={f.process ?? []} set={(a) => put('process', a)} placeholder="Add a step…" />
         <List title="What we refuse to do" icon={<I.x />} hint="Honest refusals that build trust (used in myth / compare reels)." items={f.refusals ?? []} set={(a) => put('refusals', a)} placeholder="Add a refusal…" />
         <List title="Where it is used" icon={<I.home />} hint="Places reels may mention." items={f.uses ?? []} set={(a) => put('uses', a)} placeholder="Add a place, e.g. Terraces" chips />
-        <List title="Brand rules (never break)" icon={<I.shield />} hint="Every reel is checked against these. Keep them short and clear." items={f.rules ?? []} set={(a) => put('rules', a)} placeholder="Add a rule…" />
+        <List title="Brand rules (never break)" icon={<I.shield />} hint="Claude follows these when writing every reel. Keep them short and clear." items={f.rules ?? []} set={(a) => put('rules', a)} placeholder="Add a rule…" />
+        <List title="Words reels must never say" icon={<I.x />} hint="Checked automatically: a reel that says or shows one of these is stopped until it is fixed." items={f.bannedWords ?? []} set={(a) => put('bannedWords', a.map((x) => x.toLowerCase()))} placeholder="Add a word, e.g. sasta" chips />
+        <List title="Ticker (scrolling line at the top)" icon={<I.list />} hint="Short facts that scroll across the top of every new reel." items={f.ticker ?? []} set={(a) => put('ticker', a)} placeholder="Add a short fact, e.g. Free site visit" />
       </div>
     </>
   );

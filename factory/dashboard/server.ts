@@ -364,8 +364,16 @@ async function api(req: Request, url: URL): Promise<Response> {
   }
 
   // brand facts
-  if (p === '/facts' && m === 'GET') return json(readJson(F('brand', 'facts.json'), {}));
-  if (p === '/facts' && m === 'PUT') { const b = await body(); if (!b.company || !b.product) return bad('facts need "company" and "product"'); writeJson(F('brand', 'facts.json'), b); return json(b); }
+  const FACTS = process.env.REEL_FACTS_FILE || F('brand', 'facts.json');
+  if (p === '/facts' && m === 'GET') return json(readJson(FACTS, {}));
+  if (p === '/facts' && m === 'PUT') {
+    const b = await body();
+    if (!b.company || !b.product) return bad('facts need "company" and "product"');
+    if (!String(b.company.name ?? '').trim()) return bad('The company name is needed.');
+    if (!String(b.company.phone ?? '').trim()) return bad('The phone number is needed (it is on the last screen of every reel).');
+    if (b.voice?.lengthSeconds && !(Array.isArray(b.voice.lengthSeconds) && b.voice.lengthSeconds.length === 2 && b.voice.lengthSeconds[0] >= 10 && b.voice.lengthSeconds[1] <= 180 && b.voice.lengthSeconds[0] < b.voice.lengthSeconds[1])) return bad('Reel length must be "from" less than "to", between 10 and 180 seconds.');
+    writeJson(FACTS, b); return json(b);
+  }
 
   // topics
   const topicsFile = F('topics', 'topics.json');

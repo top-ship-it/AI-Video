@@ -64,5 +64,21 @@
       40,
       60
     ]
-  }
+  },
+  "bannedWords": [
+    "pinjra",
+    "pinjre",
+    "iron",
+    "lohe",
+    "loha",
+    "lohey",
+    "mumbai"
+  ],
+  "ticker": [
+    "SS 316 marine grade",
+    "2.5 mm cable",
+    "430+ kgf per line",
+    "7 saal warranty",
+    "Free site visit"
+  ]
 }
