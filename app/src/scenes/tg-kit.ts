@@ -25,7 +25,32 @@ export const STYLE = {
   chrome: { grid: true, ticker: true, brackets: true, embers: true, chapter: true },
   look: { post: {} as PostOverrides, photoFilter: '', photoDark: 1 },
   punch: 0.05,
+  /** true = the style's photo grade on every scene (old behaviour); false = per-scene grades, colour by default */
+  gradeAll: false,
 };
+
+// ------------------------------------------------------------------ colour grade per scene
+// A scene picks its grade with params.grade: a name below, "style" (the style pack's grade) or any CSS filter.
+// Without one, a scene stays in colour: a style's black-and-white grade is an accent for chosen scenes, not a filter
+// over the whole reel (colour-keeping parts of the style grade, like contrast, still apply).
+export const GRADES: Record<string, string> = {
+  natural: '',
+  vivid: 'saturate(1.28) contrast(1.08)',
+  warm: 'sepia(0.16) saturate(1.15) contrast(1.05)',
+  golden: 'sepia(0.28) saturate(1.2) brightness(1.04)',
+  cool: 'saturate(0.92) hue-rotate(-10deg) contrast(1.08)',
+  muted: 'saturate(0.55) contrast(1.06)',
+  mono: 'grayscale(1) contrast(1.15) brightness(1.04)',
+  noir: 'grayscale(1) contrast(1.35) brightness(0.95)',
+};
+/** The grade the current scene draws its photos with (set by TgPlate.render). */
+export const GRADE = { filter: '' };
+/** Drop the colour-removing parts (grayscale / strong sepia) of a style grade, keep the rest. */
+const keepColour = (f: string) => f.replace(/grayscale\([^)]*\)/g, '').replace(/sepia\((0?\.[6-9]\d*|1(\.0+)?)\)/g, '').trim();
+export function resolveGrade(g: unknown): string {
+  if (typeof g === 'string' && g) return g === 'style' ? STYLE.look.photoFilter : GRADES[g] ?? g;
+  return STYLE.gradeAll ? STYLE.look.photoFilter : keepColour(STYLE.look.photoFilter);
+}
 const w100 = (w: number) => Math.min(900, Math.max(100, Math.round(w / 100) * 100));
 const alias = (role: 'display' | 'caption', weight: number) => `TG-${role}-${w100(weight)}`;
 export const F = {
@@ -152,6 +177,7 @@ export abstract class TgPlate extends Scene {
   }
 
   render(f: Frame, out: THREE.WebGLRenderTarget) {
+    GRADE.filter = resolveGrade(this.ctx.params?.grade);
     const { renderer, comp, lyrics } = this.ctx;
     const L = this.layer;
     L.clear(HEX.ink);
@@ -298,7 +324,7 @@ export function cover(c: CanvasRenderingContext2D, img: HTMLImageElement, x: num
   const ox = x + (w - dw) / 2 + (px * (dw - w)) / 2, oy = y + (h - dh) / 2 + (py * (dh - h)) / 2;
   c.save();
   c.beginPath(); c.rect(x, y, w, h); c.clip();
-  if (STYLE.look.photoFilter) c.filter = STYLE.look.photoFilter; // style grade, e.g. "grayscale(1) contrast(1.15)"
+  if (GRADE.filter) c.filter = GRADE.filter; // this scene's grade (params.grade), e.g. "grayscale(1) contrast(1.15)"
   c.drawImage(img, ox, oy, dw, dh);
   c.restore();
 }
