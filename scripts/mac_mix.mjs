@@ -15,7 +15,11 @@ if (!dir) { console.error("Usage: node scripts/mac_mix.mjs <reel dir>"); process
 const spec = JSON.parse(fs.readFileSync(path.join(dir, "spec.json"), "utf8"));
 const settings = fs.existsSync("factory/settings.json") ? JSON.parse(fs.readFileSync("factory/settings.json", "utf8")) : {};
 const MUSIC = spec.music ?? "audio/mixkit/doc/curiosity.mp3";
-const MUSIC_DB = settings.audio?.musicDb ?? -21;
+// Style Clone sound profile (factory/styles/<id>/sound.json): the reference's music level, sound-effect pattern and
+// beat cutting are copied as rules, never its audio
+const readJsonSafe = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+const PROFILE = spec.style ? readJsonSafe(path.join("factory", "styles", spec.style, "sound.json")) : null;
+const MUSIC_DB = PROFILE ? Math.max(-24, Math.min(-14, PROFILE.musicLevelDb ?? -21)) : settings.audio?.musicDb ?? -21;
 // The sound for each role is picked from factory/sfx/library.json (all packs), least used in recent reels first,
 // so every reel sounds different; each file is levelled to the role's peak. LEGACY = what older reels used.
 const LEGACY = {
@@ -79,10 +83,24 @@ const TRANSITION_SFX = { sweep: ["whoosh", 0.22], slats: ["whoosh", 0.25], iris:
 const KEY_SFX = { title: ["hit", 0, 3], big: ["impact", -2, 3], slam: ["hit", -2, 3], word1: ["impact", -6, 2], word2: ["impact", -6, 2], stamp: ["impact", -4, 2],
   logo: ["shine", 0, 3], url: ["pop", 0, 2], chip: ["click", 0, 1], dim: ["click", 0, 1], phone: ["click", 0, 1], insta: ["click", 0, 1], hot: ["swoosh", 0, 1],
   myth: ["impact", -6, 2], busted: ["hit", -4, 3], fact: ["pop", 0, 2], price: ["kaching", 0, 3], win: ["impact", -4, 2], value: ["hit", -4, 3] };
+const ROLE_OK = (r) => !!r && (r in LIB || r in LEGACY);
+const P_TRANS = ROLE_OK(PROFILE?.sfx?.transitionSound) ? PROFILE.sfx.transitionSound : null; // the reference's cut sound
+const P_ACCENT = ROLE_OK(PROFILE?.sfx?.accentSound) ? PROFILE.sfx.accentSound : null;      // its accent sound
+const P_CUTS = PROFILE?.sfx?.onCutsShare ?? null;                                          // share of cuts with a sound
+if (P_ACCENT) for (const k of Object.keys(KEY_SFX)) if (["hit", "impact"].includes(KEY_SFX[k][0])) KEY_SFX[k] = [P_ACCENT, KEY_SFX[k][1], KEY_SFX[k][2]];
+let cutAcc = 0;
 const cues = [];
 spec.scenes.forEach((s, i) => {
   const t0 = starts[i], end = starts[i + 1] ?? 1e9;
-  if (i > 0) { const [k, lead] = TRANSITION_SFX[transitionFor(i)] ?? ["whoosh", 0.2]; cues.push([t0 + lead, k, 0, 1]); }
+  if (i > 0) {
+    // like the reference: its kind of cut sound, on the same share of cuts
+    cutAcc += P_CUTS === null ? 1 : Math.max(0.2, P_CUTS);
+    if (cutAcc >= 1) {
+      cutAcc -= 1;
+      const [k, lead] = TRANSITION_SFX[transitionFor(i)] ?? ["whoosh", 0.2];
+      cues.push([t0 + lead, P_TRANS ?? k, 0, 1]);
+    }
+  }
   const at = s.params?.at ?? {};
   for (const [key, word] of Object.entries(at)) {
     const t = wordAt(word, t0);
@@ -116,6 +134,24 @@ for (const c of cues) {
   const near = kept.find((k) => k[1] !== "tick" && Math.abs(k[0] - c[0]) < 0.25);
   if (!near) kept.push(c); else if (c[3] > near[3]) kept.splice(kept.indexOf(near), 1, c);
 }
+// density like the reference (sounds per 10 s, kept between 2 and 8 so the voice always stays clear)
+if (PROFILE?.sfx?.perTenSeconds) {
+  const reelDur = words.at(-1)?.end ?? 30;
+  const target = Math.round((Math.max(2, Math.min(8, PROFILE.sfx.perTenSeconds)) * reelDur) / 10);
+  // too busy: drop the least important sounds first (ticks, then list pops), never the big moments
+  while (kept.length > target * 1.25) {
+    let w = -1;
+    for (let i = 0; i < kept.length; i++) if (kept[i][3] < 3 && (w < 0 || kept[i][3] < kept[w][3])) w = i;
+    if (w < 0) break;
+    kept.splice(w, 1);
+  }
+  // too quiet: add accents on the script's key words (*stars*) that have no sound yet
+  if (kept.length < target * 0.75) {
+    const keys = words.filter((w) => w.key && !kept.some((c) => Math.abs(c[0] - w.start) < 0.4));
+    for (const w of keys) { if (kept.length >= target) break; kept.push([w.start, P_ACCENT && P_ACCENT !== "riser" ? P_ACCENT : "pop", -3, 1]); }
+    kept.sort((a, b) => a[0] - b[0]);
+  }
+}
 
 // ---- mix
 function pcm(file) {
@@ -135,12 +171,22 @@ for (const k of used) {
 const voice = fs.existsSync(path.join(dir, "voice.mp3")) ? path.join(dir, "voice.mp3") : path.join(dir, "voice.wav");
 const dur = +spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", voice]).stdout.toString();
 const total = dur + 1.2;
+// beat cutting like the reference: start the music at the point where its beats land on our scene cuts
+let musicStart = 0, cutsOnBeat = null;
+const track = (readJsonSafe("factory/music/library.json")?.tracks ?? []).find((t) => t.file === MUSIC);
+if (PROFILE?.beatSync && track?.sound?.bpm) {
+  const period = 60 / track.sound.bpm, phase = track.sound.beatPhase ?? 0, cutsT = starts.slice(1).map((x) => x + 0.18);
+  const hits = (o) => cutsT.filter((t) => { const d = ((((t + o - phase) % period) + period) % period); return Math.min(d, period - d) < 0.08; }).length;
+  let best = -1;
+  for (let o = 0; o < period; o += 0.01) { const h = hits(o); if (h > best) { best = h; musicStart = +o.toFixed(2); } }
+  cutsOnBeat = `${best}/${cutsT.length}`;
+}
 const args = ["-v", "error", "-y", "-i", voice, "-i", MUSIC];
 for (const k of used) args.push("-i", S[k][0]);
 const fx = [
   `[0:a]aresample=48000,pan=stereo|c0=c0|c1=c0,apad=pad_dur=1.2[v]`,
   `[v]asplit=2[vmix][vkey]`,
-  `[1:a]aresample=48000,atrim=0:${total},volume=${MUSIC_DB}dB,afade=t=in:d=0.8,afade=t=out:st=${Math.max(0, total - 2.5)}:d=2.5[m0]`,
+  `[1:a]aresample=48000,atrim=${musicStart}:${(musicStart + total).toFixed(3)},asetpts=PTS-STARTPTS,volume=${MUSIC_DB}dB,afade=t=in:d=0.8,afade=t=out:st=${Math.max(0, total - 2.5)}:d=2.5[m0]`,
   `[m0][vkey]sidechaincompress=threshold=0.04:ratio=4:attack=20:release=400[m]`,
 ];
 const counts = {};
@@ -159,5 +205,5 @@ args.push("-filter_complex", fx.join(";"), "-map", "[out]", "-c:a", "pcm_s16le",
 const r = spawnSync("ffmpeg", args, { stdio: "inherit" });
 if (r.status !== 0) process.exit(r.status ?? 1);
 spawnSync("ffmpeg", ["-v", "error", "-y", "-i", path.join(dir, "mix.wav"), "-c:a", "libmp3lame", "-b:a", "320k", "motion-as-code/audio/track.mp3"], { stdio: "inherit" });
-fs.writeFileSync(path.join(dir, "cues.json"), JSON.stringify({ music: MUSIC, musicDb: MUSIC_DB, sounds: Object.fromEntries(used.map((k) => [k, S[k][0]])), cues: kept.map(([t, k, db]) => ({ t: +t.toFixed(3), sfx: k, file: S[k][0], db })) }, null, 1));
-console.log(`mix.wav: ${total.toFixed(2)} s, music ${path.basename(MUSIC)}, ${kept.length} SFX cues (${used.map((k) => `${k}=${path.basename(S[k][0])}`).join(", ")}) → motion-as-code/audio/track.mp3`);
+fs.writeFileSync(path.join(dir, "cues.json"), JSON.stringify({ music: MUSIC, musicDb: MUSIC_DB, musicStart, cutsOnBeat, soundProfile: spec.style && PROFILE ? spec.style : null, sounds: Object.fromEntries(used.map((k) => [k, S[k][0]])), cues: kept.map(([t, k, db]) => ({ t: +t.toFixed(3), sfx: k, file: S[k][0], db })) }, null, 1));
+console.log(`mix.wav: ${total.toFixed(2)} s, music ${path.basename(MUSIC)} at ${MUSIC_DB} dB${PROFILE ? ` (sound profile of ${spec.style}${cutsOnBeat ? `, music from ${musicStart}s: ${cutsOnBeat} cuts on the beat` : ""})` : ""}, ${kept.length} SFX cues (${used.map((k) => `${k}=${path.basename(S[k][0])}`).join(", ")}) → motion-as-code/audio/track.mp3`);

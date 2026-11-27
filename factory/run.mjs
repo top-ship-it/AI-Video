@@ -18,7 +18,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { FONT_PAIRS, LOOKS } from "../scripts/variety.mjs";
+import { FONT_PAIRS, LOOKS, musicFor } from "../scripts/variety.mjs";
+import { soundProfile } from "../scripts/audio_profile.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 process.chdir(ROOT);
@@ -537,6 +538,11 @@ function cmdNew() {
     // a chosen style pack replaces the font/look pick, and a chosen font/look replaces the style pack
     if (o.style) { delete recipe.fontPair; delete recipe.look; } else if (o.fontPair || o.look) delete recipe.style;
     Object.assign(recipe, o);
+    // "Use for next reel" on a style pack: also the music that sounds most like its reference (unless music was chosen)
+    if (o.style && !o.music) {
+      const t = musicFor(o.style, readJson(F("music", "library.json"), { tracks: [] }).tracks);
+      if (t) Object.assign(recipe, { music: t.file, musicTitle: t.title });
+    }
   }
   const topic = topics.find((x) => x.id === recipe.topic) ?? {};
   let id = `${today()}-${slug(recipe.topic)}`;
@@ -709,9 +715,29 @@ async function cmdStyleAnalyze(sid) {
   const r = spawnSync("node", ["factory/style/analyze.mjs", video, sdir], { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 26 });
   if (r.status !== 0) { setStyleMeta(sid, { status: "failed", error: r.stderr.trim().split("\n").pop() }); return { style: sid, status: "failed", error: r.stderr.trim().split("\n").pop() }; }
   const a = readJson(path.join(sdir, "analysis.json"), {});
-  setStyleMeta(sid, { status: "needs-claude", palette: a.color?.palette?.slice(0, 6).map((p) => p.hex), pacing: a.pacing?.feel, motion: a.motion?.feel, sheets: a.sheets?.map((s) => `factory/styles/${sid}/${s}`) });
+  setStyleMeta(sid, { status: "needs-claude", sound: soundSummary(a.sound), palette: a.color?.palette?.slice(0, 6).map((p) => p.hex), pacing: a.pacing?.feel, motion: a.motion?.feel, sheets: a.sheets?.map((s) => `factory/styles/${sid}/${s}`) });
   return { style: sid, status: "needs-claude", note: "Claude: read analysis.json + sheets/ + shots/, write style.json, then run style-preview", analysis: `factory/styles/${sid}/analysis.json` };
 }
+/** One line for the dashboard: what the reference sounds like. */
+function soundSummary(s) {
+  if (!s) return null;
+  const sfx = s.sfx ?? {};
+  return [`${s.bpm} BPM`, s.feel, `music ${s.musicLevelDb} dB`, sfx.transitionSound && sfx.onCutsShare !== null ? `${sfx.transitionSound} on ${Math.round(sfx.onCutsShare * 100)}% of cuts` : null,
+    sfx.accentSound ? `${sfx.accentSound} accents` : null, s.beatSync ? "cuts on the beat" : null].filter(Boolean).join(" · ");
+}
+/** (Re)measure a style pack's sound profile from its reference video → styles/<id>/sound.json. */
+function cmdStyleSound(sid) {
+  const sdir = F("styles", sid), meta = readJson(path.join(sdir, "meta.json"), {});
+  const video = meta.file ? path.join(ROOT, meta.file) : fs.readdirSync(sdir).map((f) => path.join(sdir, f)).find((f) => /^reference\.(mp4|mov|webm)$/i.test(path.basename(f)));
+  if (!video || !fs.existsSync(video)) throw new Error(`style "${sid}" has no reference video`);
+  const cuts = readJson(path.join(sdir, "analysis.json"), {}).pacing?.cutTimes ?? [];
+  const s = soundProfile(video, cuts);
+  if (!s) throw new Error("the reference has no usable audio");
+  writeJson(path.join(sdir, "sound.json"), s);
+  setStyleMeta(sid, { sound: soundSummary(s) });
+  return { style: sid, sound: soundSummary(s) };
+}
+
 /** Render preview stills of a style pack on an existing reel (its voice + spec), into factory/styles/<id>/preview/. */
 async function cmdStylePreview(sid) {
   lock();
@@ -819,6 +845,7 @@ try {
   else if (cmd === "approve-render") out = cmdApproveRender(id);
   else if (cmd === "export") out = await cmdExport(id);
   else if (cmd === "recover") out = recover();
+  else if (cmd === "style-sound") out = cmdStyleSound(id);
   else if (cmd === "cleanup") out = cmdCleanup();
   else { console.log("Usage: node factory/run.mjs new|continue <id>|validate <id>|queue|status [<id>]|style-analyze <style>|style-preview <style> [--reel <id>]|plan|approve-render <id>|export <id>|recover|cleanup [--apply]"); process.exit(2); }
   console.log(JSON.stringify(out, null, 2));

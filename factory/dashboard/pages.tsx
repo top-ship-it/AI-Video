@@ -454,7 +454,7 @@ export function StyleClone() {
           <div className="stack" style={{ gap: 14 }}>
             <Field label="Name this style (optional)"><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Neon tech explainer" /></Field>
             <DropZone accept="video/*,.mp4,.mov,.webm" label={busy ? 'Uploading…' : 'Drop an MP4 / MOV here, or click'} onFile={upload} />
-            <div className="note">Only the <b>style</b> is copied. Their footage, music, logo and words are never reused, and fonts are matched to the closest free font.</div>
+            <div className="note">Only the <b>style</b> is copied: look, fonts, captions, pacing and its <b>sound pattern</b> (tempo, energy, which sound effects land where, beat cutting). Their footage, music, sound files, logo and words are never reused.</div>
           </div>
         </div>
         <div className="card span2">
@@ -490,6 +490,7 @@ function StyleCard({ s, onDelete }: { s: any; onDelete: () => void }) {
       {STYLE_STEP[s.status] && <p className="muted" style={{ margin: '10px 0 0', fontSize: 13.5 }}>{STYLE_STEP[s.status]}</p>}
       {s.error && <div className="note warn" style={{ marginTop: 10 }}>{s.error}</div>}
       {s.summary && <p style={{ margin: '10px 0 0', lineHeight: 1.55, fontSize: 14 }}>{s.summary}</p>}
+      {s.sound && <div className="sound-line"><I.mic /><span><b>Sound copied as rules:</b> {s.sound}. New reels with this style get the closest-tempo music from your library, the same kind of sound on the same share of cuts, the same accents and, if it cuts on the beat, music lined up with the cuts. Its own audio is never used.</span></div>}
       {s.palette?.length > 0 && <div className="row" style={{ marginTop: 10, gap: 6 }}>{s.palette.map((c: string) => <i key={c} title={c} style={{ width: 26, height: 26, borderRadius: 8, background: c, border: '1px solid rgba(255,255,255,0.2)' }} />)}</div>}
       {s.previews?.length > 0 && <><div className="muted" style={{ fontSize: 12, margin: '12px 0 6px' }}>Preview on reel {s.previewReel}</div>
         <div className="stills">{s.previews.map((p: string) => <img key={p} src={media(p)} alt="" onClick={() => setBig(p)} />)}</div></>}

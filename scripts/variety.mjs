@@ -53,6 +53,17 @@ export const LOOKS = {
   glow: { look: { bloom: 0.7, halation: 0.3 } },
   punchy: { look: { ca: 1.2, bloom: 0.5 }, punch: 0.09 },
 };
+/**
+ * The library track closest to a style pack's sound profile (factory/styles/<id>/sound.json): tempo (half / double
+ * tempo counts as a match) and energy; among equally close tracks the least used one. null without a profile.
+ */
+export function musicFor(styleId, tracks, mUse = {}) {
+  let prof = null; try { prof = JSON.parse(fs.readFileSync(path.join(ROOT, "styles", styleId, "sound.json"), "utf8")); } catch {}
+  if (!prof?.bpm) return null;
+  const tempoGap = (b) => Math.min(...[b, b * 2, b / 2].map((x) => Math.abs(x - prof.bpm) / prof.bpm));
+  const score = (t) => (t.sound ? tempoGap(t.sound.bpm) + Math.abs((t.sound.energy ?? 0.5) - (prof.energy ?? 0.5)) : 9) + 0.04 * (mUse[path.basename(t.file)] ?? 0);
+  return tracks.slice().sort((a, b) => score(a) - score(b))[0] ?? null;
+}
 /** Style packs made with Style Clone that are ready to use. */
 export function stylePacks() {
   const d = path.join(ROOT, "styles");
@@ -116,10 +127,11 @@ export function suggest(seed = Date.now()) {
   const tUse = usage(recent, (s) => transitionsOf(s));
   const transitions = [...TRANSITIONS].sort((a, b) => (tUse[a] ?? 0) - (tUse[b] ?? 0) || rand() - 0.5).slice(0, 3);
   const mUse = usage(recent, (s) => path.basename(s.music ?? ""));
-  const track = music.slice().sort((a, b) => (mUse[path.basename(a.file)] ?? 0) - (mUse[path.basename(b.file)] ?? 0) || rand() - 0.5)[0];
+  let track = music.slice().sort((a, b) => (mUse[path.basename(a.file)] ?? 0) - (mUse[path.basename(b.file)] ?? 0) || rand() - 0.5)[0];
   const format = leastUsed(FORMATS, usage(recent, (s) => s.format ?? ""), rand);
   // a style pack (learned from your reference reels) about every third reel; otherwise a font pair + look
   const style = leastUsed(["none", ...stylePacks()], usage(recent, (s) => s.style ?? "none"), rand);
+  if (style !== "none") track = musicFor(style, music, mUse) ?? track; // the track that sounds most like the reference
   const fontPair = leastUsed(Object.keys(FONT_PAIRS), usage(recent, (s) => s.fontPair ?? "base"), rand);
   const look = leastUsed(Object.keys(LOOKS), usage(recent, (s) => (typeof s.look === "string" ? s.look : "clean")), rand);
   const plan = [...PLANS[format]];

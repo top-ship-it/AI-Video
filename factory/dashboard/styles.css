@@ -354,3 +354,6 @@ a.btn { text-decoration: none; color: var(--text); }
 .account { display: flex; gap: 6px; margin-top: auto; padding-top: 12px; }
 .account .btn { flex: 1; justify-content: center; }
 @media (max-width: 860px) { .account { margin-top: 0; padding-top: 0; flex: none; } .account .lbl { display: none; } }
+
+.sound-line { display: grid; grid-template-columns: 20px 1fr; gap: 8px; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 90, 31, 0.07); border: 1px solid rgba(255, 90, 31, 0.22); font-size: 13px; line-height: 1.55; color: var(--muted); }
+.sound-line svg { color: var(--accent-2); margin-top: 2px; }

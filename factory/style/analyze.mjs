@@ -10,6 +10,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { soundProfile } from "../../scripts/audio_profile.mjs";
 
 const [video, out] = process.argv.slice(2);
 if (!video || !out) { console.error("Usage: node factory/style/analyze.mjs <video> <out dir>"); process.exit(2); }
@@ -109,7 +110,11 @@ if (as) {
   audio = { loudnessLufs: I, bpm, punchesPerSecond: +(peaks / duration).toFixed(2), silenceShare: +(env.filter((v) => v < 0.01).length / env.length).toFixed(2) };
 }
 
-const analysis = { video: path.resolve(video), analysedAt: new Date().toISOString(), format: fmt, pacing, color, motion, audio,
+// sound profile (tempo, beats, energy, sound-effect pattern): copied as numbers, never the audio itself
+const sound = as ? soundProfile(video, cuts) : null;
+if (sound) fs.writeFileSync(path.join(out, "sound.json"), JSON.stringify(sound, null, 2));
+
+const analysis = { video: path.resolve(video), analysedAt: new Date().toISOString(), format: fmt, pacing, color, motion, audio, sound,
   shots: shots.map((s, i) => ({ ...s, frame: shotFrames[i]?.file ?? null })),
   sheets: fs.readdirSync(path.join(out, "sheets")).sort((a, b) => parseInt(a.match(/\d+/)) - parseInt(b.match(/\d+/))).map((f) => `sheets/${f}`), sheetStep: step };
 fs.writeFileSync(path.join(out, "analysis.json"), JSON.stringify(analysis, null, 2));

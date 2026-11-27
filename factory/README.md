@@ -144,3 +144,14 @@ Every template also takes `chapter` and `bg` (photo path or {src, dark, z0, z1, 
 - **Instagram**: connected with an official Meta access token (Instagram API, professional account), tested from the
   dashboard. No Instagram password is ever stored. Posting stays manual (automatic posting needs the reels online at a
   public URL, a later step).
+
+## Style Clone copies the sound pattern too (2026-11-27)
+- `scripts/audio_profile.mjs` measures a reference's **sound profile** (numbers only, the audio is never reused):
+  tempo + beat grid, energy, music level, sound-effect pattern (kind of sound on cuts, accent sound, how many per 10 s,
+  share of cuts with a sound) and whether it cuts on the beat. Style Clone writes it to `styles/<id>/sound.json`
+  automatically (`node factory/run.mjs style-sound <id>` re-measures an existing pack).
+- `node scripts/music_analyze.mjs` measures the music library (tempo, beat grid, energy → `music/library.json`); run it
+  after adding tracks.
+- Reels with a style pack: the closest-tempo / energy track is picked (`musicFor` in variety.mjs), and `mac_mix.mjs` uses
+  the profile's music level, cut sound on the same share of cuts, accent sound, density (2–8 per 10 s) and, for
+  beat-cut references, starts the music where its beats land on the scene cuts.

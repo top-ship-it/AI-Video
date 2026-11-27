@@ -13,7 +13,7 @@
   ],
   "previewReel": "2026-11-26-ss316-vs-ss304",
   "summary": "Warm black-and-white documentary look: grainy B&W photos, heavy high-contrast serif titles (one thin word between bold ones), clean frame with no tech chrome, very fast beat-cut energy (median shot 0.23 s, ~165 BPM), warm beige accent.",
-  "updatedAt": "2026-11-25T15:44:20.889Z",
+  "updatedAt": "2026-11-27T06:33:32.485Z",
   "file": "reference/reels/ref1.mp4",
   "palette": [
     "#AB9279",
@@ -29,5 +29,6 @@
     "factory/styles/2026-11-25-bts-cinematic/sheets/sheet_1.jpg",
     "factory/styles/2026-11-25-bts-cinematic/sheets/sheet_2.jpg",
     "factory/styles/2026-11-25-bts-cinematic/sheets/sheet_3.jpg"
-  ]
+  ],
+  "sound": "92 BPM · calm · music -19 dB · pop on 35% of cuts · impact accents"
 }
