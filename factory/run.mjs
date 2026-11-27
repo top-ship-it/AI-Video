@@ -203,6 +203,16 @@ function validate(id) {
 
   let spec;
   try { spec = JSON.parse(fs.readFileSync(path.join(dir, "spec.json"), "utf8")); } catch (e) { errors.push(`spec.json is not valid JSON: ${e.message}`); return { errors, warnings }; }
+  // spoken numbers the captions would show as words ("baarah kilonewton"): each needs a `numbers` entry in spec.json
+  {
+    const NUM = "ek|do|teen|chaar|char|paanch|panch|chhe|chheh|saat|aath|nau|das|gyarah|baarah|barah|terah|chaudah|pandrah|solah|satrah|atharah|unnis|bees|pachchees|tees|chaalis|chalis|pachaas|pachas|saath|sattar|assi|nabbe|sau|hazaar|hazar|lakh|point|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand";
+    const UNIT = "kgf|kg|kilo|mm|kn|kilonewton|kilonewtons|saal|sal|years?|feet|foot|fit|meters?|metres?|percent|pratishat|rupaye|rupees|sq|square|minute|minutes|ghante|din|t";
+    const re = new RegExp(`\\b((?:(?:${NUM})[\\s-]+)*(?:${NUM}))[\\s-]+(?:${UNIT})\\b`, "gi");
+    const plain = sp.voice.replace(/\*/g, "").replace(/\[[^\]]*\]/g, "").toLowerCase();
+    const covered = ["do point paanch", "chaar sau tees", "saat saal", "ek sau pachaas", "bees saal", "das saal", "pachchees sau", "assi", "aath", ...(spec.numbers ?? []).map((n) => String(n.say).toLowerCase())];
+    const missing = [...new Set([...plain.matchAll(re)].map((m) => m[1].trim()).filter((p) => !covered.some((c) => c.includes(p) || p.includes(c))))];
+    if (missing.length) warnings.push(`spoken numbers would show as words in the captions: ${missing.map((x) => `"${x}"`).join(", ")}: add each to spec.json "numbers" (e.g. { "say": "baarah", "show": "12" })`);
+  }
   if (!Array.isArray(spec.scenes) || spec.scenes.length < 3) errors.push("spec needs at least 3 scenes");
   else {
     if (spec.scenes.at(-1).plate !== "outro") warnings.push("the last scene is not the outro (contact block)");

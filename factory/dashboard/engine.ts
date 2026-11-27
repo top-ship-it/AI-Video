@@ -336,7 +336,15 @@ export async function startClaude(trigger = 'manual'): Promise<Run> {
     // the owner always gets a report line, also when Claude couldn't write one
     if (run.status === 'failed' || run.status === 'stopped') {
       if (LIMIT_RE.test(`${seen} ${err} ${run.error ?? ''}`)) {
-        const at = scheduleRetry(60);
+        // Claude says when the limit resets ("resets 3:20pm"): try again 5 minutes after that, else in an hour
+        const m = `${seen} ${err} ${run.summary ?? ''}`.match(/resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i);
+        let wait = 60;
+        if (m) {
+          const d = new Date(); let h = Number(m[1]) % 12 + (m[3]!.toLowerCase() === 'pm' ? 12 : 0);
+          d.setHours(h, Number(m[2] ?? 0) + 5, 0, 0); if (+d < Date.now()) d.setDate(d.getDate() + 1);
+          wait = Math.max(5, Math.round((+d - Date.now()) / 60e3));
+        }
+        const at = scheduleRetry(wait);
         run.error = `Claude's plan usage limit was reached.${at ? ` Trying again at ${hhmm(at)}.` : ' No more retries today.'}`;
         report(`Claude couldn't work: your Claude plan's usage limit was reached. ${at ? `The dashboard tries again at ${hhmm(at)}.` : 'It tries again at the next scheduled run.'} Nothing is lost: the work waits.`);
       } else report(`The Claude run ${run.status === 'stopped' ? 'was stopped' : 'failed'}: ${run.error ?? 'unknown error'}. It is tried again at the next scheduled run. Details: dashboard → Claude engine → Runs.`);
