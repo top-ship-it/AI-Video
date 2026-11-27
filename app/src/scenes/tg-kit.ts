@@ -495,7 +495,7 @@ function tokens(words: Word[]): Tok[] {
   for (let i = 0; i < words.length; ) {
     let done = false;
     for (const [seq, rep] of MERGE) {
-      if (seq.every((s, j) => words[i + j] && bare(words[i + j]!.w) === s)) {
+      if (seq.every((s, j) => words[i + j] && bare(words[i + j]!.w) === bare(s))) { // both sides cleaned: "sixty-three" = "sixtythree"
         const last = words[i + seq.length - 1]!;
         const punct = last.w.match(/[.,?!…:]+$/)?.[0] ?? '';
         if (rep.includes('|')) {
