@@ -72,6 +72,8 @@ function setMeta(id, patch, note) {
   const p = path.join(reelDir(id), "meta.json");
   const m = readJson(p, { id });
   Object.assign(m, patch);
+  // a reel that moved on is no longer failed: drop the old error (it stays in statusHistory and the run files)
+  if (patch.status && !["failed", "interrupted", "invalid"].includes(patch.status) && !("error" in patch)) delete m.error;
   if (patch.status) m.statusHistory = [...(m.statusHistory ?? []), { at: now(), status: patch.status, note: note ?? "" }];
   writeJson(p, m);
   return m;
