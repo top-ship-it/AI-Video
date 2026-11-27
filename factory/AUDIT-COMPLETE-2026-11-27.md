@@ -57,3 +57,20 @@ files (with the dark badge), because their corner text is baked into the render;
    gets the least-used fitting sound); rotate style packs, fonts and looks like themes; YouTube title/tags + alt text in `post.md`.
 3. **Bigger additions** (after D1–D2): BTS format, video clips in scenes, the approved Unbounded caption look as a 7th caption style.
 4. Before selling: the P1–P4 items from the backend audit.
+
+## Fixed on 27 Nov 2026 (steps 1 and 2), tested on a throw-away test reel
+- A1 make-up run: when a reel is overdue by half a day, any run makes it (tested: an 11:00 run now creates the new reel).
+- A2 "Keep the laptop awake" (on; only while the dashboard runs the schedule; closing the lid still sleeps) and
+  "Start the dashboard with Windows" (switch in Automation → Schedule, off until you turn it on).
+- A3 every failed, stopped or silent Claude run, every failed render and every finished render adds a line to the run report.
+- A4 time limits: Claude runs stop after 90 min, renders after 5 h (settings.engine.maxClaudeMinutes / maxRenderMinutes).
+- A5 Claude usage limit: the run is retried after 60 min (max 3 times a day) and the report says so.
+- A6–A8 Overview "Your to-do" (record voice, review, login problems or expiry within 5 days, failed runs, low disk) +
+  "Latest report"; the Reel page shows why a reel failed or needs fixing. A9 the runner list is now "Reel steps history".
+- Photos: all 13 in the catalogue, listed least-used first in each brief.
+- Sounds: `factory/sfx/library.json`, 60 sounds in 12 roles from all three packs (new roles: price "ka-ching", logo "shine"),
+  least-used per reel and levelled automatically (tested: every role used a different file than the last reel).
+- Looks: style packs, 10 font pairs (incl. Unbounded caps) and 7 looks (clean, film, warm, cinematic, mono, glow, punchy)
+  rotate like themes; the engine reads fonts/look from the spec (tested: Bebas Neue titles + warm look in real stills).
+- post.md: Instagram alt text, YouTube Shorts title and YouTube tags (tested).
+Still open: D1 Gujarat, D2 BTS reels, D3 re-render the two older reels; step 3 (BTS format, video clips, 7th caption style).
