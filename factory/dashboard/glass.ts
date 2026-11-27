@@ -30,7 +30,7 @@ float sdRect(vec2 p, vec4 r, float rad) {
 // background: deep steel, thin diagonal cables, a slow brass light travelling along them
 vec3 bg(vec2 p) {
   vec2 res = uRes;
-  vec3 col = mix(vec3(0.040, 0.050, 0.064), vec3(0.055, 0.066, 0.082), p.y / res.y);
+  vec3 col = mix(vec3(0.955, 0.940, 0.915), vec3(0.900, 0.890, 0.870), p.y / res.y);
   float ang = radians(-27.0);
   vec2 d = vec2(cos(ang), sin(ang));
   float s = dot(p, vec2(-d.y, d.x));
@@ -41,12 +41,12 @@ vec3 bg(vec2 p) {
   float along = dot(p, d);
   float band = 0.5 + 0.5 * sin(along * 0.0035 - uTime * 0.22 + idx * 0.37);
   band = pow(band, 3.0);
-  vec3 steel = vec3(0.19, 0.23, 0.28), brass = vec3(0.78, 0.63, 0.40);
-  col += line * mix(steel * 0.55, brass, band) * (0.45 + 0.55 * band);
-  col += vec3(0.32, 0.24, 0.13) * 0.20 * exp(-length(p - vec2(res.x * 0.12, res.y * 0.02)) / 520.0);
-  col += vec3(0.10, 0.15, 0.21) * 0.30 * exp(-length(p - vec2(res.x * 0.95, res.y * 1.0)) / 640.0);
+  vec3 steel = vec3(0.50, 0.55, 0.60), brass = vec3(0.72, 0.55, 0.28);
+  col = mix(col, mix(steel, brass, band), line * (0.38 + 0.50 * band));
+  col += vec3(0.10, 0.07, 0.02) * 0.55 * exp(-length(p - vec2(res.x * 0.10, res.y * 0.0)) / 560.0);   // warm daylight, top left
+  col -= vec3(0.05, 0.03, 0.00) * 0.6 * exp(-length(p - vec2(res.x * 0.95, res.y * 1.0)) / 700.0);    // cool stone, bottom right
   vec2 v = p / res - 0.5;
-  col *= 1.0 - 0.55 * dot(v, v);
+  col *= 1.0 - 0.12 * dot(v, v);
   return col;
 }
 
@@ -59,7 +59,7 @@ void main() {
     float a = uP[i].z; if (a <= 0.01) continue;
     float d = sdRect(p, uRect[i], uP[i].x);
     if (d < 0.0) { hit = i; dh = d; }
-    else shadow = max(shadow, a * 0.42 * exp(-max(sdRect(p - vec2(0.0, 10.0), uRect[i], uP[i].x), 0.0) / 22.0) * (uP[i].w > 0.5 ? 0.4 : 1.0));
+    else shadow = max(shadow, a * 0.16 * exp(-max(sdRect(p - vec2(0.0, 10.0), uRect[i], uP[i].x), 0.0) / 22.0) * (uP[i].w > 0.5 ? 0.4 : 1.0));
   }
   if (hit < 0) { o = vec4(bg(p) * (1.0 - shadow), 1.0); return; }
 
@@ -85,19 +85,20 @@ void main() {
     float aj = float(j) * 1.5708 + 0.785;
     vec2 jt = vec2(cos(aj), sin(aj)) * fr;
     // dispersion: each colour bends a little differently
-    acc.r += bg(p + off * 1.18 + jt).r;
+    acc.r += bg(p + off * 1.22 + jt).r;
     acc.g += bg(p + off + jt).g;
-    acc.b += bg(p + off * 0.82 + jt).b;
+    acc.b += bg(p + off * 0.78 + jt).b;
   }
   vec3 col = acc * 0.25;
-  // glass body: darker inside so text reads well, brighter at the rim
-  col = col * mix(side ? 0.62 : 0.70, 1.15, k) + vec3(0.020, 0.022, 0.026);
+  // milky glass body: whiter inside so dark text reads well, clearer at the rim where the bend shows
+  col = mix(col, vec3(0.985, 0.980, 0.972), mix(side ? 0.62 : 0.68, 0.18, k));
   vec2 L = normalize(vec2(-0.55, -0.85)); // light from the top left
   float facing = clamp(dot(n, L), 0.0, 1.0);
-  col += k * facing * vec3(0.95, 0.86, 0.70) * 0.42;           // warm rim light
-  col -= k * clamp(dot(n, -L), 0.0, 1.0) * 0.06;              // shade on the far side
-  col += smoothstep(1.6, 0.0, abs(dh)) * (0.10 + 0.22 * facing); // thin bright edge
-  col += (0.035 + 0.09 * hover) * exp(-length(p - uMouse) / 170.0); // soft light from the cursor
+  col += k * facing * vec3(1.0, 0.97, 0.90) * 0.30;            // bright rim light (top left)
+  col -= k * clamp(dot(n, -L), 0.0, 1.0) * vec3(0.10, 0.10, 0.09); // soft shade on the far side
+  col = mix(col, vec3(1.0), smoothstep(1.4, 0.0, abs(dh)) * (0.45 + 0.4 * facing)); // crisp white edge
+  col -= smoothstep(2.5, 0.0, abs(dh + 1.5)) * 0.05 * (1.0 - facing);              // fine dark outline below
+  col += (0.02 + 0.05 * hover) * exp(-length(p - uMouse) / 170.0) * vec3(1.0, 0.95, 0.85); // warm light from the cursor
   col = mix(bg(p) * (1.0 - shadow), col, alpha);
   o = vec4(col, 1.0);
 }`;
