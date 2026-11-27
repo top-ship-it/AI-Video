@@ -26,7 +26,7 @@ if (!reduce && 'IntersectionObserver' in window) {
     requestAnimationFrame(() => { batch = 0; });
   }, { threshold: 0.08 });
   const scan = () => {
-    document.querySelectorAll('.main .card').forEach((el) => {
+    document.querySelectorAll('.main .card:not(.modal)').forEach((el) => { // never popups: they have their own entrance
       if (seen.has(el)) return;
       seen.add(el);
       el.classList.add('reveal');

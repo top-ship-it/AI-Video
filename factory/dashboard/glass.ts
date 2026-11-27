@@ -128,7 +128,7 @@ export function startGlass(): boolean {
   let items: Item[] = [];
   const known = new Map<HTMLElement, Item>();
   const collect = () => {
-    const els = [...document.querySelectorAll<HTMLElement>('.side, .main .card, .auth-card')];
+    const els = [...document.querySelectorAll<HTMLElement>('.side, .main .card:not(.modal), .auth-card')];
     items = els.map((el) => known.get(el) ?? { el, hover: 0, alpha: 0 });
     known.clear(); items.forEach((it) => known.set(it.el, it));
   };
