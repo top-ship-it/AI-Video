@@ -20,7 +20,10 @@
         "audio/mixkit/v2/impact.mp3",
         "audio/sfx-pack/sfx_02.wav",
         "audio/mixkit/v2/clapper.mp3",
-        "audio/sfx-pack/sfx_17.wav"
+        "audio/sfx-pack/sfx_17.wav",
+        "audio/mixkit/v3/impact/788-big-cinematic-impact.wav",
+        "audio/mixkit/v3/impact/2919-movie-trailer-whoosh-hit.wav",
+        "audio/mixkit/v3/impact/2609-whoosh-resonating-metallic-hit.wav"
       ]
     },
     "whoosh": {
@@ -31,7 +34,11 @@
         "audio/mixkit/whoosh.mp3",
         "audio/sfx-pack/sfx_04.wav",
         "audio/sfx-pack/sfx_08.wav",
-        "audio/mixkit/v2/sweep.mp3"
+        "audio/mixkit/v2/sweep.mp3",
+        "audio/mixkit/v3/whoosh/2607-fast-air-woosh.wav",
+        "audio/mixkit/v3/whoosh/2604-deep-air-woosh.wav",
+        "audio/mixkit/v3/whoosh/1471-cinematic-wind-swoosh.wav",
+        "audio/mixkit/v3/whoosh/2632-whoosh-wind-sweep.wav"
       ]
     },
     "swoosh": {
@@ -140,7 +147,9 @@
         "audio/synth/sub-boom-a.wav",
         "audio/synth/sub-boom-b.wav",
         "audio/synth/sub-boom-c.wav",
-        "audio/synth/sub-drop-a.wav"
+        "audio/synth/sub-drop-a.wav",
+        "audio/mixkit/v3/sub/2299-short-bass-hit.wav",
+        "audio/mixkit/v3/sub/2300-knocking-sub-bass.wav"
       ]
     },
     "reverse": {
@@ -156,10 +165,51 @@
     },
     "ambience": {
       "peakDb": -34,
-      "note": "quiet bed under the whole reel; real recordings can be added to this role",
+      "note": "real ambience bed under the whole reel (Mixkit, levelled to -20 LUFS)",
+      "files": [
+        "audio/mixkit/v3/ambience/2505-urban-ambience-during-the-day.wav",
+        "audio/mixkit/v3/ambience/2465-urban-ambient-sound.wav",
+        "audio/mixkit/v3/ambience/369-urban-city-sounds-and-light-car-traffic.wav",
+        "audio/mixkit/v3/ambience/2427-breeze-through-the-trees.wav",
+        "audio/mixkit/v3/ambience/2658-wind-blowing-ambience.wav",
+        "audio/mixkit/v3/ambience/2464-morning-sound-in-a-garden.wav",
+        "audio/mixkit/v3/ambience/2467-morning-birds-singing.wav"
+      ]
+    },
+    "roomtone": {
+      "peakDb": -34,
+      "note": "synthetic room tone (fallback bed)",
       "files": [
         "audio/synth/room-tone-a.wav",
         "audio/synth/air-a.wav"
+      ]
+    },
+    "metal": {
+      "peakDb": -12,
+      "note": "metal foley on cable / track / anchor / steel words (Mixkit)",
+      "files": [
+        "audio/mixkit/v3/metal/833-metal-hammer-hit.wav",
+        "audio/mixkit/v3/metal/798-light-hammering-on-metal.wav",
+        "audio/mixkit/v3/metal/2177-metal-grill-quick-hit.wav",
+        "audio/mixkit/v3/metal/2858-gear-metallic-lock-sound.wav",
+        "audio/mixkit/v3/metal/2857-gear-fast-lock-tap.wav",
+        "audio/mixkit/v3/metal/3158-thin-metal-plate-drop.wav",
+        "audio/mixkit/v3/metal/2302-spring-metal-hit.wav",
+        "audio/mixkit/v3/metal/2980-factory-metal-hard-hit.wav"
+      ]
+    },
+    "tool": {
+      "peakDb": -13,
+      "note": "tool foley on fitting / drilling / measuring words and on steps (Mixkit)",
+      "files": [
+        "audio/mixkit/v3/tool/855-electrical-drill.wav",
+        "audio/mixkit/v3/tool/1823-drill-on-and-off.wav",
+        "audio/mixkit/v3/tool/815-quick-drilling-machine-hum.wav",
+        "audio/mixkit/v3/tool/817-garage-pneumatic-screwer.wav",
+        "audio/mixkit/v3/tool/810-tape-measure-extend.wav",
+        "audio/mixkit/v3/tool/839-tape-measurement-retract.wav",
+        "audio/mixkit/v3/tool/1131-mechanical-tool-click.wav",
+        "audio/mixkit/v3/tool/859-mechanical-twist-tool.wav"
       ]
     }
   }

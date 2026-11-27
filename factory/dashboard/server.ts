@@ -56,7 +56,7 @@ function checkSettings(s: any): string | null {
   if (va.topicCooldownDays !== undefined && !num(va.topicCooldownDays, 1, 365)) return 'Topic pause must be 1 to 365 days.';
   if (va.maxOverlapWithRecent !== undefined && !num(va.maxOverlapWithRecent, 0.1, 1)) return 'Max overlap must be between 0.1 and 1.';
   if (au.musicDb !== undefined && !num(au.musicDb, -40, 0)) return 'Music level must be between -40 and 0 dB.';
-  if (au.design !== undefined) { const d = au.design; if (typeof d !== 'object' || !d) return 'Sound design settings are broken.'; for (const k of ['voicePolish', 'ambience', 'subs', 'swells', 'musicDrop', 'stereo']) if (d[k] !== undefined && typeof d[k] !== 'boolean') return 'Sound design switches must be on or off.'; if (d.minPerTen !== undefined && !num(d.minPerTen, 0, 8)) return 'Sounds per 10 s must be 0 to 8.'; }
+  if (au.design !== undefined) { const d = au.design; if (typeof d !== 'object' || !d) return 'Sound design settings are broken.'; for (const k of ['voicePolish', 'ambience', 'subs', 'swells', 'musicDrop', 'stereo', 'foley']) if (d[k] !== undefined && typeof d[k] !== 'boolean') return 'Sound design switches must be on or off.'; if (d.minPerTen !== undefined && !num(d.minPerTen, 0, 8)) return 'Sounds per 10 s must be 0 to 8.'; }
   if (L.height !== undefined && !num(L.height, 60, 400)) return 'Logo size must be 60 to 400 pixels.';
   if (L.corner !== undefined && !['top-right', 'top-left'].includes(L.corner)) return 'Logo corner must be top right or top left.';
   if (s.engine?.auth !== undefined && !['plan', 'api-key'].includes(s.engine.auth)) return 'Claude must run on your plan login or on an API key.';
