@@ -74,7 +74,8 @@
         "anchorPullOut",
         "track"
       ],
-      "status": "new"
+      "status": "used",
+      "usedOn": "2026-11-27"
     },
     {
       "id": "aluminium-track",

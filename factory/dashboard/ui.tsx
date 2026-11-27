@@ -96,6 +96,22 @@ export function ConfirmHost({ children }: { children: React.ReactNode }) {
 }
 
 // ------------------------------------------------------------------ small components
+/** Live render progress: bar, percent and a countdown that ticks every second between updates. */
+export function RenderProgress({ p, title }: { p: any; title?: string }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  if (!p) return null;
+  const pct = p.total ? Math.min(100, (p.frames / p.total) * 100) : null;
+  const left = typeof p.etaSec === 'number' ? Math.max(0, p.etaSec - (now - Date.parse(p.at)) / 1000) : null;
+  const fmt = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min` : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
+  return (
+    <div className="rprog">
+      <div className="row between"><b>{title ?? 'Rendering'}</b><span className="mono">{pct !== null ? `${pct.toFixed(0)}%` : ''}{left !== null ? ` · ${fmt(left)} left` : ''}</span></div>
+      <div className="meter" style={{ margin: '8px 0 6px' }}><i style={{ width: `${pct ?? 4}%`, transition: 'width 1s linear' }} /></div>
+      <div className="dim" style={{ fontSize: 12 }}>{p.stage}{p.frames ? ` · frame ${p.frames.toLocaleString('en-IN')} of ${p.total.toLocaleString('en-IN')} · ${p.fps} fps` : ''}{left !== null ? ' · then about 3 min for the files' : ''}</div>
+    </div>
+  );
+}
 export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return <div className="field"><label>{label}</label>{children}{hint && <span className="hint">{hint}</span>}</div>;
 }

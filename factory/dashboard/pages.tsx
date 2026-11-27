@@ -1,6 +1,6 @@
 // Dashboard pages.
 import React, { useEffect, useRef, useState } from 'react';
-import { api, copy, Empty, Field, fmtDate, I, media, Modal, Spinner, Status, statusLabel, Toggle, useApi, useConfirm, useToast } from './ui';
+import { api, copy, Empty, Field, fmtDate, I, media, Modal, RenderProgress, Spinner, Status, statusLabel, Toggle, useApi, useConfirm, useToast } from './ui';
 
 export type Go = (route: string) => void;
 
@@ -110,7 +110,8 @@ export function Overview({ go }: { go: Go }) {
         <Disk />
         <div className="card span2">
           <h3><I.list /> Queue <small>{data.queue.length} waiting</small></h3>
-          {data.current && <RunSteps run={data.current} />}
+          {data.engineCurrent?.kind === 'render' && <div style={{ marginBottom: 12 }}><RenderProgress p={data.engineCurrent.progress} title={`Rendering “${data.engineCurrent.reel}”`} /></div>}
+          {data.current && !(data.engineCurrent?.kind === 'render') && <RunSteps run={data.current} />}
           {data.queue.length ? (
             <div className="stack">{data.queue.map((q: any, i: number) => <div key={i} className="row between"><span><b>{jobLabel(q)}</b> <span className="muted">· {fmtDate(q.requestedAt)}</span></span><Status s={q.status} /></div>)}</div>
           ) : !data.current && <p className="muted" style={{ margin: 0 }}>Nothing waiting. The factory runs on schedule, or press “Make a reel now”.</p>}
@@ -188,6 +189,7 @@ export function ReelPage({ id, go }: { id: string; go: Go }) {
         </div>
         <div className="span2 stack" style={{ gap: 18 }}>
           {r.status === 'needs-voice' && <VoiceStep r={r} onDone={reload} />}
+          {['rendering', 'render-queued'].includes(r.status) && <ReelRender id={id} />}
           {(['failed', 'invalid'].includes(r.status) && (r.error || r.problems?.length)) && <div className="card" style={{ borderColor: 'rgba(248,113,113,0.45)' }}>
             <h3><I.x /> {r.status === 'failed' ? `Failed at “${r.stage ?? '?'}”` : 'Needs fixing'}</h3>
             {r.error && <div className="note warn" style={{ marginBottom: 8 }}>{r.error}</div>}
@@ -239,6 +241,12 @@ export function ReelPage({ id, go }: { id: string; go: Go }) {
       {modal === 'still' && <Modal title="Still" wide onClose={() => setModal(null)}><img src={media(still)} style={{ width: '100%', maxHeight: '75vh', objectFit: 'contain', borderRadius: 14 }} alt="" /></Modal>}
     </>
   );
+}
+/** On a reel's page while it renders: the live progress from the dashboard engine. */
+function ReelRender({ id }: { id: string }) {
+  const { data } = useApi<any>('/engine', 4000);
+  const cur = data?.current;
+  return <div className="card"><h3><I.film /> Final render</h3>{cur?.kind === 'render' && cur.reel === id ? <RenderProgress p={cur.progress} title="Rendering this reel" /> : <p className="muted" style={{ margin: 0 }}>Waiting for its turn: the dashboard renders one reel at a time.</p>}</div>;
 }
 const Line = ({ k, v }: { k: string; v: string }) => <div className="row between"><span className="muted">{k}</span><b>{v}</b></div>;
 

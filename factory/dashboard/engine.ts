@@ -138,7 +138,8 @@ export async function logout() {
 }
 
 // ------------------------------------------------------------------ runs
-type Run = { id: string; kind: 'claude' | 'render'; reel?: string; trigger: string; status: string; startedAt: string; endedAt?: string; pid?: number; summary?: string; error?: string; turns?: number; durationMs?: number; tools?: number };
+type Progress = { stage: string; frames?: number; total?: number; fps?: number; etaSec?: number; at: string };
+type Run = { progress?: Progress; id: string; kind: 'claude' | 'render'; reel?: string; trigger: string; status: string; startedAt: string; endedAt?: string; pid?: number; summary?: string; error?: string; turns?: number; durationMs?: number; tools?: number };
 let current: { run: Run; proc: ReturnType<typeof Bun.spawn> } | null = null;
 const feeds = new Map<string, { n: number; events: any[] }>(); // live feed (also on disk); n = number of the newest event
 
@@ -375,7 +376,16 @@ export function startRender(reel: string, trigger = 'worker'): Run {
     try {
       const size = fs.statSync(reelLog).size; if (size <= seen) return;
       const fd = fs.openSync(reelLog, 'r'); const b = Buffer.alloc(size - seen); fs.readSync(fd, b, 0, b.length, seen); fs.closeSync(fd); seen = size;
-      for (const l of b.toString('utf8').split('\n').map((x) => x.trim()).filter(Boolean)) if (!/frame \d+\/\d+/i.test(l) || /0\/|00\//.test(l)) push(run, { kind: 'log', text: l });
+      for (const l of b.toString('utf8').split('\n').map((x) => x.trim()).filter(Boolean)) {
+        // live progress for the dashboard: "1320/3658 frames  0.8 fps  eta 2866s" and the step being done
+        const fm = l.match(/(\d+)\/(\d+) frames\s+([\d.]+) fps\s+eta (\d+)s/);
+        if (fm) run.progress = { stage: 'Rendering the video', frames: +fm[1]!, total: +fm[2]!, fps: +fm[3]!, etaSec: +fm[4]!, at: nowIso() };
+        else if (/render\.ts stills/.test(l)) run.progress = { stage: 'Making the preview stills', at: nowIso() };
+        else if (/render\.ts video/.test(l)) run.progress = { stage: 'Starting the video render', at: nowIso() };
+        else if (/✓ Render/.test(l)) run.progress = { stage: 'Making the Instagram and YouTube files (about 3 min)', at: nowIso() };
+        else if (/✓ (Check facts|Timing data|Music)/.test(l)) run.progress = { stage: `Preparing: ${l.replace(/^\[[^\]]*\]\s*✓\s*/, '').split(':')[0]}`, at: nowIso() };
+        if (!/frames\s+[\d.]+ fps/i.test(l) || /\b(0|1)\/\d+ frames/.test(l)) push(run, { kind: 'log', text: l });
+      }
     } catch {}
   }, 3000);
   let out = '';

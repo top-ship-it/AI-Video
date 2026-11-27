@@ -342,7 +342,7 @@ async function api(req: Request, url: URL): Promise<Response> {
         waiting: reels.filter((r: any) => ['ready', 'needs-voice'].includes(r.status)).length,
         topicsNew: topics.filter((t: any) => t.status === 'new' || t.status === 'pinned').length,
       },
-      queue, current,
+      queue, current, engineCurrent: engineState().current,
       eleven: await elevenStatus(),
       todo: await todoList(reels),
       lastReport: lastReport(),

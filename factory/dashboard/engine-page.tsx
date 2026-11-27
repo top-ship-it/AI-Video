@@ -1,6 +1,6 @@
 // "Claude engine" page: Claude Code login check, Run now / Stop, live activity, render queue, built-in schedule.
 import React, { useEffect, useRef, useState } from 'react';
-import { api, copy, fmtDate, I, Spinner, Status, useApi, useConfirm, useToast } from './ui';
+import { api, copy, fmtDate, I, RenderProgress, Spinner, Status, useApi, useConfirm, useToast } from './ui';
 import { Head } from './pages';
 
 const KIND: Record<string, { ico: string; cls: string }> = {
@@ -120,6 +120,7 @@ export function Engine() {
         <div className="card span2">
           <h3>{cur ? <><span className="pulse" /> Live: {cur.kind === 'claude' ? 'Claude is working' : `rendering ${cur.reel}`}</> : <><I.eye /> Activity</>}
             <small>{shownRun ? `${shownRun.kind === 'claude' ? 'Claude' : 'Render'} · ${fmtDate(shownRun.startedAt)} · ${dur(shownRun.startedAt, shownRun.endedAt)}` : ''}</small></h3>
+          {cur?.kind === 'render' && <div style={{ marginBottom: 12 }}><RenderProgress p={cur.progress} title={`Rendering ${cur.reel}`} /></div>}
           {shown ? <Feed key={shown} id={shown} live={cur?.id === shown} /> : <EmptyEngine ready={ready} />}
           {shownRun?.summary && !cur && <div className="note" style={{ marginTop: 12 }}>{shownRun.summary}</div>}
           {shownRun?.error && !cur && <div className="note warn" style={{ marginTop: 12 }}>{shownRun.error}</div>}
