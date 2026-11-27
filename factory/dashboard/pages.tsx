@@ -109,7 +109,6 @@ export function Overview({ go }: { go: Go }) {
           </div>
         </div>
         <Disk />
-        <VoiceLibrary s={s} set={set} />
         <div className="card span2">
           <h3><I.list /> Queue <small>{data.queue.length} waiting</small></h3>
           {data.engineCurrent?.kind === 'render' && <div style={{ marginBottom: 12 }}><RenderProgress p={data.engineCurrent.progress} title={`Rendering “${data.engineCurrent.reel}”`} paused={!!data.paused?.frozen} /></div>}
@@ -641,6 +640,7 @@ export function Automation() {
             <Field label="Posting"><select className="select" value={s.posting.mode} onChange={(e) => set('posting.mode', e.target.value)}><option value="manual">Manual (I upload)</option><option value="auto" disabled>Automatic (later)</option></select></Field>
           </div>
         </div>
+        <VoiceLibrary s={s} set={set} />
         <div className="card span2">
           <h3><I.list /> Queue <small>{queue?.length ?? 0}</small></h3>
           {queue?.length ? <div className="stack">{queue.map((q) => <div key={q.file} className="row between"><span><b>{jobLabel(q)}</b> <span className="muted">· {fmtDate(q.requestedAt)}</span>{q.note && <span className="muted"> · “{q.note}”</span>}</span><div className="row"><Status s={q.status} /><button className="btn sm danger" onClick={() => delJob(q.file)}><I.trash /></button></div></div>)}</div> : <p className="muted" style={{ margin: 0 }}>Empty.</p>}
@@ -697,8 +697,8 @@ function VoiceLibrary({ s, set }: { s: any; set: (p: string, v: any) => void }) 
             <tr key={v.id}>
               <td><button className="btn sm" title="Preview" onClick={() => play(v.preview)}><I.play /></button></td>
               <td><input className="input" style={{ minWidth: 150 }} value={v.name} onChange={(e) => patch(v.id, 'name', e.target.value)} />{v.notes && <div className="dim" style={{ fontSize: 11.5, marginTop: 3 }}>{v.notes}</div>}</td>
-              <td><select className="select" value={v.tone ?? 'narrator'} onChange={(e) => patch(v.id, 'tone', e.target.value)}>{TONES.map((t) => <option key={t} value={t}>{t}</option>)}</select></td>
-              <td><select className="select" value={v.gender ?? ''} onChange={(e) => patch(v.id, 'gender', e.target.value || undefined)}><option value="">—</option><option value="male">male</option><option value="female">female</option></select></td>
+              <td><select className="select" style={{ minWidth: 130 }} value={v.tone ?? 'narrator'} onChange={(e) => patch(v.id, 'tone', e.target.value)}>{TONES.map((t) => <option key={t} value={t}>{t}</option>)}</select></td>
+              <td><select className="select" style={{ minWidth: 100 }} value={v.gender ?? ''} onChange={(e) => patch(v.id, 'gender', e.target.value || undefined)}><option value="">—</option><option value="male">male</option><option value="female">female</option></select></td>
               <td className="mono dim" style={{ fontSize: 12 }}>{v.id}</td>
               <td><input type="radio" name="default-voice" checked={s.voice.voiceId === v.id} onChange={() => { set('voice', { ...s.voice, voices, voiceId: v.id, voiceName: v.name }); }} /></td>
               <td><Toggle on={v.enabled !== false} onChange={(on) => patch(v.id, 'enabled', on)} label={`Use ${v.name}`} /></td>
