@@ -581,6 +581,15 @@ async function cmdQueue() {
 }
 
 // ------------------------------------------------------------------ nightly plan
+/** New reels are only made in the main run (runTime ± 1 h) once `frequency` days have passed: the date of that run. */
+function nextMainRun(a, freqDays, state) {
+  const [h, m] = String(a.runTime ?? "01:00").split(":").map(Number);
+  const dueAt = (state.lastNewAt ? Date.parse(state.lastNewAt) : 0) + (freqDays - 0.25) * 864e5;
+  const d = new Date(); d.setHours(h, m || 0, 0, 0);
+  if (+d + 3600e3 < Date.now()) d.setDate(d.getDate() + 1);
+  while (+d + 3600e3 < dueAt) d.setDate(d.getDate() + 1);
+  return d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+}
 /**
  * What a scheduled (nightly) run should do now, in order. Read-only. Respects the dashboard's Automation settings:
  * when automation is off, tasks is empty. At most one new reel per run, and only when no reel is still waiting for
@@ -625,7 +634,7 @@ async function cmdPlan() {
   if (queuedReel && !pending) T.push({ do: "new-reel-from-queue", job: queuedReel.file, how: "node factory/run.mjs queue → write script + spec → continue (stops at needs-voice)" });
   else if (!pending && mainRun && daysSince >= freqDays - 0.25) T.push({ do: "new-reel", how: "node factory/run.mjs new → write script + spec → continue (stops at needs-voice)" });
   if (s.voice?.mode === "api") { const el = await elevenCredits(); out.elevenCreditsLeft = el?.left ?? null; }
-  if (!T.length) out.note = pending ? `Waiting for you: record the voice for ${by("needs-voice").join(", ") || "the reel being written"}.` : `Nothing due (next new reel in ${Math.max(0, freqDays - daysSince).toFixed(1)} days).`;
+  if (!T.length) out.note = pending ? `Waiting for you: record the voice for ${by("needs-voice").join(", ") || "the reel being written"}.` : `Nothing due. The next new reel is made at the ${a.runTime ?? "01:00"} run on ${nextMainRun(a, freqDays, state)}.`;
   return out;
 }
 

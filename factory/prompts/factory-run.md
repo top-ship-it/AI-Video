@@ -1,6 +1,8 @@
 You are running the Reel Factory in this folder for its owner. The dashboard started you in the background, so nobody is
 watching and nobody can answer questions: decide sensibly, and if something is unclear or fails twice, skip it and explain
 it in the report. Windows or Linux, with Node, Bun and ffmpeg installed. Work only inside this folder.
+You already start in the project folder: run commands directly (e.g. `node factory/run.mjs plan`), never with
+`cd ... &&` in front. Use the Read / Glob tools to look at files instead of `ls` / `cat` in compound commands.
 
 1. Read and follow the project skill `.claude/skills/reel-factory/SKILL.md`. Its section "0. Nightly / scheduled run"
    is your procedure, and sections 1–6 explain each kind of task. `factory/README.md` gives background. The brand,
