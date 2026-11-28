@@ -19,6 +19,7 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { CAPTIONS, FONT_PAIRS, LOOKS, TRANSITIONS, musicFor } from "../scripts/variety.mjs";
+import * as CLIP from "../scripts/clip_spec.mjs";
 import { soundProfile } from "../scripts/audio_profile.mjs";
 import { logUsage } from "../scripts/usage_log.mjs";
 
@@ -29,7 +30,7 @@ const APP = path.join(ROOT, "motion-as-code", "app");
 const BUN = process.env.BUN_EXE ?? "C:\\Users\\Manthan\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Oven-sh.Bun_Microsoft.Winget.Source_8wekyb3d8bbwe\\bun-windows-x64\\bun.exe";
 const PORT = Number(process.env.FACTORY_RENDER_PORT ?? 5195);
 const STAGES = ["script", "validate", "voice", "align", "data", "mix", "stills", "render", "export", "done"];
-const LABEL = { script: "Script + spec", validate: "Check facts & spec", voice: "Voice", align: "Word timing", data: "Timing data", mix: "Music + SFX", stills: "QA stills", render: "Render", export: "Exports + caption", done: "Ready for review" };
+const LABEL = { analyze: "Look at the clips", edit: "Edit plan (Claude)", script: "Script + spec", validate: "Check facts & spec", voice: "Voice", align: "Word timing", data: "Timing data", mix: "Music + SFX", stills: "QA stills", render: "Render", export: "Exports + caption", done: "Ready for review" };
 
 // ------------------------------------------------------------------ small helpers
 const readJson = (p, fb) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return fb; } };
@@ -93,8 +94,8 @@ function run(id, cmd, argv, opts = {}) {
 
 // ------------------------------------------------------------------ progress (dashboard) + lock
 let progress = null;
-function startProgress(id) {
-  progress = { reel: id, startedAt: now(), status: "running", steps: STAGES.map((s) => ({ name: LABEL[s], stage: s, status: "pending", note: "" })) };
+function startProgress(id, stages = STAGES) {
+  progress = { reel: id, startedAt: now(), status: "running", steps: stages.map((s) => ({ name: LABEL[s], stage: s, status: "pending", note: "" })) };
   writeJson(F("runs", "current.json"), progress);
 }
 function step(stage, status, note = "") {
@@ -566,7 +567,8 @@ const STAGE_FN = {
       "## YouTube tags", (sp.ytTags || tags.map((x) => x.replace(/^#/, "")).join(", ")).trim(), "",
       "## Files", "- instagram.mp4: upload to Instagram Reels (30 fps)", "- youtube.mp4: YouTube Shorts (60 fps)", "- master.mp4: full-quality master", "",
       "## Credits", `Music: ${track ? `"${track.title}"${track.artist ? ` by ${track.artist}` : ""} (Mixkit, Mixkit Music Free License)` : spec.music}`,
-      `Voice: ElevenLabs (${settings().voice?.voiceName ?? "your account"})`, "Visual engine: pdoom-video by mexicat (MIT)", ""].join("\n");
+      ...(spec.kind === "clips" ? [fs.existsSync(path.join(dir, "voice.mp3")) ? `Voice: ElevenLabs (${readJson(path.join(dir, "meta.json"), {}).voice?.name ?? settings().voice?.voiceName ?? "your account"})` : "", "Footage: your own clips; sound effects: Mixkit (free licence)"].filter(Boolean)
+        : [`Voice: ElevenLabs (${settings().voice?.voiceName ?? "your account"})`, "Visual engine: pdoom-video by mexicat (MIT)"]), ""].join("\n");
     fs.writeFileSync(path.join(dir, "post.md"), post);
     setMeta(id, { files: { instagram: `factory/reels/${id}/instagram.mp4`, youtube: `factory/reels/${id}/youtube.mp4`, master: `factory/reels/${id}/master.mp4`, poster: `factory/reels/${id}/poster.jpg`, voice: `factory/reels/${id}/voice.mp3` } });
     fs.rmSync(path.join(dir, "stills_raw"), { recursive: true, force: true });
@@ -599,12 +601,14 @@ async function cmdContinue(id) {
   if (!id || !fs.existsSync(reelDir(id))) throw new Error(`no reel "${id}" in factory/reels`);
   lock();
   const meta = readJson(path.join(reelDir(id), "meta.json"), {});
-  const fromStage = opt("from", meta.stage && meta.stage !== "done" ? meta.stage : "script");
+  // a clip edit (your own footage) has its own steps; a motion-graphics reel the usual ones
+  const STAGES = meta.kind === "clips" ? CLIP_STAGES : STAGES_MOTION, STAGE_FN = meta.kind === "clips" ? CLIP_FN : STAGE_FN_MOTION;
+  const fromStage = opt("from", meta.stage && meta.stage !== "done" ? meta.stage : STAGES[0]);
   let i = STAGES.indexOf(fromStage === "render" && ["stills-ready", "render-queued"].includes(meta.status) ? "render" : fromStage);
   if (i < 0) throw new Error(`unknown stage "${fromStage}"`);
   // a fresh run always re-checks the script and spec first
   if (i > STAGES.indexOf("validate") && !flag("skip-validate")) i = STAGES.indexOf("validate");
-  startProgress(id);
+  startProgress(id, STAGES);
   STAGES.slice(0, i).forEach((s) => step(s, "done"));
   log(id, `=== continue ${id} from "${STAGES[i]}" ===`);
   for (; i < STAGES.length; i++) {
@@ -626,6 +630,240 @@ async function cmdContinue(id) {
   }
   endProgress("ready"); stopServer();
   return { reel: id, status: "ready" };
+}
+
+const STAGES_MOTION = STAGES;
+const STAGE_FN_MOTION = STAGE_FN;
+
+// ------------------------------------------------------------------ clip edits: real footage cut like an editor (factory/CLIPS.md)
+const CLIP_STAGES = ["analyze", "edit", "validate", "voice", "align", "stills", "render", "export", "done"];
+const VIDEO_RE = /\.(mov|mp4|m4v|mkv|webm|avi)$/i;
+const clipEdit = (id) => readJson(path.join(reelDir(id), "edit.json"), null);
+const clipHasVoice = (id) => { const e = clipEdit(id); return !!e && /voice/.test(e.mode ?? "") && fs.existsSync(path.join(reelDir(id), "script.md")) && !!scriptParts(id).voice; };
+const CLIP_FN = {
+  async analyze(id) {
+    const dir = reelDir(id), cdir = path.join(dir, "clips");
+    const clips = fs.existsSync(cdir) ? fs.readdirSync(cdir).filter((f) => VIDEO_RE.test(f)) : [];
+    if (!clips.length) throw new Error("no clips uploaded (factory/reels/<id>/clips/ is empty)");
+    const an = path.join(dir, "analysis.json"), newest = Math.max(...clips.map((f) => fs.statSync(path.join(cdir, f)).mtimeMs));
+    if (!fs.existsSync(an) || fs.statSync(an).mtimeMs < newest || flag("reanalyze")) {
+      const r = await run(id, "node", ["scripts/clip_analyze.mjs", path.join("factory", "reels", id)]);
+      if (r.code !== 0) throw new Error(`clip analysis failed: ${r.out.trim().split("\n").pop()}`);
+    }
+    const a = readJson(an, { clips: [] });
+    if (!fs.existsSync(path.join(dir, "brief.md")) || flag("rebrief")) fs.writeFileSync(path.join(dir, "brief.md"), clipBrief(id));
+    return { note: `${a.clips.length} clips, ${a.clips.reduce((x, c) => x + (c.duration ?? 0), 0).toFixed(0)} s of footage` };
+  },
+  async edit(id) {
+    if (!clipEdit(id)) {
+      setMeta(id, { status: "needs-edit", stage: "edit" }, "clips analysed: waiting for Claude to write the edit");
+      return { stop: "needs-edit", note: "Claude writes edit.json + script.md from brief.md" };
+    }
+    return { note: "edit.json present" };
+  },
+  async validate(id) {
+    const r = validateClips(id);
+    for (const w of r.warnings) log(id, `warning: ${w}`);
+    if (r.errors.length) {
+      for (const e of r.errors) log(id, `ERROR: ${e}`);
+      setMeta(id, { status: "invalid", stage: "validate", problems: r.errors }, r.errors[0]);
+      return { stop: "invalid", note: r.errors.join(" · ") };
+    }
+    setMeta(id, { problems: [], warnings: r.warnings });
+    return { note: `${r.shots} shots, about ${r.seconds} s${r.warnings.length ? `, ${r.warnings.length} warnings` : ""}` };
+  },
+  async voice(id) { return clipHasVoice(id) ? STAGE_FN_MOTION.voice(id) : { note: "no voice (music-led edit)" }; },
+  async align(id) { return clipHasVoice(id) ? STAGE_FN_MOTION.align(id) : { note: "no voice" }; },
+  async stills(id) {
+    const r = await run(id, "node", ["scripts/clip_render.mjs", path.join("factory", "reels", id), "--draft", "--stills"]);
+    if (r.code !== 0) throw new Error(`draft failed: ${r.out.trim().split("\n").filter((l) => !/^\s+at /.test(l)).pop()}`);
+    const n = fs.readdirSync(path.join(reelDir(id), "stills")).length;
+    if (flag("pause-after-stills")) {
+      setMeta(id, { status: "stills-ready", stage: "render" }, "draft + stills ready for review");
+      return { stop: "stills-ready", note: `${n} stills + draft.mp4` };
+    }
+    return { note: `${n} stills` };
+  },
+  async render(id) {
+    const t0 = Date.now();
+    setMeta(id, { status: "rendering" }, "final render");
+    const r = await run(id, "node", ["scripts/clip_render.mjs", path.join("factory", "reels", id)]);
+    if (r.code !== 0) throw new Error(`render failed: ${r.out.trim().split("\n").filter((l) => !/^\s+at /.test(l)).pop()}`);
+    const info = readJson(path.join(reelDir(id), "render.json"), {}), e = clipEdit(id) ?? {};
+    const scenes = [...(info.shots ?? []).map((x) => ({ plate: "shot", start: x.start, end: x.end })), ...(info.outroStart !== null && info.outroStart !== undefined ? [{ plate: "outro", start: info.outroStart, end: info.duration }] : [])];
+    setMeta(id, { durationSec: info.duration, scenes, renderMinutes: +((Date.now() - t0) / 60000).toFixed(1) });
+    // the export step reads the title and music from spec.json
+    writeJson(path.join(reelDir(id), "spec.json"), { title: readJson(path.join(reelDir(id), "meta.json"), {}).title ?? id, music: e.music ?? null, kind: "clips" });
+    return { note: `${info.duration} s, ${(info.shots ?? []).length} shots` };
+  },
+  async export(id) { return STAGE_FN_MOTION.export(id); },
+  async done(id) { return STAGE_FN_MOTION.done(id); },
+};
+
+/** Check a clip edit: every shot cut from a real clip moment, known effects, brand rules, a sensible length. */
+function validateClips(id) {
+  const dir = reelDir(id), errors = [], warnings = [], B = brand();
+  const e = clipEdit(id);
+  if (!e) return { errors: ["edit.json is missing or not valid JSON"], warnings, shots: 0, seconds: 0 };
+  const a = readJson(path.join(dir, "analysis.json"), { clips: [] });
+  const shots = Array.isArray(e.shots) ? e.shots : [];
+  if (shots.length < 3) errors.push("the edit needs at least 3 shots");
+  if (e.mode && !["music", "voice", "voice+music", "text"].includes(e.mode)) errors.push('mode must be "music", "voice", "voice+music" or "text"');
+  if (e.captions && !CLIP.CAPTION_STYLES.includes(e.captions)) errors.push(`unknown captions "${e.captions}" (use: ${CLIP.CAPTION_STYLES.join(", ")})`);
+  if (e.music && !fs.existsSync(path.join(ROOT, e.music))) errors.push(`music file ${e.music} does not exist (use a file from factory/music/library.json)`);
+  if (e.grade && !(e.grade in CLIP.GRADES)) errors.push(`unknown grade "${e.grade}"`);
+  let secs = 0;
+  shots.forEach((x, i) => {
+    const n = `shot ${i + 1}`, c = a.clips.find((k) => k.file === x.clip);
+    if (!c) { errors.push(`${n}: clip "${x.clip}" is not one of the uploaded clips (${a.clips.map((k) => k.file).join(", ")})`); return; }
+    const inT = +x.in, outT = +x.out;
+    if (!(inT >= 0) || !(outT > inT)) errors.push(`${n}: "in" and "out" must be seconds with out > in`);
+    else if (outT > c.duration + 0.05) errors.push(`${n}: out ${outT}s is past the end of ${x.clip} (${c.duration}s)`);
+    else if (outT - inT < 0.3) errors.push(`${n}: shorter than 0.3 s of the clip`);
+    const sp = x.speed ?? 1;
+    if (!(sp >= 0.4 && sp <= 3)) errors.push(`${n}: speed must be 0.4–3`);
+    if (x.move && !CLIP.MOVES.includes(x.move)) errors.push(`${n}: unknown move "${x.move}" (use: ${CLIP.MOVES.join(", ")})`);
+    if (x.grade && !(x.grade in CLIP.GRADES)) errors.push(`${n}: unknown grade "${x.grade}" (use: ${Object.keys(CLIP.GRADES).join(", ")})`);
+    if (x.transition && !(x.transition in CLIP.TRANSITIONS)) errors.push(`${n}: unknown transition "${x.transition}" (use: ${Object.keys(CLIP.TRANSITIONS).join(", ")})`);
+    if (x.ramp && !CLIP.RAMPS.includes(x.ramp)) errors.push(`${n}: ramp must be ${CLIP.RAMPS.join(" or ")}`);
+    if (x.fit && !CLIP.FITS.includes(x.fit)) errors.push(`${n}: fit must be ${CLIP.FITS.join(" or ")}`);
+    for (const r of [].concat(x.sfx ?? [])) if (!CLIP.SFX_ROLES.includes(r)) errors.push(`${n}: unknown sound "${r}" (use: ${CLIP.SFX_ROLES.join(", ")})`);
+    for (const t of [].concat(x.text ?? [])) { const o = typeof t === "string" ? { text: t } : t; if (o?.style && !CLIP.TEXT_STYLES.includes(o.style)) errors.push(`${n}: text style must be ${CLIP.TEXT_STYLES.join(", ")}`); if (o?.text && o.text.length > 42) warnings.push(`${n}: on-screen text "${o.text}" is long; keep it under ~30 characters`); }
+    if (x.stabilize === undefined && (c.shaky ?? 0) > 0.3) warnings.push(`${n}: ${x.clip} is shaky (${Math.round(c.shaky * 100)}% of it): add "stabilize": true or pick a steadier moment`);
+    secs += (outT - inT) / sp - (i ? (CLIP.TRANSITIONS[x.transition ?? "cut"]?.[1] ?? 0) : 0);
+  });
+  secs += e.outro === false ? 0 : +(e.outroSeconds ?? 3.2);
+  const [lo, hi] = e.length ?? [8, 75];
+  if (secs < Math.min(lo, 8)) errors.push(`the edit is only ${secs.toFixed(1)} s long`);
+  if (secs > 90) errors.push(`the edit is ${secs.toFixed(0)} s long: reels this long lose viewers, keep it under 60 s`);
+  else if (secs > hi + 3 || secs < lo - 3) warnings.push(`the edit is about ${secs.toFixed(0)} s; the request was ${lo}–${hi} s`);
+  const firstShot = shots[0] ? (+shots[0].out - +shots[0].in) / (shots[0].speed ?? 1) : 0;
+  if (firstShot > 2.5) warnings.push(`the first shot lasts ${firstShot.toFixed(1)} s: open faster (under ~1.5 s) with the strongest moment`);
+  if (!e.hook?.text && !shots[0]?.text) warnings.push("no hook text on the first shot: a short line in the first second stops the scroll");
+  const trs = shots.slice(1).map((x) => x.transition ?? "cut");
+  if (trs.length >= 5 && new Set(trs).size < 3) warnings.push("fewer than 3 different transitions: mix hard cuts with a few chosen transitions");
+  if (shots.length >= 5 && new Set(shots.map((x) => x.move ?? "none")).size < 3) warnings.push("fewer than 3 different camera moves: vary push / punch / drift / beat / shake");
+  if (!shots.some((x) => x.big)) warnings.push('no big moment: mark the strongest shot with "big": true (swell + sub-bass + impact)');
+  if (/voice/.test(e.mode ?? "")) {
+    if (!fs.existsSync(path.join(dir, "script.md")) || !scriptParts(id).voice) errors.push('a voice edit needs script.md with a "## Voice" section');
+    else {
+      const sp = scriptParts(id), words = sp.words.length, vsec = words / 2.2;
+      if (vsec > secs - 0.8) errors.push(`the voice (~${vsec.toFixed(0)} s, ${words} words) is longer than the video (${secs.toFixed(0)} s): cut words or add shots`);
+      const tags = [...sp.voice.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1].toLowerCase()).filter((t) => !/pause|breath/.test(t));
+      if ((settings().voice?.model ?? "eleven_v3") === "eleven_v3" && words > 25 && (tags.length < 3 || new Set(tags).size < 2)) errors.push(`only ${tags.length} emotion tag(s) in the voice: use the brief's voice rules (an emotion arc with audio tags)`);
+    }
+  }
+  if (!fs.existsSync(path.join(dir, "script.md"))) warnings.push("no script.md: the post caption, hashtags and YouTube title will be generic");
+  // brand rules on every word that appears or is spoken
+  const said = [e.hook?.text, ...shots.flatMap((x) => [].concat(x.text ?? []).map((t) => (typeof t === "string" ? t : t?.text))), fs.existsSync(path.join(dir, "script.md")) ? scriptParts(id).voice : ""].filter(Boolean).join(" \n ");
+  const bannedRe = B.banned.length ? new RegExp(`\\b(${B.banned.map(reEsc).join("|")})\\b`, "gi") : null;
+  const bad = bannedRe ? said.match(bannedRe) : null;
+  if (bad?.length) errors.push(`banned words: ${[...new Set(bad.map((x) => x.toLowerCase()))].join(", ")}`);
+  const PLACES = /\b(gujarat|gujrat|gujarati|mumbai|bombay|surat|ahmedabad|amdavad|gandhinagar|vadodara|baroda|rajkot|morbi|navsari|gift city)\b/gi;
+  const pl = said.match(PLACES);
+  if (pl?.length) errors.push(`places are not allowed in reels: ${[...new Set(pl.map((x) => x.toLowerCase()))].join(", ")}`);
+  if (e.checked !== true) warnings.push('set "checked": true in edit.json once you have looked at every shot\'s frames for brand rules (no red-kurta presenter, no place names or signs, nothing embarrassing)');
+  return { errors, warnings, shots: shots.length, seconds: +secs.toFixed(1) };
+}
+
+/** The brief for a clip edit: what the owner asked, what is in each clip, and how to cut it like a real editor. */
+function clipBrief(id) {
+  const dir = reelDir(id), meta = readJson(path.join(dir, "meta.json"), {}), q = meta.request ?? {}, B = brand();
+  const a = readJson(path.join(dir, "analysis.json"), { clips: [] });
+  const tracks = readJson(F("music", "library.json"), { tracks: [] }).tracks;
+  const mode = q.mode ?? "music";
+  const [lo, hi] = q.length ?? [15, 30];
+  return `# Clip edit brief: ${meta.title ?? id}  (reel ${id})
+
+The owner uploaded ${a.clips.length} clips and wants a **trending Instagram reel** cut from them.
+- Request: ${q.note ? `"${q.note}"` : "(no note)"}
+- Mode: **${mode}** (${mode === "music" ? "music-led, cut on the beat, short text on screen, no voice" : mode === "text" ? "music + on-screen text that tells the story" : "a voice-over carries the story, music under it"})
+- Length: **${lo}–${hi} s** (plus a ~3 s outro with logo and contact, added automatically)
+${q.music ? `- Music chosen by the owner: \`${q.music}\`` : "- Music: choose the track that fits the footage and the mood (list below)"}
+${q.captions ? `- Captions: ${q.captions}` : ""}
+
+## The clips (look at EVERY sheet before choosing: \`${path.relative(ROOT, dir).replace(/\\/g, "/")}/sheets/clip_NN.jpg\`, a frame every 0.5 s with its time)
+${a.clips.map((c) => `- \`${c.file}\`: ${c.duration} s, ${c.orientation}${c.audio ? ", has sound" : ""}${c.shaky > 0.3 ? `, **shaky** (${Math.round(c.shaky * 100)}%: use "stabilize": true or steadier parts)` : ""} · strongest moments around ${c.bestMoments?.join(" s, ")} s · sheet \`${c.sheet}\``).join("\n")}
+\`analysis.json\` has per-0.5 s motion, sharpness, brightness and loudness for each clip.
+
+## Brand rules (they apply to footage too)
+${(B.facts.rules ?? []).map((x) => `- ${x}`).join("\n")}
+- **Never use a moment that shows the red-kurta presenter**, a place name, a shop sign with a city, or anything embarrassing
+  (someone eating, a mess, a phone screen with private info). Check the sheets frame by frame; if a clip is mostly him,
+  skip it. Then put \`"checked": true\` in edit.json.
+- Never mention Gujarat or any city / service area. Never use these words: ${B.banned.join(", ") || "(none)"}.
+
+## How a real editor cuts a trending reel
+- **Second 0–1.5: the hook.** The single strongest, most surprising moment first (action, a close-up, motion), with a
+  short hook text (2–4 words) or a big number. No slow establishing shot first.
+- **Cut on the beat.** Most shots 0.6–1.6 s (\`"beatSync": true\` snaps cuts to the music; \`"cutEvery": "half" | "1" | "2"\` beats).
+  Let 1–2 key shots breathe longer (2–3 s), often with a speed ramp.
+- **Every shot earns its place:** choose the 1–2 s inside a clip where something happens (a hand, a tool, a reveal, a
+  smile, the finished result). Never the start of a clip just because it is the start.
+- **Story:** hook → the work / the problem → the craft (details, hands, tools, close-ups) → the result / reveal → outro.
+- **Movement on every shot:** \`move\` = push (slow zoom in) · pull · punch (fast zoom in, great on a hit) · drift-left /
+  drift-right · beat (pulses with the music) · shake (impact). Vary them; static footage needs a push or drift.
+- **Speed:** \`speed\` 0.5–0.7 for detail / beauty shots (60 fps clips slow down smoothly), 1.5–2 for boring walking parts;
+  \`"ramp": "slow-end"\` (normal then slow motion) on the big moment.
+- **Transitions by meaning:** mostly hard \`cut\`s on the beat; then a few chosen: \`whip\` / \`whip-right\` (energy, change
+  of place) · \`flash\` (reveal, beat drop) · \`zoom\` (into a detail) · \`glitch\` (fast, techy) · \`fade\` / \`dip\` (time
+  passes, calm) · \`slide\` · \`iris\` · \`blur\`. At least 3 different.
+- **Colour:** a grade per shot that fits its mood: natural, warm, golden, sunset, fresh, vivid, cool, cinematic,
+  dramatic, muted, mono / noir (only as an accent). Keep neighbouring shots coherent; the reel should feel like one film.
+- **Big moments (1–2):** \`"big": true\` on the strongest shot (reverse swell + sub-bass + impact). Extra sounds per shot
+  with \`sfx\`: ${CLIP.SFX_ROLES.join(", ")} (e.g. "tool" when someone drills, "metal" on cables, "shutter" on a camera).
+- **The clips' own sound:** \`keepAudio\` 0–1 (0.2 = a bit of real atmosphere under the music; 0 when it is noise or speech
+  you don't want). Per shot to override.
+- **Text on screen:** \`text\` per shot: a string (big title) or \`{ "text": "...", "style": "title" | "label" | "number",
+  "at": 0.1, "until": 1.5 }\`. Short (2–5 words), Hinglish or English, never a place name.
+- Horizontal clips: \`"fit": "crop"\` with \`"focus": 0–1\` (where to crop) or \`"fit": "blur"\` (blurred background).
+${/voice/.test(mode) ? `
+## Voice-over (mode ${mode})
+Write script.md \`## Voice\` (it must fit inside the video, ~2.2 words per second) and add \`"captions"\`
+(${CLIP.CAPTION_STYLES.join(", ")}). Cut the footage to the voice: the shot changes when the voice moves on.
+${voiceBriefBlock({})}
+` : ""}
+## Music (\`"music"\` in edit.json; bpm is used for beat cutting)
+${tracks.map((t) => `- \`${t.file}\`: "${t.title}" · ${t.sound?.bpm ? `${Math.round(t.sound.bpm)} bpm` : ""} · ${t.sound?.feel ?? ""} · ${(t.mood ?? []).join(", ")}`).join("\n")}
+
+## What to write (in this folder)
+1. **edit.json**, for example:
+\`\`\`json
+{
+  "mode": "${mode}", "music": "${q.music ?? tracks[0]?.file ?? ""}", "beatSync": true, "cutEvery": "2", "keepAudio": 0.2,
+  "captions": "${/voice/.test(mode) ? "bold-stroke" : "none"}", "length": [${lo}, ${hi}],
+  "hook": { "text": "Shoot day", "until": 1.5 },
+  "shots": [
+    { "clip": "clips/01-xxxx.mov", "in": 0.5, "out": 2.0, "move": "punch", "grade": "cinematic" },
+    { "clip": "clips/03-xxxx.mov", "in": 10.5, "out": 12.0, "move": "push", "grade": "warm", "transition": "whip", "sfx": ["tool"] },
+    { "clip": "clips/05-xxxx.mov", "in": 1.0, "out": 3.2, "ramp": "slow-end", "grade": "golden", "transition": "flash", "big": true, "text": "Action!" }
+  ],
+  "checked": true
+}
+\`\`\`
+2. **script.md** with \`## Caption\`, \`## Hashtags\` (5), \`## YouTube title\`, \`## YouTube tags\`, \`## Alt text\`, \`## Edit plan\`
+   (one line per shot: why this moment, move, grade, transition)${/voice/.test(mode) ? " and `## Voice`" : ""}.
+3. \`node factory/run.mjs validate ${id}\` until there are no errors (fix warnings too), then
+   \`node factory/run.mjs continue ${id} --pause-after-stills\` (renders draft.mp4 in seconds + one still per shot).
+4. Look at every still in \`stills/\` (and the presenter / brand rules once more), fix edit.json if needed and re-run
+   \`continue ${id} --from stills --pause-after-stills\`; when it is right: \`node factory/run.mjs approve-render ${id}\`.
+`;
+}
+
+/** A new clip edit from a folder of clips (CLI); the dashboard uploads into the same layout. */
+function cmdClipsNew() {
+  const from = opt("from"), title = opt("title", "Clip edit");
+  if (from && !fs.existsSync(from)) throw new Error(`no folder ${from}`);
+  let id = `${today()}-clips-${slug(title)}`.slice(0, 60);
+  for (let k = 2; fs.existsSync(reelDir(id)); k++) id = `${today()}-clips-${slug(title)}-${k}`.slice(0, 64);
+  const cdir = path.join(reelDir(id), "clips");
+  fs.mkdirSync(cdir, { recursive: true });
+  let n = 0;
+  if (from) for (const f of fs.readdirSync(from).filter((x) => VIDEO_RE.test(x)).sort()) fs.copyFileSync(path.join(from, f), path.join(cdir, `${String(++n).padStart(2, "0")}-${f.replace(/[^\w.-]+/g, "_")}`));
+  const len = String(opt("length", "15-30")).split("-").map(Number);
+  setMeta(id, { id, kind: "clips", title, createdAt: now(), stage: "analyze", status: from ? "clips-uploaded" : "uploading",
+    request: { note: opt("note", ""), mode: opt("mode", "music"), length: len.length === 2 ? len : [15, 30], ...(opt("music") ? { music: opt("music") } : {}), ...(opt("captions") ? { captions: opt("captions") } : {}) } }, from ? `${n} clips` : "waiting for uploads");
+  return { reel: id, status: from ? "clips-uploaded" : "uploading", clips: n };
 }
 
 // ------------------------------------------------------------------ voice library (settings.voice.voices)
@@ -849,7 +1087,9 @@ async function cmdPlan() {
   const jobs = fs.existsSync(F("queue")) ? fs.readdirSync(F("queue")).filter((f) => f.endsWith(".json")).sort().map((f) => ({ file: f, ...readJson(F("queue", f), {}) })) : [];
   const styles = fs.existsSync(F("styles")) ? fs.readdirSync(F("styles")).map((d) => ({ id: d, ...readJson(F("styles", d, "meta.json"), {}) })) : [];
   const out = { enabled: !!a.enabled, frequency: a.frequency, quality: a.quality, daysSinceLastNewReel: +daysSince.toFixed(1), waitingForVoice: by("needs-voice"), tasks: [] };
-  if (!a.enabled) { out.note = "Automation is paused in the dashboard: do nothing."; return out; }
+  // clip edits are the owner's own requests (uploaded in the dashboard): they run even while automation is paused
+  const clipTasks = by("clips-uploaded", "needs-edit").map((id) => ({ do: "edit-clips", reel: id, how: `continue ${id} (analyses the clips, writes brief.md, stops at needs-edit) → read brief.md + every sheet → write edit.json + script.md → validate → continue ${id} --pause-after-stills → review stills + draft → approve-render ${id}` }));
+  if (!a.enabled) { out.tasks = clipTasks; out.note = clipTasks.length ? "Automation is paused: only the clip edits the owner uploaded." : "Automation is paused in the dashboard: do nothing."; return out; }
   // only one scheduler may run the factory: the Claude app task, or the dashboard's own timer (never both)
   if (a.runner === "dashboard" && process.env.REEL_FACTORY_ENGINE !== "dashboard") {
     out.enabled = false; out.note = "The dashboard runs the schedule now (Claude engine page): this run does nothing."; return out;
@@ -857,6 +1097,7 @@ async function cmdPlan() {
   const rec = recover(); // crash / power cut leftovers (reels stuck in "rendering" go back to "stills ready")
   if (rec.recovered.length) { out.recovered = rec.recovered; for (const r of reels) if (rec.recovered.includes(r.id)) r.status = "stills-ready"; }
   const T = out.tasks;
+  T.push(...clipTasks);
   // reels whose stills Claude approved: the dashboard renders them; if it isn't running, the scheduled run does
   const hb = readJson(F("runs", "engine", "heartbeat.json"), {});
   const dashboardUp = hb.at && Date.now() - Date.parse(hb.at) < 3 * 60e3;
@@ -1025,7 +1266,8 @@ try {
   let out;
   if (cmd === "new") out = cmdNew();
   else if (cmd === "continue") out = await cmdContinue(id);
-  else if (cmd === "validate") { out = validate(id); if (out.errors.length) { console.log(JSON.stringify(out, null, 2)); process.exit(1); } }
+  else if (cmd === "validate") { out = readJson(path.join(reelDir(id), "meta.json"), {}).kind === "clips" ? validateClips(id) : validate(id); if (out.errors.length) { console.log(JSON.stringify(out, null, 2)); process.exit(1); } }
+  else if (cmd === "clips-new") out = cmdClipsNew();
   else if (cmd === "queue") { lock(); out = await cmdQueue(); }
   else if (cmd === "status") out = cmdStatus(id);
   else if (cmd === "style-analyze") out = await cmdStyleAnalyze(id);

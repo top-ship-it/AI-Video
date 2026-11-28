@@ -206,6 +206,8 @@ function reelInfo(id: string): any {
   return {
     ...meta, id,
     hasVoice: fs.existsSync(path.join(d, 'voice.mp3')),
+    draft: fs.existsSync(path.join(d, 'draft.mp4')) ? `factory/reels/${id}/draft.mp4` : null,
+    clipCount: meta.kind === 'clips' && fs.existsSync(path.join(d, 'clips')) ? fs.readdirSync(path.join(d, 'clips')).filter((f) => /\.(mov|mp4|m4v|mkv|webm|avi)$/i.test(f)).length : undefined,
     stills, script, voiceText, post: read('post.md'),
     spec: spec ? { theme: spec.theme, format: spec.format, hook: spec.hook, plates: (spec.scenes ?? []).map((s: any) => s.plate), music: spec.music, scenes: (spec.scenes ?? []).length, captionStyle: spec.captionStyle ?? 'orange-tile', transitions: spec.transitions ?? ['sweep'], style: spec.style ?? null, fontPair: spec.style ? null : spec.fontPair ?? 'base', look: spec.style ? null : (typeof spec.look === 'string' ? spec.look : 'clean') } : null,
   };
@@ -435,6 +437,43 @@ async function api(req: Request, url: URL): Promise<Response> {
     if (b.status === 'changes-requested') writeJson(F('queue', `${Date.now()}-fix-${id}.json`), { type: 'fix', reel: id, note: b.note ?? '', requestedAt: nowIso(), status: 'queued' });
     writeJson(mp, meta); return json(meta);
   }
+  // clip edits: create → upload each clip → done (Claude edits them like a real editor)
+  if (p === '/clips/new' && m === 'POST') {
+    const b = await body();
+    const len = Array.isArray(b.length) && b.length.length === 2 ? b.length.map(Number) : [15, 30];
+    const mode = ['music', 'voice', 'voice+music', 'text'].includes(b.mode) ? b.mode : 'music';
+    const args = ['node', 'factory/run.mjs', 'clips-new', '--title', String(b.title || 'Clip edit').slice(0, 60), '--note', String(b.note ?? '').slice(0, 800), '--mode', mode, '--length', `${len[0]}-${len[1]}`,
+      ...(typeof b.music === 'string' && b.music ? ['--music', b.music] : []), ...(typeof b.captions === 'string' && b.captions ? ['--captions', b.captions] : [])];
+    const r = Bun.spawnSync(args, { cwd: ROOT });
+    try { const o = JSON.parse(r.stdout.toString()); return json({ ok: true, reel: o.reel }); } catch { return bad(`could not create the clip edit: ${r.stderr.toString().trim().split('\n').pop()}`, 500); }
+  }
+  mm = p.match(/^\/reels\/([a-z0-9-]+)\/clips$/);
+  if (mm && m === 'POST') {
+    const id = mm[1]!; if (!safeId(id) || !fs.existsSync(F('reels', id))) return bad('reel not found', 404);
+    const meta = readJson<any>(F('reels', id, 'meta.json'), {});
+    if (meta.kind !== 'clips' || meta.status !== 'uploading') return bad('this reel is not waiting for clips');
+    const form = await req.formData(); const f = form.get('file');
+    if (!(f instanceof File)) return bad('no file');
+    if (!/\.(mov|mp4|m4v|mkv|webm|avi)$/i.test(f.name)) return bad('upload video files (MOV, MP4, M4V, MKV, WEBM)');
+    const cdir = F('reels', id, 'clips'); fs.mkdirSync(cdir, { recursive: true });
+    const n = fs.readdirSync(cdir).length + 1;
+    if (n > 40) return bad('at most 40 clips per edit');
+    await Bun.write(path.join(cdir, `${String(n).padStart(2, '0')}-${f.name.replace(/[^\w.-]+/g, '_')}`), f);
+    return json({ ok: true, n });
+  }
+  mm = p.match(/^\/reels\/([a-z0-9-]+)\/clips\/done$/);
+  if (mm && m === 'POST') {
+    const id = mm[1]!; if (!safeId(id) || !fs.existsSync(F('reels', id))) return bad('reel not found', 404);
+    const mp = F('reels', id, 'meta.json'), meta = readJson<any>(mp, {});
+    const n = fs.existsSync(F('reels', id, 'clips')) ? fs.readdirSync(F('reels', id, 'clips')).length : 0;
+    if (meta.kind !== 'clips') return bad('not a clip edit');
+    if (n < 2) return bad('upload at least 2 clips');
+    meta.status = 'clips-uploaded'; meta.statusHistory = [...(meta.statusHistory ?? []), { at: nowIso(), status: 'clips-uploaded', note: `${n} clips` }]; writeJson(mp, meta);
+    let started = false, note = '';
+    try { await startClaude('manual'); started = true; } catch (e) { note = (e as Error).message; }
+    return json({ ok: true, clips: n, started, note });
+  }
+
   mm = p.match(/^\/reels\/([a-z0-9-]+)\/voice$/);
   if (mm && m === 'POST') {
     const id = mm[1]!; if (!safeId(id) || !fs.existsSync(F('reels', id))) return bad('reel not found', 404);
@@ -565,6 +604,7 @@ const server = Bun.serve({
   hostname: '127.0.0.1',
   port: PORT,
   development: true,
+  maxRequestBodySize: 4 * 1024 ** 3, // 4K phone clips are big
   routes: { '/': dashboard },
   async fetch(req) {
     const url = new URL(req.url);

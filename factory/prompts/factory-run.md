@@ -29,6 +29,8 @@ You already start in the project folder: run commands directly (e.g. `node facto
    - New script + spec: follow the skill exactly. Validate with `node factory/run.mjs validate <reel>` until there are
      no errors, then `node factory/run.mjs continue <reel> --pause-after-stills` (it stops at needs-voice when the voice
      is recorded by hand).
+   - Clip edits (`edit-clips`, the owner's own footage): follow the skill's section 7 and factory/CLIPS.md. Look at
+     every contact sheet before choosing moments; never use a moment with the red-kurta presenter.
    - Before approving a render, open EVERY image in `factory/reels/<reel>/stills/` and check for cut-off, overlapping or
      unreadable text, empty frames and wrong numbers, captions readable on every background (contrast), colour that
      changes with the story (not one look everywhere), and a first frame that already grabs attention. Fix the spec and re-run

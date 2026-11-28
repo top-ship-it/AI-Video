@@ -14,6 +14,7 @@ Everything lives in `D:\AI Video\factory` (overview: `factory/README.md`). The r
    - `finish-reel` / `review-stills-and-render`: step 3 + 4 (if a queue `job` file is named, delete it when you start).
    - `fix-reel`: step 5. `repair-reel`: read `run.log` / `meta.json` error, fix, `continue <id>`.
    - `analyse-style` / `write-style-pack`: step 6.
+   - `edit-clips`: step 7 (the owner uploaded their own clips; this runs even when automation is paused).
    - `render-reel`: Claude already approved its stills (status `render-queued`) but the dashboard isn't running:
      `node factory/run.mjs continue <id>` in the background (final render) and wait for it.
    - The plan also repairs crash leftovers by itself (`recovered`: reels whose render was interrupted are back to
@@ -125,6 +126,21 @@ Save style rules the user approves into this skill or `factory/brand/facts.json`
    preview: unreadable text (thin serif on busy photos → raise photoDark), wrong colours, missing fonts. Fix and re-run.
 5. A reel uses it with `"style": "<id>"` in spec.json (the dashboard's "Use for next reel" queues that).
 Copy the LOOK only: never their footage, logos, music, exact words or watermark text.
+
+## 7. Clip edits (the owner's own footage → a trending reel; format in factory/CLIPS.md)
+1. `node factory/run.mjs continue <id>`: analyses every clip (contact sheets with times in `sheets/`, scores in
+   `analysis.json`), writes `brief.md`, stops at needs-edit.
+2. Read `brief.md`, then **open every sheet** with Read. Note for each clip the moments worth using (action, hands,
+   tools, details, reveals, smiles, the finished result) and the moments that break the brand rules (the red-kurta
+   presenter, place names, signs, mess, private screens). Never use a moment with the presenter in it.
+3. Write `edit.json` like an editor (brief: hook first, cut on the beat, a move on every shot, ramps on the big
+   moment, transitions and grades by meaning, short texts) and `script.md` (`## Caption`, `## Hashtags`,
+   `## YouTube title`, `## YouTube tags`, `## Alt text`, `## Edit plan`, and `## Voice` for voice-over edits).
+   Set `"checked": true` only after step 2's check.
+4. `validate <id>` until no errors (fix the warnings too), then `continue <id> --pause-after-stills` (seconds).
+5. Open every still in `stills/` like a strict editor: wrong moment, the presenter, a blurry or dark frame, text
+   cut off or unreadable, a boring shot? Fix edit.json and `continue <id> --from stills --pause-after-stills`.
+   When it is right: `approve-render <id>` (the dashboard renders it in about a minute).
 
 ## Never
 - Post anything anywhere. Posting is manual (the user approves in the dashboard).

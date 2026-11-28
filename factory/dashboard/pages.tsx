@@ -186,7 +186,10 @@ export function ReelPage({ id, go }: { id: string; go: Go }) {
       <div className="grid g3">
         <div className="card" style={{ display: 'grid', placeItems: 'center' }}>
           {r.files?.instagram ? <video className="phone player" src={media(r.files.instagram)} poster={media(r.files.poster)} controls playsInline style={{ width: '100%' }} />
-            : r.files?.poster ? <div className="phone"><img src={media(r.files.poster)} alt="" /></div> : <Empty title="No video yet" />}
+            : r.draft ? <div style={{ width: '100%' }}><video className="phone player" src={media(r.draft)} controls playsInline style={{ width: '100%' }} /><p className="dim" style={{ fontSize: 12, textAlign: 'center', margin: '6px 0 0' }}>Draft (half size, fast) · the final render follows</p></div>
+            : r.files?.poster ? <div className="phone"><img src={media(r.files.poster)} alt="" /></div>
+            : r.kind === 'clips' ? <Empty title={r.status === 'uploading' ? 'Uploading clips…' : `${r.clipCount ?? 0} clips uploaded`} text={['clips-uploaded', 'needs-edit'].includes(r.status) ? 'Claude is looking at the clips and writing the edit.' : ''} />
+            : <Empty title="No video yet" />}
         </div>
         <div className="span2 stack" style={{ gap: 18 }}>
           {r.status === 'needs-voice' && <VoiceStep r={r} onDone={reload} />}
@@ -282,10 +285,11 @@ export function Library({ go }: { go: Go }) {
   const statuses = [...new Set(data.map((r) => r.status).filter(Boolean))].sort();
   return (
     <>
-      <Head title="All reels" sub="Everything the factory has made, newest first." right={
+      <Head title="All reels" sub="Everything the factory has made, newest first." right={<div className="row" style={{ gap: 8 }}>
+        <ClipEditButton go={go} />
         <select className="select" style={{ width: 200 }} value={f} onChange={(e) => setF(e.target.value)}>
           <option value="all">All statuses ({data.length})</option>{statuses.map((s) => <option key={s} value={s}>{statusLabel(s)} ({data.filter((r) => r.status === s).length})</option>)}
-        </select>} />
+        </select></div>} />
       {list.length ? <div className="reel-grid">{list.map((r) => (
         <div key={r.id} className="card reel-card" onClick={() => go(`reel/${r.id}`)}>
           <div className="phone">{r.files?.poster ? <img src={media(r.files.poster)} alt="" /> : <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}><I.film style={{ width: 40, height: 40 }} /></div>}<div className="over"><Status s={r.status} /></div></div>
@@ -878,6 +882,76 @@ function Kpi({ v, l, ico }: { v: React.ReactNode; l: string; ico: React.ReactNod
   return <div className="card kpi"><div className="ico">{ico}</div><div className="v">{v}</div><div className="l">{l}</div></div>;
 }
 function Loading() { return <div className="row" style={{ padding: 40 }}><Spinner /> <span className="muted">Loading…</span></div>; }
+/** "Edit my clips": upload 2–40 video clips with a note; Claude cuts them into a trending reel. */
+export function ClipEditButton({ go }: { go: Go }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button className="btn primary" onClick={() => setOpen(true)}><I.film /> Edit my clips</button>
+    {open && <ClipEditModal go={go} onClose={() => setOpen(false)} />}
+  </>;
+}
+function ClipEditModal({ go, onClose }: { go: Go; onClose: () => void }) {
+  const toast = useToast();
+  const { data: looks } = useApi<any>('/looks');
+  const [files, setFiles] = useState<File[]>([]);
+  const [title, setTitle] = useState(''); const [note, setNote] = useState('');
+  const [mode, setMode] = useState('music'); const [len, setLen] = useState('15-30'); const [music, setMusic] = useState(''); const [captions, setCaptions] = useState('bold-stroke');
+  const [busy, setBusy] = useState(false); const [prog, setProg] = useState<{ i: number; pct: number } | null>(null);
+  const ref = useRef<HTMLInputElement>(null); const [over, setOver] = useState(false);
+  const addFiles = (list: FileList | null) => { const v = [...(list ?? [])].filter((f) => /\.(mov|mp4|m4v|mkv|webm|avi)$/i.test(f.name)); if (v.length < (list?.length ?? 0)) toast('Only video files are added', 'err'); setFiles((x) => [...x, ...v].slice(0, 40)); };
+  const mb = (b: number) => `${(b / 1048576).toFixed(0)} MB`;
+  const upload = (id: string, f: File, i: number) => new Promise<void>((res, rej) => {
+    const x = new XMLHttpRequest(); const fd = new FormData(); fd.append('file', f);
+    x.open('POST', `/api/reels/${id}/clips`); x.withCredentials = true;
+    x.upload.onprogress = (e) => e.lengthComputable && setProg({ i, pct: Math.round((e.loaded / e.total) * 100) });
+    x.onload = () => (x.status < 300 ? res() : rej(new Error((() => { try { return JSON.parse(x.responseText).error; } catch { return `upload failed (${x.status})`; } })())));
+    x.onerror = () => rej(new Error('upload failed: is the dashboard running?'));
+    x.send(fd);
+  });
+  const start = async () => {
+    if (files.length < 2) { toast('Add at least 2 clips', 'err'); return; }
+    setBusy(true);
+    try {
+      const [a, b] = len.split('-').map(Number);
+      const r = await api<any>('/clips/new', { body: { title: title || 'Clip edit', note, mode, length: [a, b], music: music || undefined, captions: /voice/.test(mode) ? captions : undefined } });
+      for (let i = 0; i < files.length; i++) await upload(r.reel, files[i]!, i);
+      const d = await api<any>(`/reels/${r.reel}/clips/done`, { method: 'POST' });
+      toast(d.started ? 'Clips uploaded. Claude is editing them now.' : `Clips uploaded. Claude edits them on the next run${d.note ? ` (${d.note})` : ''}.`);
+      onClose(); go(`reel/${r.reel}`);
+    } catch (e) { toast((e as Error).message, 'err'); setBusy(false); setProg(null); }
+  };
+  return (
+    <Modal title="Edit my clips into a reel" wide onClose={() => !busy && onClose()}>
+      <div className="stack" style={{ gap: 14 }}>
+        <div className={`drop ${over ? 'on' : ''}`} onClick={() => !busy && ref.current?.click()} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); if (!busy) addFiles(e.dataTransfer.files); }}>
+          <I.upload style={{ width: 28, height: 28 }} /><div style={{ marginTop: 8 }}>Drop 2–40 video clips here, or click to choose (phone videos are fine)</div>
+          <input ref={ref} type="file" accept="video/*,.mov,.mp4,.m4v" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
+        </div>
+        {files.length > 0 && <div className="stack" style={{ gap: 4, maxHeight: 180, overflowY: 'auto' }}>{files.map((f, i) => (
+          <div key={i} className="row between" style={{ fontSize: 13 }}>
+            <span>{String(i + 1).padStart(2, '0')} · {f.name} <span className="dim">{mb(f.size)}</span></span>
+            {prog && prog.i === i ? <b>{prog.pct}%</b> : prog && prog.i > i ? <span className="chip ok">Uploaded</span> : !busy && <button className="btn sm" onClick={() => setFiles(files.filter((_, j) => j !== i))}><I.trash /></button>}
+          </div>))}
+          <div className="dim" style={{ fontSize: 12 }}>{files.length} clips · {mb(files.reduce((a, f) => a + f.size, 0))}</div>
+        </div>}
+        <div className="grid g2" style={{ gap: 12 }}>
+          <Field label="Name"><input className="input" placeholder="e.g. Balcony install, 3BHK flat" value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
+          <Field label="Length"><select className="select" value={len} onChange={(e) => setLen(e.target.value)}><option value="8-15">8–15 s (punchy)</option><option value="15-30">15–30 s (recommended)</option><option value="30-45">30–45 s</option><option value="45-60">45–60 s</option></select></Field>
+          <Field label="Style"><select className="select" value={mode} onChange={(e) => setMode(e.target.value)}>
+            <option value="music">Music only, cut on the beat (trending)</option><option value="text">Music + text on screen that tells the story</option><option value="voice+music">Voice-over + music (Claude writes it, ElevenLabs speaks it)</option></select></Field>
+          <Field label="Music"><select className="select" value={music} onChange={(e) => setMusic(e.target.value)}><option value="">Claude picks the best track</option>{(looks?.music ?? []).map((t: any) => <option key={t.file} value={t.file}>{t.title}{t.sound?.bpm ? ` · ${Math.round(t.sound.bpm)} bpm` : ''}</option>)}</select></Field>
+          {/voice/.test(mode) && <Field label="Captions"><select className="select" value={captions} onChange={(e) => setCaptions(e.target.value)}><option value="bold-stroke">Bold with outline (trending)</option><option value="clean">Clean</option><option value="boxed">In a box</option><option value="giant">One big word at a time</option><option value="none">No captions</option></select></Field>}
+        </div>
+        <Field label="What should the reel show? (Claude reads this)" hint="E.g. 'Installation day: start with the finished balcony, then the drilling and cable work, end with the happy family. Energetic.'"><textarea className="input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <div className="row between">
+          <span className="dim" style={{ fontSize: 12.5 }}>Claude looks at every clip, picks the best moments, cuts on the beat, adds moves, colour, transitions, text, sound effects and your outro. You review the stills before the final render.</span>
+          <button className="btn primary" disabled={busy || files.length < 2} onClick={start}>{busy ? <><Spinner /> Uploading {prog ? `${prog.i + 1}/${files.length}` : '…'}</> : <><I.upload /> Upload and edit</>}</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 function DropZone({ accept, label, onFile }: { accept: string; label: string; onFile: (f: File) => void }) {
   const ref = useRef<HTMLInputElement>(null); const [on, setOn] = useState(false);
   return (

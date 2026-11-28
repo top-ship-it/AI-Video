@@ -1,0 +1,333 @@
+// Usage (from D:\AI Video): node scripts/clip_render.mjs <reel dir> [--draft] [--stills]
+// Edits real video clips into a 9:16 reel from <reel dir>/edit.json (written by Claude, see factory/CLIPS.md):
+//   1. every shot is cut from its clip (in/out), sped up / slowed down, fitted to 1080x1920, optionally stabilised,
+//      given a camera move (push, pull, punch, drift, beat pulses, shake) and a colour grade      → shots/NN.mp4
+//   2. cut points can snap to the music's beats; shots are joined with editor transitions (xfade)
+//   3. captions (from the voice's word timings), hook text and on-screen texts are drawn with libass (real fonts,
+//      outline, the spoken word highlighted), and an outro with the logo and contact block is added
+//   4. sound: music (ducked under a voice), the voice (mic polish), the clips' own sound, and sound effects on the
+//      cuts and big moments (from factory/sfx/library.json), normalised to -14 LUFS
+// Writes master.mp4 (or draft.mp4 with --draft, half size, fast), mix.wav, render.json, and stills/ with --stills.
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+
+const dir = process.argv[2];
+if (!dir) { console.error("Usage: node scripts/clip_render.mjs <reel dir> [--draft] [--stills]"); process.exit(1); }
+const DRAFT = process.argv.includes("--draft"), STILLS = process.argv.includes("--stills");
+const W = DRAFT ? 540 : 1080, H = DRAFT ? 960 : 1920, FPS = 30, K = W / 1080; // K: sizes are written for 1080 wide
+const readJson = (f, fb) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return fb; } };
+const E = readJson(path.join(dir, "edit.json"), null);
+if (!E) { console.error(`no edit.json in ${dir}`); process.exit(1); }
+const A = readJson(path.join(dir, "analysis.json"), { clips: [] });
+const settings = readJson("factory/settings.json", {});
+const facts = readJson("factory/brand/facts.json", {});
+const LIB = readJson("factory/sfx/library.json", { roles: {} }).roles;
+const MUSIC_LIB = readJson("factory/music/library.json", { tracks: [] }).tracks;
+const SHOTS = path.join(dir, DRAFT ? "shots_draft" : "shots");
+fs.mkdirSync(SHOTS, { recursive: true });
+const FONTS = path.resolve("motion-as-code/app/public/fonts/extra");
+const esc = (p) => path.resolve(p).replace(/\\/g, "/").replace(/^([A-Za-z]):/, "$1\\:"); // for filter arguments
+const hash = (s) => [...String(s)].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7);
+const log = (...a) => console.log(...a);
+function ff(args, what) {
+  const r = spawnSync("ffmpeg", ["-hide_banner", "-v", "error", "-y", ...args], { encoding: "utf8", maxBuffer: 1 << 26 });
+  if (r.status !== 0) throw new Error(`${what}: ${(r.stderr || "").trim().split("\n").filter((l) => !/Task finished|Terminating thread|Nothing was written/.test(l)).slice(-4).join(" | ")}`);
+}
+const probeDur = (f) => +spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f], { encoding: "utf8" }).stdout.trim() || 0;
+
+import { GRADES, TRANSITIONS } from "./clip_spec.mjs";
+
+const ACCENT = (E.accent ?? facts.brand?.accent ?? "#F5B83D").replace("#", "");
+const assColor = (hex, a = 0) => `&H${a.toString(16).padStart(2, "0").toUpperCase()}${hex.slice(4, 6)}${hex.slice(2, 4)}${hex.slice(0, 2)}`.toUpperCase();
+
+// ------------------------------------------------------------------ the timeline
+const clipInfo = (f) => A.clips.find((c) => c.file === f) ?? { duration: probeDur(path.join(dir, f)) };
+let shots = [];
+for (const s of E.shots) {
+  const ci = clipInfo(s.clip);
+  const inT = Math.max(0, +s.in || 0), outT = Math.min(ci.duration || 1e9, +s.out || inT + 1.5);
+  const speed = Math.max(0.4, Math.min(3, +s.speed || 1));
+  if (s.ramp === "slow-end" || s.ramp === "slow-start") { // an editor's speed ramp: one part at normal speed, the other slowed down
+    const cut = s.ramp === "slow-end" ? inT + (outT - inT) * 0.55 : inT + (outT - inT) * 0.4;
+    const a = { ...s, in: inT, out: cut, speed: s.ramp === "slow-end" ? speed : 0.45, ramp: null };
+    const b = { ...s, in: cut, out: outT, speed: s.ramp === "slow-end" ? 0.45 : speed, ramp: null, transition: "cut", text: null, sfx: [], big: false };
+    shots.push(a, b);
+  } else shots.push({ ...s, in: inT, out: outT, speed });
+}
+shots.forEach((s) => { s.dur = (s.out - s.in) / s.speed; });
+
+// music and its beat grid (cuts snap to beats when the track's tempo is known)
+const track = E.music ? MUSIC_LIB.find((t) => t.file === E.music) : null;
+const musicFile = E.music && fs.existsSync(E.music) ? E.music : null;
+const musicStart = +E.musicStart || 0;
+const bpm = E.bpm ?? track?.sound?.bpm ?? null, phase = (track?.sound?.beatPhase ?? 0) - musicStart;
+const beatLen = bpm ? 60 / bpm : null;
+if (beatLen && E.beatSync !== false) {
+  const unit = beatLen * (E.cutEvery === "half" ? 0.5 : E.cutEvery === "2" ? 2 : 1);
+  let t = 0;
+  shots.forEach((s, i) => {
+    const tr = TRANSITIONS[s.transition ?? "cut"] ?? TRANSITIONS.cut;
+    const start = t - (i ? tr[1] : 0);
+    const want = start + s.dur, k = Math.round((want - phase) / unit);
+    let end = phase + k * unit;
+    if (end - start < 0.35) end += unit;
+    if (end > start + ((clipInfo(s.clip).duration || 1e9) - s.in) / s.speed) end -= unit;
+    if (end - start >= 0.35) { s.dur = end - start; s.out = s.in + s.dur * s.speed; }
+    t = start + s.dur;
+  });
+}
+
+// ------------------------------------------------------------------ 1. shots
+function moveFilter(s) {
+  const D = s.dur.toFixed(3), mv = s.move ?? "none";
+  let z = "1", x = "(iw-ow)/2", y = "(ih-oh)/2";
+  if (mv === "push") z = `1+0.08*t/${D}`;
+  else if (mv === "pull") z = `1.08-0.08*t/${D}`;
+  else if (mv === "punch") z = "1+0.1*(1-exp(-t*14))";
+  else if (mv === "drift-left" || mv === "drift-right") { z = "1.1"; x = mv === "drift-left" ? `(iw-ow)*(1-t/${D})` : `(iw-ow)*t/${D}`; }
+  else if (mv === "beat" && beatLen) z = `1+0.05*exp(-mod(t+${(s.beatOffset ?? 0).toFixed(3)},${beatLen.toFixed(4)})*9)`;
+  else if (mv === "shake") { z = "1.06"; x = `(iw-ow)/2+${(18 * K).toFixed(1)}*sin(t*70)*exp(-t*7)`; y = `(ih-oh)/2+${(12 * K).toFixed(1)}*cos(t*55)*exp(-t*7)`; }
+  if (z === "1") return "";
+  return `,scale=w='trunc(${W}*(${z})/2)*2':h=-2:eval=frame,crop=${W}:${H}:x='${x}':y='${y}'`;
+}
+function fitFilter(s, ci) {
+  const horizontal = ci.width && ci.height && ci.width > ci.height * 1.1;
+  if (horizontal && s.fit === "blur") return `split[bg][fg];[bg]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},gblur=sigma=${(40 * K).toFixed(0)},eq=brightness=-0.15[bgb];[fg]scale=${W}:-2[fgs];[bgb][fgs]overlay=(W-w)/2:(H-h)/2`;
+  const fx = Math.max(0, Math.min(1, s.focus ?? 0.5));
+  return `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}:x='(iw-ow)*${fx}':y='(ih-oh)/2'`;
+}
+let t0 = 0;
+shots.forEach((s, i) => {
+  const ci = clipInfo(s.clip), src = path.join(dir, s.clip);
+  const tr = TRANSITIONS[s.transition ?? "cut"] ?? TRANSITIONS.cut;
+  s.start = i ? t0 - tr[1] : 0; // where this shot begins in the final reel (transitions overlap the previous shot)
+  if (beatLen) s.beatOffset = ((s.start - phase) % beatLen + beatLen) % beatLen;
+  t0 = s.start + s.dur;
+  const out = path.join(SHOTS, `${String(i + 1).padStart(2, "0")}.mp4`);
+  const srcDur = s.out - s.in + 0.05;
+  const pre = `${fitFilter(s, ci)}`;
+  let stab = "";
+  if (s.stabilize) {
+    const trf = `stab_${i + 1}.trf`;
+    const r = spawnSync("ffmpeg", ["-hide_banner", "-v", "error", "-y", "-hwaccel", "auto", "-ss", String(s.in), "-t", String(srcDur), "-i", path.resolve(src), "-an", "-vf", `${pre},vidstabdetect=shakiness=6:accuracy=9:result=${trf}`, "-f", "null", "-"], { cwd: SHOTS, encoding: "utf8" });
+    if (r.status === 0) stab = `,vidstabtransform=input=${trf}:smoothing=18:zoom=3:optzoom=0`;
+  }
+  const grade = GRADES[s.grade ?? E.grade ?? "natural"] ?? GRADES.natural;
+  const vf = `${pre}${stab},setpts=(PTS-STARTPTS)/${s.speed},fps=${FPS}${moveFilter(s)},${grade},unsharp=5:5:0.4,format=yuv420p,trim=duration=${s.dur.toFixed(3)},setpts=PTS-STARTPTS`;
+  const r = spawnSync("ffmpeg", ["-hide_banner", "-v", "error", "-y", "-hwaccel", "auto", "-ss", String(s.in), "-t", String(srcDur), "-i", path.resolve(src), "-an", "-vf", vf,
+    "-c:v", "libx264", "-preset", DRAFT ? "ultrafast" : "veryfast", "-crf", DRAFT ? "24" : "14", "-r", String(FPS), path.resolve(out)], { cwd: SHOTS, encoding: "utf8" });
+  if (r.status !== 0) throw new Error(`shot ${i + 1} (${s.clip} ${s.in}-${s.out}s): ${r.stderr.trim().split("\n").slice(-2).join(" | ")}`);
+  s.file = out;
+  // the clip's own sound (natural sound: drilling, tools, voices) at the editor's level
+  if ((s.keepAudio ?? E.keepAudio ?? 0) > 0 && ci.audio !== false) {
+    const tempo = [];
+    let sp = s.speed; while (sp < 0.5) { tempo.push("atempo=0.5"); sp /= 0.5; } while (sp > 2) { tempo.push("atempo=2"); sp /= 2; } tempo.push(`atempo=${sp.toFixed(4)}`);
+    const wav = out.replace(/\.mp4$/, ".wav");
+    const ar = spawnSync("ffmpeg", ["-hide_banner", "-v", "error", "-y", "-ss", String(s.in), "-t", String(srcDur), "-i", path.resolve(src), "-vn", "-af", `${tempo.join(",")},atrim=0:${s.dur.toFixed(3)},afade=t=in:d=0.04,afade=t=out:st=${Math.max(0, s.dur - 0.08).toFixed(3)}:d=0.08`, "-ar", "48000", "-ac", "2", path.resolve(wav)], { encoding: "utf8" });
+    if (ar.status === 0) s.wav = wav;
+  }
+  log(`shot ${i + 1}/${shots.length}: ${s.clip} ${s.in.toFixed(2)}–${s.out.toFixed(2)}s ×${s.speed} → ${s.dur.toFixed(2)}s ${s.move ?? "none"} ${s.grade ?? E.grade ?? "natural"}${s.stabilize ? " stabilised" : ""}`);
+});
+
+// ------------------------------------------------------------------ outro (logo + contact on the last frame, blurred)
+const company = facts.company ?? {};
+const OUTRO = E.outro === false ? 0 : +(E.outroSeconds ?? 3.2);
+let outro = null;
+if (OUTRO) {
+  const last = shots.at(-1).file, png = path.join(SHOTS, "last.png");
+  ff(["-sseof", "-0.2", "-i", last, "-frames:v", "1", "-update", "1", png], "outro background");
+  const logo = path.resolve(settings.logo?.file ?? "factory/brand/logo.png");
+  const lw = Math.round(380 * K);
+  const inputs = ["-loop", "1", "-t", String(OUTRO), "-i", png], hasLogo = fs.existsSync(logo);
+  if (hasLogo) inputs.push("-loop", "1", "-t", String(OUTRO), "-i", logo);
+  const g = `[0:v]scale=${W}:${H},gblur=sigma=${Math.round(30 * K)},eq=brightness=-0.32:saturation=0.8,fps=${FPS},format=yuv420p[bg]` +
+    (hasLogo ? `;[1:v]scale=${lw}:-1,format=rgba,fade=t=in:st=0.15:d=0.35:alpha=1[lg];[bg][lg]overlay=(W-w)/2:${Math.round(H * 0.2)}:format=auto,format=yuv420p[o]` : ";[bg]null[o]");
+  outro = path.join(SHOTS, "outro.mp4");
+  ff([...inputs, "-filter_complex", g, "-map", "[o]", "-c:v", "libx264", "-preset", DRAFT ? "ultrafast" : "veryfast", "-crf", DRAFT ? "24" : "16", "-r", String(FPS), "-t", String(OUTRO), outro], "outro");
+}
+
+// ------------------------------------------------------------------ 2. join with transitions
+const parts = [...shots.map((s) => ({ file: s.file, dur: s.dur, transition: s.transition ?? "cut" })), ...(outro ? [{ file: outro, dur: OUTRO, transition: E.outroTransition ?? "fade" }] : [])];
+let graph = parts.map((p, i) => `[${i}:v]fps=${FPS},settb=1/${FPS},setpts=PTS-STARTPTS,format=yuv420p[v${i}]`).join(";");
+let prev = "v0", acc = parts[0].dur;
+const outroStart = outro ? (() => { let a = parts[0].dur; for (let i = 1; i < parts.length; i++) { const d = (TRANSITIONS[parts[i].transition] ?? TRANSITIONS.cut)[1]; if (i === parts.length - 1) return a - d; a += parts[i].dur - d; } return a; })() : null;
+for (let i = 1; i < parts.length; i++) {
+  const [name, d] = TRANSITIONS[parts[i].transition] ?? TRANSITIONS.cut;
+  const nx = `x${i}`;
+  graph += name ? `;[${prev}][v${i}]xfade=transition=${name}:duration=${d}:offset=${(acc - d).toFixed(3)},settb=1/${FPS}[${nx}]` : `;[${prev}][v${i}]concat=n=2:v=1:a=0,settb=1/${FPS}[${nx}]`;
+  acc += parts[i].dur - (name ? d : 0); prev = nx;
+}
+const TOTAL = acc;
+
+// ------------------------------------------------------------------ 3. captions + texts (libass)
+const words = [];
+const voiceFile = ["voice.mp3", "voice.wav"].map((f) => path.join(dir, f)).find((f) => fs.existsSync(f)) ?? null;
+const VOICE_AT = +(E.voiceStart ?? 0.35);
+if (voiceFile && fs.existsSync(path.join(dir, "alignment.json"))) {
+  const al = readJson(path.join(dir, "alignment.json"), {});
+  const keys = new Set((al.key_words ?? []).map((k) => k.toLowerCase().replace(/[^a-z0-9]/g, "")));
+  let cur = "", s0 = 0, e0 = 0, tag = false;
+  (al.characters ?? []).forEach((ch, i) => {
+    if (ch === "[") { tag = true; return; } if (tag) { if (ch === "]") tag = false; return; }
+    if (/\s/.test(ch)) { if (cur) words.push({ w: cur, start: s0, end: e0 }); cur = ""; return; }
+    if (!cur) s0 = al.character_start_times_seconds[i];
+    cur += ch; e0 = al.character_end_times_seconds[i];
+  });
+  if (cur) words.push({ w: cur, start: s0, end: e0 });
+  words.forEach((w) => { w.start += VOICE_AT; w.end += VOICE_AT; w.key = keys.has(w.w.toLowerCase().replace(/[^a-z0-9]/g, "")); });
+  // spoken numbers → digits (edit.numbers: [{ say: "baarah", show: "12" }])
+  for (const n of E.numbers ?? []) {
+    const q = String(n.say).toLowerCase().split(/\s+/);
+    for (let i = 0; i + q.length <= words.length; i++) {
+      if (q.every((x, j) => words[i + j].w.toLowerCase().replace(/[^a-z0-9]/g, "") === x.replace(/[^a-z0-9]/g, ""))) {
+        const tail = words[i + q.length - 1].w.match(/[.,?!…:]+$/)?.[0] ?? "";
+        words.splice(i, q.length, { w: n.show + tail, start: words[i].start, end: words[i + q.length - 1].end, key: words.slice(i, i + q.length).some((x) => x.key) });
+      }
+    }
+  }
+}
+const ts = (t) => { t = Math.max(0, t); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60; return `${h}:${String(m).padStart(2, "0")}:${s.toFixed(2).padStart(5, "0")}`; };
+const clean = (s) => String(s).replace(/[{}\\]/g, "").replace(/\n/g, "\\N");
+const capStyle = E.captions ?? (words.length ? "bold-stroke" : "none");
+const accent = assColor(ACCENT), white = "&H00FFFFFF", black = "&H00000000";
+const S = (n) => Math.round(n * K);
+const styles = [
+  `Style: Cap,Poppins Black,${S(84)},${white},${white},${black},&H64000000,0,0,0,0,100,100,0,0,1,${S(9)},${S(3)},2,${S(60)},${S(60)},${S(430)},1`,
+  `Style: CapClean,Poppins ExtraBold,${S(70)},${white},${white},${black},&H78000000,0,0,0,0,100,100,0,0,1,${S(4)},${S(3)},2,${S(70)},${S(70)},${S(440)},1`,
+  `Style: CapBox,Poppins ExtraBold,${S(64)},${white},${white},&H50000000,&H50000000,0,0,0,0,100,100,0,0,3,${S(14)},0,2,${S(80)},${S(80)},${S(440)},1`,
+  `Style: CapGiant,Anton,${S(150)},${white},${white},${black},&H64000000,0,0,0,0,100,100,0,0,1,${S(8)},${S(4)},2,${S(40)},${S(40)},${S(520)},1`,
+  `Style: Title,Anton,${S(150)},${white},${white},${black},&H64000000,0,0,0,0,100,100,1,0,1,${S(7)},${S(4)},8,${S(60)},${S(60)},${S(330)},1`,
+  `Style: Hook,Anton,${S(170)},${white},${white},${black},&H64000000,0,0,0,0,100,100,1,0,1,${S(8)},${S(5)},8,${S(50)},${S(50)},${S(300)},1`,
+  `Style: Label,Poppins ExtraBold,${S(60)},${white},${white},&H40000000,&H40000000,0,0,0,0,100,100,1,0,3,${S(16)},0,8,${S(80)},${S(80)},${S(560)},1`,
+  `Style: Number,Anton,${S(260)},${accent},${white},${black},&H64000000,0,0,0,0,100,100,0,0,1,${S(10)},${S(6)},5,${S(40)},${S(40)},0,1`,
+  `Style: OutroBig,Anton,${S(150)},${white},${white},${black},&H64000000,0,0,0,0,100,100,3,0,1,${S(6)},${S(4)},5,${S(50)},${S(50)},0,1`,
+  `Style: OutroText,Poppins ExtraBold,${S(66)},${white},${white},${black},&H64000000,0,0,0,0,100,100,0,0,1,${S(4)},${S(3)},5,${S(50)},${S(50)},0,1`,
+];
+const ev = [];
+const pop = "{\\fad(70,110)\\fscx70\\fscy70\\t(0,170,\\fscx100\\fscy100)}";
+// captions: phrases of 2–4 words; the spoken word highlighted
+if (capStyle !== "none" && words.length) {
+  const maxN = capStyle === "bold-stroke" ? 3 : 4, chunks = [];
+  let c = [];
+  for (const w of words) { c.push(w); if (c.length >= maxN || /[.,?!…:]$/.test(w.w)) { chunks.push(c); c = []; } }
+  if (c.length) chunks.push(c);
+  chunks.forEach((ch, ci) => {
+    const end = Math.min(ch.at(-1).end + 0.25, chunks[ci + 1]?.[0].start ?? 1e9, outroStart ?? 1e9);
+    if (capStyle === "giant") {
+      ch.forEach((w, k) => ev.push(`Dialogue: 1,${ts(w.start)},${ts(Math.min(ch[k + 1]?.start ?? end, end))},CapGiant,,0,0,0,,{\\fscx75\\fscy75\\t(0,120,\\fscx100\\fscy100)}${w.key ? `{\\c${accent}}` : ""}${clean(w.w.replace(/[.,?!…:]+$/, "").toUpperCase())}`));
+      return;
+    }
+    const style = capStyle === "clean" ? "CapClean" : capStyle === "boxed" ? "CapBox" : "Cap";
+    const up = (s) => (capStyle === "bold-stroke" ? s.toUpperCase() : s);
+    ch.forEach((w, k) => {
+      const a = k === 0 ? ch[0].start - 0.05 : w.start, b = Math.min(ch[k + 1]?.start ?? end, end);
+      if (b <= a) return;
+      const txt = ch.map((x, j) => (j === k ? `{\\c${accent}${capStyle === "bold-stroke" ? "\\fscx110\\fscy110" : ""}}${clean(up(x.w))}{\\r}` : x.key && j < k ? `{\\c${accent}}${clean(up(x.w))}{\\r}` : clean(up(x.w)))).join(" ");
+      ev.push(`Dialogue: 1,${ts(a)},${ts(b)},${style},,0,0,0,,${k === 0 ? "{\\fscx92\\fscy92\\t(0,90,\\fscx100\\fscy100)}" : ""}${txt}`);
+    });
+  });
+}
+// hook + on-screen texts
+if (E.hook?.text) ev.push(`Dialogue: 2,${ts(0.05)},${ts(E.hook.until ?? Math.min(2.4, shots[0].dur + 0.3))},Hook,,0,0,0,,${pop}${clean(String(E.hook.text).toUpperCase())}`);
+shots.forEach((s) => {
+  for (const tx of [].concat(s.text ?? [])) {
+    if (!tx) continue;
+    const o = typeof tx === "string" ? { text: tx } : tx, st = o.style ?? "title";
+    const a = s.start + (o.at ?? 0.08), b = Math.min(s.start + (o.until ?? s.dur), TOTAL);
+    const style = st === "label" ? "Label" : st === "number" ? "Number" : "Title";
+    ev.push(`Dialogue: 2,${ts(a)},${ts(b)},${style},,0,0,0,,${pop}${clean(st === "label" ? o.text : String(o.text).toUpperCase())}`);
+  }
+});
+// outro text
+if (outroStart !== null) {
+  const a = outroStart + 0.35, b = TOTAL;
+  const lines = [[company.name ?? facts.name ?? "", "OutroBig", 0.5], [company.tagline ?? E.tagline ?? "", "OutroText", 0.6], [company.phone ? `📞 ${company.phone}` : "", "OutroText", 0.7], [company.instagram ?? "", "OutroText", 0.77], [company.website ?? "", "OutroText", 0.84]];
+  lines.filter(([t]) => t).forEach(([t, st, y], k) => ev.push(`Dialogue: 3,${ts(a + k * 0.12)},${ts(b)},${st},,0,0,0,,{\\an5\\pos(${W / 2},${Math.round(H * y)})\\fad(180,0)}${clean(t.replace(/📞\s*/, ""))}`));
+}
+const assFile = path.join(SHOTS, "texts.ass");
+fs.writeFileSync(assFile, `[Script Info]\nScriptType: v4.00+\nPlayResX: ${W}\nPlayResY: ${H}\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n${styles.join("\n")}\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n${ev.join("\n")}\n`);
+graph += `;[${prev}]ass=filename='${esc(assFile)}':fontsdir='${esc(FONTS)}'[vout]`;
+
+// ------------------------------------------------------------------ 4. sound
+const fileUse = {};
+function pick(role, n = 0) {
+  const files = (LIB[role]?.files ?? []).filter((f) => fs.existsSync(f));
+  if (!files.length) return null;
+  const order = files.slice().sort((a, b) => (hash(`${dir}:${a}`) % 997) - (hash(`${dir}:${b}`) % 997));
+  return order[n % order.length];
+}
+function peakOf(file) {
+  const r = spawnSync("ffmpeg", ["-v", "error", "-i", file, "-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1"], { maxBuffer: 1 << 28 });
+  const s = new Int16Array(r.stdout.buffer, r.stdout.byteOffset, r.stdout.byteLength >> 1);
+  let m = 0, at = 0; for (let i = 0; i < s.length; i++) if (Math.abs(s[i]) > m) { m = Math.abs(s[i]); at = i; }
+  return { at: at / 8000, db: m > 0 ? 20 * Math.log10(m / 32768) : -20, len: s.length / 8000 };
+}
+const sfx = []; // [time of the peak, role, extra dB, variant]
+const roleCount = {};
+const add = (t, role, db = 0) => { if (t < 0 || t > TOTAL) return; sfx.push([t, role, db, roleCount[role] = (roleCount[role] ?? -1) + 1]); };
+shots.forEach((s, i) => {
+  const tr = TRANSITIONS[s.transition ?? "cut"] ?? TRANSITIONS.cut;
+  if (i && tr[2] && E.sfxOnCuts !== false) add(s.start + tr[1] * 0.5, tr[2], -2);
+  for (const r of [].concat(s.sfx ?? [])) add(s.start + 0.04, r);
+  if (s.big) { add(s.start + 0.02, "reverse", -2); add(s.start + 0.03, "sub", -4); add(s.start + 0.02, "impact", 0); }
+});
+if (E.hook && E.hookHit !== false) { add(0.06, "impact", 0); add(0.07, "sub", -5); }
+if (outroStart !== null) add(outroStart + 0.4, "shine", -3);
+const usedFiles = {};
+for (const x of sfx) { const f = pick(x[1], x[3]); if (f) { x.push(f); usedFiles[f] ??= peakOf(f); } }
+const cues = sfx.filter((x) => x[4]);
+const ins = [], fx = [], mixLabels = [];
+let idx = 0;
+const voiceChain = "highpass=f=80,equalizer=f=220:t=q:w=1.1:g=-2,equalizer=f=3400:t=q:w=1.3:g=2.2,acompressor=threshold=0.09:ratio=2.8:attack=6:release=140:makeup=1.5,deesser=i=0.35,aecho=0.85:0.6:13|21:0.07|0.045";
+if (voiceFile) {
+  ins.push("-i", voiceFile); const v = idx++;
+  fx.push(`[${v}:a]aresample=48000,${voiceChain},pan=stereo|c0=c0|c1=c0,adelay=${Math.round(VOICE_AT * 1000)}:all=1,apad=whole_dur=${TOTAL.toFixed(3)},asplit=2[vo][vkey]`);
+  mixLabels.push("[vo]");
+}
+if (musicFile) {
+  ins.push("-i", musicFile); const m = idx++;
+  const mdb = E.musicDb ?? (voiceFile ? settings.audio?.musicDb ?? -21 : -9);
+  fx.push(`[${m}:a]aresample=48000,atrim=${musicStart}:${(musicStart + TOTAL + 0.5).toFixed(3)},asetpts=PTS-STARTPTS,volume=${mdb}dB,afade=t=in:d=0.3,afade=t=out:st=${Math.max(0, TOTAL - 1.8).toFixed(3)}:d=1.8${voiceFile ? "[m0];[m0][vkey]sidechaincompress=threshold=0.04:ratio=4:attack=20:release=400[mu]" : "[mu]"}`);
+  mixLabels.push("[mu]");
+} else if (voiceFile) fx.push("[vkey]anullsink");
+shots.forEach((s) => {
+  if (!s.wav) return;
+  ins.push("-i", s.wav); const k = idx++;
+  const g = s.keepAudio ?? E.keepAudio ?? 0, db = (20 * Math.log10(Math.max(0.01, g))).toFixed(1);
+  fx.push(`[${k}:a]volume=${db}dB${voiceFile ? ",volume=-4dB" : ""},adelay=${Math.round(s.start * 1000)}:all=1[ca${k}]`);
+  mixLabels.push(`[ca${k}]`);
+});
+cues.forEach(([t, role, db, , f], j) => {
+  ins.push("-i", f); const k = idx++;
+  const P = usedFiles[f], target = LIB[role]?.peakDb ?? -12, gain = (target - P.db + db).toFixed(1);
+  const start = Math.max(0, t - P.at), trim = ["metal", "tool"].includes(role) ? `atrim=0:${(P.at + 0.9).toFixed(2)},afade=t=out:st=${(P.at + 0.55).toFixed(2)}:d=0.35,` : "";
+  const lr = role === "whoosh" || role === "swoosh" ? `,aeval=exprs='val(0)*(0.55-${j % 2 ? 0.45 : -0.45}*(2*min(t/${Math.max(0.3, Math.min(1.2, P.len)).toFixed(2)},1)-1))|val(1)*(0.55+${j % 2 ? 0.45 : -0.45}*(2*min(t/${Math.max(0.3, Math.min(1.2, P.len)).toFixed(2)},1)-1))':c=stereo` : "";
+  fx.push(`[${k}:a]aresample=48000,${trim}pan=stereo|c0=c0|c1=c0${lr},volume=${gain}dB,adelay=${Math.round(start * 1000)}:all=1[s${k}]`);
+  mixLabels.push(`[s${k}]`);
+});
+const mixWav = path.join(dir, DRAFT ? "mix_draft.wav" : "mix.wav");
+if (mixLabels.length) {
+  fx.push(`${mixLabels.join("")}amix=inputs=${mixLabels.length}:normalize=0:duration=longest,atrim=0:${TOTAL.toFixed(3)},acompressor=threshold=0.25:ratio=2:attack=10:release=200,alimiter=limit=0.5:attack=4:release=80:level=false,loudnorm=I=${settings.audio?.targetLufs ?? -14}:TP=-1.5:LRA=11,alimiter=limit=0.84:attack=2:release=50:level=false,aresample=48000[aout]`);
+  ff([...ins, "-filter_complex", fx.join(";"), "-map", "[aout]", "-c:a", "pcm_s16le", mixWav], "sound mix");
+} else ff(["-f", "lavfi", "-i", `anullsrc=r=48000:cl=stereo`, "-t", TOTAL.toFixed(3), mixWav], "silent track");
+
+// ------------------------------------------------------------------ 5. picture + sound → master
+const outFile = path.join(dir, DRAFT ? "draft.mp4" : "master.mp4");
+const vIns = parts.flatMap((p) => ["-i", p.file]);
+ff([...vIns, "-i", mixWav, "-filter_complex", graph, "-map", "[vout]", "-map", `${parts.length}:a`, "-c:v", "libx264", "-preset", DRAFT ? "ultrafast" : "medium", "-crf", DRAFT ? "24" : "16",
+  "-pix_fmt", "yuv420p", "-r", String(FPS), "-c:a", "aac", "-b:a", "320k", "-t", TOTAL.toFixed(3), "-movflags", "+faststart", outFile], "final picture");
+const info = { at: new Date().toISOString(), draft: DRAFT, duration: +TOTAL.toFixed(2), fps: FPS, outroStart: outroStart === null ? null : +outroStart.toFixed(2), bpm, beatSynced: !!(beatLen && E.beatSync !== false),
+  shots: shots.map((s) => ({ clip: s.clip, in: +s.in.toFixed(2), out: +s.out.toFixed(2), speed: s.speed, start: +s.start.toFixed(2), end: +(s.start + s.dur).toFixed(2), transition: s.transition ?? "cut", move: s.move ?? "none", grade: s.grade ?? E.grade ?? "natural" })),
+  captions: capStyle, words: words.length, sfx: cues.map(([t, r, , , f]) => ({ t: +t.toFixed(2), role: r, file: f })), music: musicFile, voice: !!voiceFile };
+fs.writeFileSync(path.join(dir, DRAFT ? "render_draft.json" : "render.json"), JSON.stringify(info, null, 1));
+
+// ------------------------------------------------------------------ stills for review: the middle of each shot + the outro
+if (STILLS) {
+  const sd = path.join(dir, "stills");
+  fs.rmSync(sd, { recursive: true, force: true }); fs.mkdirSync(sd, { recursive: true });
+  const times = [...shots.map((s) => s.start + Math.min(s.dur * 0.55, s.dur - 0.1)), ...(outroStart !== null ? [TOTAL - 0.3] : [])];
+  times.forEach((t, k) => ff(["-ss", t.toFixed(3), "-i", outFile, "-frames:v", "1", "-q:v", "3", path.join(sd, `${String(k + 1).padStart(2, "0")}_${t.toFixed(1)}s.jpg`)], `still ${k + 1}`));
+  log(`stills: ${times.length} in stills/`);
+}
+log(`${path.basename(outFile)}: ${TOTAL.toFixed(2)} s, ${shots.length} shots${bpm ? `, ${info.beatSynced ? "cut on the beat" : "not beat-synced"} (${Math.round(bpm)} bpm)` : ""}, captions ${capStyle} (${words.length} words), ${cues.length} sound effects${musicFile ? `, music ${path.basename(musicFile)}` : ""}${voiceFile ? ", voice" : ""}`);

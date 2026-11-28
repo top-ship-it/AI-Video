@@ -75,7 +75,7 @@ function recentSpecs() {
   const dir = path.join(ROOT, "reels");
   return fs.readdirSync(dir).filter((d) => !d.startsWith("_") && fs.existsSync(path.join(dir, d, "spec.json")))
     .map((d) => ({ id: d, spec: JSON.parse(fs.readFileSync(path.join(dir, d, "spec.json"), "utf8")), meta: fs.existsSync(path.join(dir, d, "meta.json")) ? JSON.parse(fs.readFileSync(path.join(dir, d, "meta.json"), "utf8")) : {} }))
-    .filter((r) => r.meta.status !== "rejected")
+    .filter((r) => r.meta.status !== "rejected" && r.meta.kind !== "clips" && Array.isArray(r.spec.scenes)) // clip edits have no scenes / recipe
     .sort((a, b) => b.id.localeCompare(a.id))
     .slice(0, V.recentWindow);
 }
