@@ -61,8 +61,19 @@ export function musicFor(styleId, tracks, mUse = {}) {
   let prof = null; try { prof = JSON.parse(fs.readFileSync(path.join(ROOT, "styles", styleId, "sound.json"), "utf8")); } catch {}
   if (!prof?.bpm) return null;
   const tempoGap = (b) => Math.min(...[b, b * 2, b / 2].map((x) => Math.abs(x - prof.bpm) / prof.bpm));
-  const score = (t) => (t.sound ? tempoGap(t.sound.bpm) + Math.abs((t.sound.energy ?? 0.5) - (prof.energy ?? 0.5)) : 9) + 0.04 * (mUse[path.basename(t.file)] ?? 0);
+  // close in sound, but a track used recently loses to the next-closest one (so a style pack doesn't pin one song)
+  const score = (t) => (t.sound ? tempoGap(t.sound.bpm) + Math.abs((t.sound.energy ?? 0.5) - (prof.energy ?? 0.5)) : 9) + 0.3 * (mUse[path.basename(t.file)] ?? 0);
   return tracks.slice().sort((a, b) => score(a) - score(b))[0] ?? null;
+}
+/** How many of the recent reels (motion reels and clip edits) used each music file, by file name. */
+export function musicUse(window = V.recentWindow) {
+  const dir = path.join(ROOT, "reels"), u = {};
+  const rj = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+  for (const d of fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => !x.startsWith("_")).sort().reverse().slice(0, window) : []) {
+    const m = rj(path.join(dir, d, "edit.json"))?.music ?? rj(path.join(dir, d, "spec.json"))?.music;
+    if (m) u[path.basename(m)] = (u[path.basename(m)] ?? 0) + 1;
+  }
+  return u;
 }
 /** Style packs made with Style Clone that are ready to use. */
 export function stylePacks() {
@@ -113,7 +124,7 @@ export function suggest(seed = Date.now()) {
   const rand = rng(seed);
   const recent = recentSpecs();
   const topicsDoc = JSON.parse(fs.readFileSync(path.join(ROOT, "topics", "topics.json"), "utf8"));
-  const music = JSON.parse(fs.readFileSync(path.join(ROOT, "music", "library.json"), "utf8")).tracks;
+  const music = JSON.parse(fs.readFileSync(path.join(ROOT, "music", "library.json"), "utf8")).tracks.filter((t) => t.enabled !== false && fs.existsSync(path.join(ROOT, "..", t.file)));
   const now = Date.now();
   const fresh = topicsDoc.topics.filter((t) => t.status !== "off" && (!t.usedOn || (now - Date.parse(t.usedOn)) / 864e5 >= V.topicCooldownDays));
   const pinned = fresh.filter((t) => t.status === "pinned");
@@ -126,7 +137,7 @@ export function suggest(seed = Date.now()) {
   const captionStyle = leastUsed(CAPTIONS, usage(recent, (s) => s.captionStyle ?? "orange-tile"), rand);
   const tUse = usage(recent, (s) => transitionsOf(s));
   const transitions = [...TRANSITIONS].sort((a, b) => (tUse[a] ?? 0) - (tUse[b] ?? 0) || rand() - 0.5).slice(0, 3);
-  const mUse = usage(recent, (s) => path.basename(s.music ?? ""));
+  const mUse = musicUse(); // motion reels and clip edits
   let track = music.slice().sort((a, b) => (mUse[path.basename(a.file)] ?? 0) - (mUse[path.basename(b.file)] ?? 0) || rand() - 0.5)[0];
   const format = leastUsed(FORMATS, usage(recent, (s) => s.format ?? ""), rand);
   // a style pack (learned from your reference reels) about every third reel; otherwise a font pair + look

@@ -1,6 +1,7 @@
 // Dashboard pages.
 import React, { useEffect, useRef, useState } from 'react';
 import { ControlBar } from './engine-page';
+import { uploadMusic } from './music-page';
 import { api, copy, Empty, Field, fmtDate, I, media, Modal, RenderProgress, Spinner, Status, statusLabel, Toggle, useApi, useConfirm, useToast } from './ui';
 
 export type Go = (route: string) => void;
@@ -897,6 +898,7 @@ function ClipEditModal({ go, onClose }: { go: Go; onClose: () => void }) {
   const [title, setTitle] = useState(''); const [note, setNote] = useState('');
   const [mode, setMode] = useState('music'); const [len, setLen] = useState('15-30'); const [music, setMusic] = useState(''); const [captions, setCaptions] = useState('bold-stroke');
   const [busy, setBusy] = useState(false); const [prog, setProg] = useState<{ i: number; pct: number } | null>(null);
+  const [ownMusic, setOwnMusic] = useState<File | null>(null); const [ownRights, setOwnRights] = useState(false); const musicRef = useRef<HTMLInputElement>(null);
   const ref = useRef<HTMLInputElement>(null); const [over, setOver] = useState(false);
   const addFiles = (list: FileList | null) => { const v = [...(list ?? [])].filter((f) => /\.(mov|mp4|m4v|mkv|webm|avi)$/i.test(f.name)); if (v.length < (list?.length ?? 0)) toast('Only video files are added', 'err'); setFiles((x) => [...x, ...v].slice(0, 40)); };
   const mb = (b: number) => `${(b / 1048576).toFixed(0)} MB`;
@@ -910,10 +912,13 @@ function ClipEditModal({ go, onClose }: { go: Go; onClose: () => void }) {
   });
   const start = async () => {
     if (files.length < 2) { toast('Add at least 2 clips', 'err'); return; }
+    if (ownMusic && !ownRights) { toast('Tick that you have the right to use your music', 'err'); return; }
     setBusy(true);
     try {
       const [a, b] = len.split('-').map(Number);
-      const r = await api<any>('/clips/new', { body: { title: title || 'Clip edit', note, mode, length: [a, b], music: music || undefined, captions: /voice/.test(mode) ? captions : undefined } });
+      let chosen = music;
+      if (ownMusic) chosen = (await uploadMusic(ownMusic, ownMusic.name.replace(/\.[^.]+$/, ''), ['own'])).file;
+      const r = await api<any>('/clips/new', { body: { title: title || 'Clip edit', note, mode, length: [a, b], music: chosen || undefined, captions: /voice/.test(mode) ? captions : undefined } });
       for (let i = 0; i < files.length; i++) await upload(r.reel, files[i]!, i);
       const d = await api<any>(`/reels/${r.reel}/clips/done`, { method: 'POST' });
       toast(d.started ? 'Clips uploaded. Claude is editing them now.' : `Clips uploaded. Claude edits them on the next run${d.note ? ` (${d.note})` : ''}.`);
@@ -939,7 +944,12 @@ function ClipEditModal({ go, onClose }: { go: Go; onClose: () => void }) {
           <Field label="Length"><select className="select" value={len} onChange={(e) => setLen(e.target.value)}><option value="8-15">8–15 s (punchy)</option><option value="15-30">15–30 s (recommended)</option><option value="30-45">30–45 s</option><option value="45-60">45–60 s</option></select></Field>
           <Field label="Style"><select className="select" value={mode} onChange={(e) => setMode(e.target.value)}>
             <option value="music">Music only, cut on the beat (trending)</option><option value="text">Music + text on screen that tells the story</option><option value="voice+music">Voice-over + music (Claude writes it, ElevenLabs speaks it)</option></select></Field>
-          <Field label="Music"><select className="select" value={music} onChange={(e) => setMusic(e.target.value)}><option value="">Claude picks the best track</option>{(looks?.music ?? []).map((t: any) => <option key={t.file} value={t.file}>{t.title}{t.sound?.bpm ? ` · ${Math.round(t.sound.bpm)} bpm` : ''}</option>)}</select></Field>
+          <Field label="Music"><select className="select" value={ownMusic ? '__own' : music} onChange={(e) => { if (e.target.value === '__own') { musicRef.current?.click(); return; } setOwnMusic(null); setMusic(e.target.value); }}>
+            <option value="">Claude picks the best track</option>{(looks?.music ?? []).filter((t: any) => t.enabled !== false).map((t: any) => <option key={t.file} value={t.file}>{t.title}{t.sound?.bpm ? ` · ${Math.round(t.sound.bpm)} bpm` : ''}{t.own ? ' · yours' : ''}</option>)}
+            <option value="__own">{ownMusic ? `My music: ${ownMusic.name}` : '＋ Upload my own music…'}</option></select>
+            <input ref={musicRef} type="file" accept=".mp3,.wav,.m4a,.aac,audio/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) { setOwnMusic(f); setMusic(''); } e.target.value = ''; }} />
+            {ownMusic && <label className="row dim" style={{ gap: 6, fontSize: 12, marginTop: 6 }}><input type="checkbox" checked={ownRights} onChange={(e) => setOwnRights(e.target.checked)} /> I have the right to use this music</label>}
+          </Field>
           {/voice/.test(mode) && <Field label="Captions"><select className="select" value={captions} onChange={(e) => setCaptions(e.target.value)}><option value="bold-stroke">Bold with outline (trending)</option><option value="clean">Clean</option><option value="boxed">In a box</option><option value="giant">One big word at a time</option><option value="none">No captions</option></select></Field>}
         </div>
         <Field label="What should the reel show? (Claude reads this)" hint="E.g. 'Installation day: start with the finished balcony, then the drilling and cable work, end with the happy family. Energetic.'"><textarea className="input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></Field>

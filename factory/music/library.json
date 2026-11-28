@@ -176,6 +176,609 @@
         "feel": "steady",
         "duration": 97.78
       }
+    },
+    {
+      "id": "infected-mushroom-vibes",
+      "file": "audio/mixkit/music2/136-infected-mushroom-vibes.mp3",
+      "title": "Infected Mushroom Vibes",
+      "artist": "Alejandro Magaña (A. M.)",
+      "genre": "EDM",
+      "mixkitId": 136,
+      "mood": [
+        "energetic",
+        "bold",
+        "tech",
+        "reveal"
+      ],
+      "energy": 3,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 145,
+        "beatPhase": 0.29,
+        "energy": 0.74,
+        "feel": "energetic",
+        "duration": 90.46
+      }
+    },
+    {
+      "id": "k-o-games",
+      "file": "audio/mixkit/music2/1103-k-o-games.mp3",
+      "title": "K.O. Games",
+      "artist": "Michael Ramir C.",
+      "genre": "Breakbeat",
+      "mixkitId": 1103,
+      "mood": [
+        "energetic",
+        "fast",
+        "bts",
+        "action"
+      ],
+      "energy": 3,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 111,
+        "beatPhase": 0.54,
+        "energy": 0.53,
+        "feel": "steady",
+        "duration": 92.97
+      }
+    },
+    {
+      "id": "hip-hop-02",
+      "file": "audio/mixkit/music2/738-hip-hop-02.mp3",
+      "title": "Hip Hop 02",
+      "artist": "Lily J",
+      "genre": "Hip Hop",
+      "mixkitId": 738,
+      "mood": [
+        "beat",
+        "street",
+        "bts",
+        "cool"
+      ],
+      "energy": 2,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 97,
+        "beatPhase": 0.05,
+        "energy": 0.46,
+        "feel": "steady",
+        "duration": 115.01
+      }
+    },
+    {
+      "id": "night-sky-hip-hop",
+      "file": "audio/mixkit/music2/970-night-sky-hip-hop.mp3",
+      "title": "Night Sky Hip Hop",
+      "artist": "Michael Ramir C.",
+      "genre": "Hip Hop",
+      "mixkitId": 970,
+      "mood": [
+        "chill",
+        "evening",
+        "beat",
+        "lifestyle"
+      ],
+      "energy": 2,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 89,
+        "beatPhase": 0.07,
+        "energy": 0.42,
+        "feel": "steady",
+        "duration": 257.14
+      }
+    },
+    {
+      "id": "what-about-action",
+      "file": "audio/mixkit/music2/474-what-about-action.mp3",
+      "title": "What About Action?",
+      "artist": "Diego Nava",
+      "genre": "Dance-Pop",
+      "mixkitId": 474,
+      "mood": [
+        "upbeat",
+        "action",
+        "tips",
+        "positive"
+      ],
+      "energy": 3,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 119,
+        "beatPhase": 0.32,
+        "energy": 0.65,
+        "feel": "steady",
+        "duration": 117.03
+      }
+    },
+    {
+      "id": "better-times-are-coming",
+      "file": "audio/mixkit/music2/173-better-times-are-coming.mp3",
+      "title": "Better Times are Coming",
+      "artist": "Alejandro Magaña (A. M.)",
+      "genre": "Synthpop",
+      "mixkitId": 173,
+      "mood": [
+        "inspiring",
+        "positive",
+        "story"
+      ],
+      "energy": 2,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 119,
+        "beatPhase": 0.04,
+        "energy": 0.58,
+        "feel": "steady",
+        "duration": 100.07
+      }
+    },
+    {
+      "id": "happy-times",
+      "file": "audio/mixkit/music2/158-happy-times.mp3",
+      "title": "Happy Times",
+      "artist": "Alejandro Magaña (A. M.)",
+      "genre": "Pop",
+      "mixkitId": 158,
+      "mood": [
+        "happy",
+        "family",
+        "bright"
+      ],
+      "energy": 2,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 119,
+        "beatPhase": 0.37,
+        "energy": 0.64,
+        "feel": "steady",
+        "duration": 100.1
+      }
+    },
+    {
+      "id": "happy-home",
+      "file": "audio/mixkit/music2/801-happy-home.mp3",
+      "title": "Happy Home",
+      "artist": "Michael Ramir C.",
+      "genre": "Pop",
+      "mixkitId": 801,
+      "mood": [
+        "home",
+        "family",
+        "warm",
+        "happy"
+      ],
+      "energy": 2,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 138,
+        "beatPhase": 0.19,
+        "energy": 0.65,
+        "feel": "steady",
+        "duration": 109.96
+      }
+    },
+    {
+      "id": "raising-me-higher",
+      "file": "audio/mixkit/music2/34-raising-me-higher.mp3",
+      "title": "Raising Me Higher",
+      "artist": "Ahjay Stelino",
+      "genre": "Corporate",
+      "mixkitId": 34,
+      "mood": [
+        "motivational",
+        "inspiring",
+        "explainer"
+      ],
+      "energy": 2,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 109,
+        "beatPhase": 0.48,
+        "energy": 0.49,
+        "feel": "steady",
+        "duration": 97.63
+      }
+    },
+    {
+      "id": "it-s-love",
+      "file": "audio/mixkit/music2/834-it-s-love.mp3",
+      "title": "It's Love",
+      "artist": "Michael Ramir C.",
+      "genre": "Corporate",
+      "mixkitId": 834,
+      "mood": [
+        "warm",
+        "home",
+        "trust"
+      ],
+      "energy": 1,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 109,
+        "beatPhase": 0.13,
+        "energy": 0.42,
+        "feel": "steady",
+        "duration": 96.62
+      }
+    },
+    {
+      "id": "driving-ambition",
+      "file": "audio/mixkit/music2/32-driving-ambition.mp3",
+      "title": "Driving Ambition",
+      "artist": "Ahjay Stelino",
+      "genre": "Film Score",
+      "mixkitId": 32,
+      "mood": [
+        "inspiring",
+        "cinematic",
+        "build-up"
+      ],
+      "energy": 2,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 100,
+        "beatPhase": 0.15,
+        "energy": 0.33,
+        "feel": "calm",
+        "duration": 102.15
+      }
+    },
+    {
+      "id": "the-journey",
+      "file": "audio/mixkit/music2/79-the-journey.mp3",
+      "title": "The Journey",
+      "artist": "Ahjay Stelino",
+      "genre": "Film Score",
+      "mixkitId": 79,
+      "mood": [
+        "cinematic",
+        "story",
+        "journey"
+      ],
+      "energy": 2,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 130,
+        "beatPhase": 0.27,
+        "energy": 0.52,
+        "feel": "steady",
+        "duration": 108.16
+      }
+    },
+    {
+      "id": "epic-games",
+      "file": "audio/mixkit/music2/76-epic-games.mp3",
+      "title": "Epic Games",
+      "artist": "Ahjay Stelino",
+      "genre": "Film Score",
+      "mixkitId": 76,
+      "mood": [
+        "epic",
+        "dramatic",
+        "proof"
+      ],
+      "energy": 3,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 105,
+        "beatPhase": 0,
+        "energy": 0.41,
+        "feel": "steady",
+        "duration": 98.57
+      }
+    },
+    {
+      "id": "epical-drums-05",
+      "file": "audio/mixkit/music2/680-epical-drums-05.mp3",
+      "title": "Epical Drums 05",
+      "artist": "Grigoriy Nuzhny",
+      "genre": "Orchestral Hybrid",
+      "mixkitId": 680,
+      "mood": [
+        "epic",
+        "drums",
+        "proof",
+        "strength"
+      ],
+      "energy": 3,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 100,
+        "beatPhase": 0.41,
+        "energy": 0.48,
+        "feel": "steady",
+        "duration": 102.4
+      }
+    },
+    {
+      "id": "epical-drums-02",
+      "file": "audio/mixkit/music2/677-epical-drums-02.mp3",
+      "title": "Epical Drums 02",
+      "artist": "Grigoriy Nuzhny",
+      "genre": "Percussion Trailer",
+      "mixkitId": 677,
+      "mood": [
+        "drums",
+        "myth-busting",
+        "trailer"
+      ],
+      "energy": 3,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 119,
+        "beatPhase": 0.1,
+        "energy": 0.54,
+        "feel": "steady",
+        "duration": 123
+      }
+    },
+    {
+      "id": "games-music",
+      "file": "audio/mixkit/music2/706-games-music.mp3",
+      "title": "Games Music",
+      "artist": "Grigoriy Nuzhny",
+      "genre": "Trailer",
+      "mixkitId": 706,
+      "mood": [
+        "energetic",
+        "trailer",
+        "countdown"
+      ],
+      "energy": 3,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 138,
+        "beatPhase": 0.24,
+        "energy": 0.75,
+        "feel": "energetic",
+        "duration": 118.33
+      }
+    },
+    {
+      "id": "golden-beach",
+      "file": "audio/mixkit/music2/489-golden-beach.mp3",
+      "title": "Golden Beach",
+      "artist": "Diego Nava",
+      "genre": "R&B",
+      "mixkitId": 489,
+      "mood": [
+        "chill",
+        "calm",
+        "lifestyle",
+        "evening"
+      ],
+      "energy": 1,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 135,
+        "beatPhase": 0.35,
+        "energy": 0.57,
+        "feel": "steady",
+        "duration": 100.59
+      }
+    },
+    {
+      "id": "beautiful-dream",
+      "file": "audio/mixkit/music2/493-beautiful-dream.mp3",
+      "title": "Beautiful Dream",
+      "artist": "Diego Nava",
+      "genre": "Jazz",
+      "mixkitId": 493,
+      "mood": [
+        "calm",
+        "evening",
+        "soft",
+        "home"
+      ],
+      "energy": 1,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 119,
+        "beatPhase": 0.18,
+        "energy": 0.54,
+        "feel": "steady",
+        "duration": 97.01
+      }
+    },
+    {
+      "id": "feel-alive",
+      "file": "audio/mixkit/music2/953-feel-alive.mp3",
+      "title": "Feel Alive",
+      "artist": "Michael Ramir C.",
+      "genre": "Soul",
+      "mixkitId": 953,
+      "mood": [
+        "positive",
+        "upbeat",
+        "happy"
+      ],
+      "energy": 2,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 100,
+        "beatPhase": 0,
+        "energy": 0.6,
+        "feel": "steady",
+        "duration": 105.5
+      }
+    },
+    {
+      "id": "sounds-good",
+      "file": "audio/mixkit/music2/1077-sounds-good.mp3",
+      "title": "Sounds Good",
+      "artist": "Michael Ramir C.",
+      "genre": "Funk",
+      "mixkitId": 1077,
+      "mood": [
+        "groovy",
+        "upbeat",
+        "fun"
+      ],
+      "energy": 2,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 119,
+        "beatPhase": 0.26,
+        "energy": 0.58,
+        "feel": "steady",
+        "duration": 96
+      }
+    },
+    {
+      "id": "dirty-thinkin",
+      "file": "audio/mixkit/music2/989-dirty-thinkin.mp3",
+      "title": "Dirty Thinkin'",
+      "artist": "Michael Ramir C.",
+      "genre": "Funk",
+      "mixkitId": 989,
+      "mood": [
+        "groovy",
+        "cool",
+        "bts"
+      ],
+      "energy": 2,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 119,
+        "beatPhase": 0.37,
+        "energy": 0.62,
+        "feel": "steady",
+        "duration": 89.15
+      }
+    },
+    {
+      "id": "goa-trance-mantra",
+      "file": "audio/mixkit/music2/137-goa-trance-mantra.mp3",
+      "title": "Goa Trance Mantra",
+      "artist": "Alejandro Magaña (A. M.)",
+      "genre": "Trance",
+      "mixkitId": 137,
+      "mood": [
+        "energetic",
+        "tech",
+        "fast"
+      ],
+      "energy": 3,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 138,
+        "beatPhase": 0.09,
+        "energy": 0.7,
+        "feel": "energetic",
+        "duration": 104.38
+      }
+    },
+    {
+      "id": "games-worldbeat",
+      "file": "audio/mixkit/music2/466-games-worldbeat.mp3",
+      "title": "Games Worldbeat",
+      "artist": "Bernardo R.",
+      "genre": "World",
+      "mixkitId": 466,
+      "mood": [
+        "percussion",
+        "upbeat",
+        "energetic"
+      ],
+      "energy": 2,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 115,
+        "beatPhase": 0.51,
+        "energy": 0.57,
+        "feel": "steady",
+        "duration": 106.55
+      }
+    },
+    {
+      "id": "river-flow",
+      "file": "audio/mixkit/music2/594-river-flow.mp3",
+      "title": "River Flow",
+      "artist": "Eugenio Mininni",
+      "genre": "Electronica",
+      "mixkitId": 594,
+      "mood": [
+        "calm",
+        "tech",
+        "explainer"
+      ],
+      "energy": 1,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 122,
+        "beatPhase": 0.4,
+        "energy": 0.51,
+        "feel": "steady",
+        "duration": 270
+      }
+    },
+    {
+      "id": "drawing-the-sky",
+      "file": "audio/mixkit/music2/606-drawing-the-sky.mp3",
+      "title": "Drawing the Sky",
+      "artist": "Eugenio Mininni",
+      "genre": "Orchestral Pop",
+      "mixkitId": 606,
+      "mood": [
+        "emotional",
+        "family",
+        "cinematic"
+      ],
+      "energy": 2,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 100,
+        "beatPhase": 0.45,
+        "energy": 0.28,
+        "feel": "calm",
+        "duration": 206.53
+      }
+    },
+    {
+      "id": "sports-highlights",
+      "file": "audio/mixkit/music2/51-sports-highlights.mp3",
+      "title": "Sports Highlights",
+      "artist": "Ahjay Stelino",
+      "genre": "Rock",
+      "mixkitId": 51,
+      "mood": [
+        "energetic",
+        "action",
+        "bts"
+      ],
+      "energy": 3,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 124,
+        "beatPhase": 0.1,
+        "energy": 0.62,
+        "feel": "steady",
+        "duration": 96.36
+      }
+    },
+    {
+      "id": "i-can-hear-your-heartbeat",
+      "file": "audio/mixkit/music2/1000-i-can-hear-your-heartbeat.mp3",
+      "title": "I Can Hear Your Heartbeat",
+      "artist": "Michael Ramir C.",
+      "genre": "Pop",
+      "mixkitId": 1000,
+      "mood": [
+        "warm",
+        "emotional",
+        "story"
+      ],
+      "energy": 2,
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 124,
+        "beatPhase": 0.29,
+        "energy": 0.63,
+        "feel": "steady",
+        "duration": 109.84
+      }
     }
   ]
 }

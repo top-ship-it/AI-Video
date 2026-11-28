@@ -9,6 +9,7 @@ import { Engine } from './engine-page';
 import { AccountMenu, AuthGate } from './auth-page';
 import { Facts } from './facts-page';
 import { Logs } from './logs-page';
+import { Music } from './music-page';
 import { Automation, Keys, Library, Overview, ReelPage, StyleClone, Templates, Topics, Variety } from './pages';
 
 const NAV: { id: string; label: string; icon: keyof typeof I }[] = [
@@ -18,6 +19,7 @@ const NAV: { id: string; label: string; icon: keyof typeof I }[] = [
   { id: 'styles', label: 'Style Clone', icon: 'wand' },
   { id: 'variety', label: 'Variety map', icon: 'chart' },
   { id: 'templates', label: 'Templates & looks', icon: 'layers' },
+  { id: 'music', label: 'Music', icon: 'play' },
   { id: 'facts', label: 'Brand facts', icon: 'shield' },
   { id: 'engine', label: 'Claude engine', icon: 'bolt' },
   { id: 'automation', label: 'Automation', icon: 'gear' },
@@ -49,6 +51,7 @@ function App() {
       case 'styles': return <StyleClone />;
       case 'variety': return <Variety />;
       case 'templates': return <Templates />;
+      case 'music': return <Music />;
       case 'facts': return <Facts />;
       case 'engine': return <Engine />;
       case 'automation': return <Automation />;

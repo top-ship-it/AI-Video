@@ -18,7 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { CAPTIONS, FONT_PAIRS, LOOKS, TRANSITIONS, musicFor } from "../scripts/variety.mjs";
+import { CAPTIONS, FONT_PAIRS, LOOKS, TRANSITIONS, musicFor, musicUse } from "../scripts/variety.mjs";
 import * as CLIP from "../scripts/clip_spec.mjs";
 import { soundProfile } from "../scripts/audio_profile.mjs";
 import { logUsage } from "../scripts/usage_log.mjs";
@@ -770,7 +770,9 @@ function validateClips(id) {
 function clipBrief(id) {
   const dir = reelDir(id), meta = readJson(path.join(dir, "meta.json"), {}), q = meta.request ?? {}, B = brand();
   const a = readJson(path.join(dir, "analysis.json"), { clips: [] });
-  const tracks = readJson(F("music", "library.json"), { tracks: [] }).tracks;
+  const mu = musicUse();
+  const tracks = readJson(F("music", "library.json"), { tracks: [] }).tracks.filter((t) => t.enabled !== false && fs.existsSync(path.join(ROOT, t.file)))
+    .sort((x, y) => (mu[path.basename(x.file)] ?? 0) - (mu[path.basename(y.file)] ?? 0));
   const mode = q.mode ?? "music";
   const [lo, hi] = q.length ?? [15, 30];
   return `# Clip edit brief: ${meta.title ?? id}  (reel ${id})
@@ -823,8 +825,9 @@ Write script.md \`## Voice\` (it must fit inside the video, ~2.2 words per secon
 (${CLIP.CAPTION_STYLES.join(", ")}). Cut the footage to the voice: the shot changes when the voice moves on.
 ${voiceBriefBlock({})}
 ` : ""}
-## Music (\`"music"\` in edit.json; bpm is used for beat cutting)
-${tracks.map((t) => `- \`${t.file}\`: "${t.title}" · ${t.sound?.bpm ? `${Math.round(t.sound.bpm)} bpm` : ""} · ${t.sound?.feel ?? ""} · ${(t.mood ?? []).join(", ")}`).join("\n")}
+## Music (\`"music"\` in edit.json; bpm is used for beat cutting). Least used first: prefer a track that has NOT been
+used in recent reels (the same song again makes the page feel repetitive), unless the owner chose one.
+${tracks.map((t) => `- \`${t.file}\`: "${t.title}"${t.genre ? ` (${t.genre})` : ""} · ${t.sound?.bpm ? `${Math.round(t.sound.bpm)} bpm` : ""} · ${t.sound?.feel ?? ""} · ${(t.mood ?? []).join(", ")}${t.own ? " · the owner's own track" : ""} · ${mu[path.basename(t.file)] ? `used in ${mu[path.basename(t.file)]} recent reel(s)` : "not used recently"}`).join("\n")}
 
 ## What to write (in this folder)
 1. **edit.json**, for example:

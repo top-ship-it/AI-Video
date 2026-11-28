@@ -10,6 +10,7 @@ import dashboard from './index.html';
 import * as auth from './auth';
 import { logUsage } from '../../scripts/usage_log.mjs';
 import { logsApi } from './logs';
+import { musicUse } from '../../scripts/variety.mjs';
 import { dbStatus, startDbSync, syncDb } from './db';
 import { cancelLogin, claudeStatus, engineState, feed, loginState, logout, pauseFactory, resumeFactory, startClaude, startLogin, startRender, stopRun, submitLoginCode } from './engine';
 
@@ -333,7 +334,7 @@ const TRANSITIONS = [
 ];
 
 // ------------------------------------------------------------------ media (video seeking needs Range)
-const MEDIA_EXT = new Set(['.mp4', '.mp3', '.wav', '.jpg', '.jpeg', '.png', '.webp', '.mov']);
+const MEDIA_EXT = new Set(['.mp4', '.mp3', '.wav', '.m4a', '.aac', '.jpg', '.jpeg', '.png', '.webp', '.mov']);
 async function media(req: Request, rel: string) {
   const abs = path.resolve(ROOT, decodeURIComponent(rel));
   if (!abs.startsWith(ROOT + path.sep) || !MEDIA_EXT.has(path.extname(abs).toLowerCase()) || !fs.existsSync(abs)) return new Response('Not found', { status: 404 });
@@ -437,6 +438,48 @@ async function api(req: Request, url: URL): Promise<Response> {
     if (b.status === 'changes-requested') writeJson(F('queue', `${Date.now()}-fix-${id}.json`), { type: 'fix', reel: id, note: b.note ?? '', requestedAt: nowIso(), status: 'queued' });
     writeJson(mp, meta); return json(meta);
   }
+  // music library: list (with recent use), upload your own, switch tracks on / off, delete your own
+  if (p === '/music' && m === 'GET') {
+    const lib = readJson<any>(F('music', 'library.json'), { tracks: [] }), use = musicUse();
+    return json({ tracks: lib.tracks.filter((t: any) => fs.existsSync(path.join(ROOT, t.file))).map((t: any) => ({ ...t, uses: use[path.basename(t.file)] ?? 0 })) });
+  }
+  if (p === '/music' && m === 'POST') {
+    const form = await req.formData(); const f = form.get('file');
+    if (!(f instanceof File)) return bad('no file');
+    const ext = path.extname(f.name).toLowerCase();
+    if (!['.mp3', '.wav', '.m4a', '.aac'].includes(ext) || f.size > 80 * 1024 * 1024) return bad('upload an MP3, WAV or M4A under 80 MB');
+    const title = String(form.get('title') ?? '').trim().slice(0, 60) || f.name.replace(/\.[^.]+$/, '');
+    const mood = String(form.get('mood') ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean).slice(0, 8);
+    const lib = readJson<any>(F('music', 'library.json'), { tracks: [] });
+    let id = `own-${slug(title) || 'track'}`; for (let k = 2; lib.tracks.some((t: any) => t.id === id); k++) id = `own-${slug(title)}-${k}`;
+    const rel = `factory/music/uploads/${id}${ext}`;
+    fs.mkdirSync(F('music', 'uploads'), { recursive: true });
+    await Bun.write(path.join(ROOT, rel), f);
+    const track = { id, file: rel, title, mood: mood.length ? mood : ['own'], energy: 2, own: true, license: 'Your own music (you confirmed the right to use it)', addedAt: nowIso() };
+    lib.tracks.push(track); writeJson(F('music', 'library.json'), lib);
+    Bun.spawnSync(['node', 'scripts/music_analyze.mjs'], { cwd: ROOT }); // tempo + beat grid for cutting on the beat
+    const after = readJson<any>(F('music', 'library.json'), { tracks: [] }).tracks.find((t: any) => t.id === id) ?? track;
+    return json({ ok: true, track: after }, 201);
+  }
+  mm = p.match(/^\/music\/([\w.-]+)$/);
+  if (mm && (m === 'PATCH' || m === 'DELETE')) {
+    const lib = readJson<any>(F('music', 'library.json'), { tracks: [] }), t = lib.tracks.find((x: any) => x.id === mm![1]);
+    if (!t) return bad('no such track', 404);
+    if (m === 'DELETE') {
+      if (!t.own) return bad('only your own uploads can be deleted; switch library tracks off instead');
+      lib.tracks = lib.tracks.filter((x: any) => x !== t); writeJson(F('music', 'library.json'), lib);
+      try { fs.unlinkSync(path.join(ROOT, t.file)); } catch {}
+      return json({ ok: true });
+    }
+    const b = await body();
+    if (typeof b.enabled === 'boolean') t.enabled = b.enabled;
+    if (typeof b.title === 'string' && b.title.trim()) t.title = b.title.trim().slice(0, 60);
+    if (Array.isArray(b.mood)) t.mood = b.mood.map(String).slice(0, 8);
+    if (lib.tracks.filter((x: any) => x.enabled !== false).length < 1) return bad('keep at least one track switched on');
+    writeJson(F('music', 'library.json'), lib);
+    return json({ ok: true, track: t });
+  }
+
   // clip edits: create → upload each clip → done (Claude edits them like a real editor)
   if (p === '/clips/new' && m === 'POST') {
     const b = await body();
