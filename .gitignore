@@ -12,3 +12,6 @@ analysis/__pycache__/
 analysis/stems/
 analysis/work/
 analysis/qa/
+
+# AI images made per reel by the factory (regenerable from each reel's spec.json "images")
+app/public/gen/

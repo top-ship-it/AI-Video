@@ -217,8 +217,11 @@ export abstract class TgPlate extends Scene {
   /** Background photo from params.bg (string or PhotoBg), else the plate's default. */
   useBg(def: PhotoBg) {
     const b = this.ctx.params?.bg;
+    // "none": no photo, a drawn infographic background (so reels don't repeat the same few photos)
+    if (b === 'none' || b === 'drawn') { this.bg = null; this.drawnBg = true; return; }
     this.bg = typeof b === 'string' ? { ...def, src: b } : { ...def, ...(b ?? {}) };
   }
+  drawnBg = false;
   /** Subclasses set `bg` and timings here. */
   setup(): void | Promise<void> {}
 
@@ -238,7 +241,7 @@ export abstract class TgPlate extends Scene {
       cover(c, this.bgImg, 0, 0, W, H, lerp(b.z0 ?? 1.0, b.z1 ?? 1.12, ease.inOutQuad(f.p)), lerp(b.px0 ?? -0.3, b.px1 ?? 0.3, f.p), b.py ?? 0);
       c.fillStyle = rgba('ink', clamp((b.dark ?? 0.72) * STYLE.look.photoDark, 0, 0.97)); c.fillRect(0, 0, W, H);
       vignette(c);
-    }
+    } else if (this.drawnBg) drawnBackdrop(c, f.t);
     if (STYLE.chrome.grid) graphPaper(c, this.bg ? 0.45 : 0.7, 40, -f.t * 5, 0);
     const post = this.draw(c, f) ?? {};
     if (this.brackets && STYLE.chrome.brackets) brackets(c, f);
@@ -259,6 +262,28 @@ export abstract class TgPlate extends Scene {
 }
 
 // ------------------------------------------------------------------ motion layer helpers
+/** Drawn background for infographic scenes: theme gradient, a slow drifting light, and thin vertical cables with a
+ *  glint running down them (the invisible-grill motif). Changes every frame, so it never looks like a still photo. */
+export function drawnBackdrop(c: CanvasRenderingContext2D, t: number) {
+  const g = c.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, HEX.ink2 ?? HEX.ink); g.addColorStop(1, HEX.ink);
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  const cx = W * (0.5 + 0.28 * Math.sin(t * 0.21)), cy = H * (0.34 + 0.12 * Math.cos(t * 0.16));
+  const r = c.createRadialGradient(cx, cy, 0, cx, cy, W * 0.95);
+  r.addColorStop(0, rgba('signal', 0.2)); r.addColorStop(0.55, rgba('signal', 0.05)); r.addColorStop(1, rgba('signal', 0));
+  c.fillStyle = r; c.fillRect(0, 0, W, H);
+  const n = 13;
+  for (let i = 0; i < n; i++) {
+    const x = 50 + (i * (W - 100)) / (n - 1);
+    c.fillStyle = rgba('bone', 0.055); c.fillRect(x, 0, 1.5, H);
+    const gy = ((t * 240 + i * 173) % (H + 500)) - 250;
+    const lg = c.createLinearGradient(0, gy - 170, 0, gy + 170);
+    lg.addColorStop(0, rgba('bone', 0)); lg.addColorStop(0.5, rgba('bone', 0.32)); lg.addColorStop(1, rgba('bone', 0));
+    c.fillStyle = lg; c.fillRect(x - 0.5, gy - 170, 2.5, 340);
+  }
+  vignette(c);
+}
+
 export function vignette(c: CanvasRenderingContext2D) {
   const g = c.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, rgba('ink', 0.75)); g.addColorStop(0.18, rgba('ink', 0));
