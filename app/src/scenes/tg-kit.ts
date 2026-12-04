@@ -117,7 +117,7 @@ export const THEMES: Record<string, ThemeTokens> = {
   emerald: { ink: '#05100C', ink2: '#0B1D16', graphite: '#3D5E51', ash: '#94B5A7', bone: '#ECF7F1', signal: '#2EE59D', ember: '#B4FF6A' },
   'violet-neon': { ink: '#0A0614', ink2: '#160D29', graphite: '#4D3D6E', ash: '#A596C7', bone: '#F3EEFF', signal: '#B46CFF', ember: '#FF6CD9' },
 };
-export const CAPTION_STYLES = ['orange-tile', 'glass-pill', 'underline', 'giant', 'typewriter', 'glow', 'bold-stroke', 'highlight', 'cascade'] as const;
+export const CAPTION_STYLES = ['orange-tile', 'glass-pill', 'underline', 'giant', 'typewriter', 'glow', 'bold-stroke', 'highlight', 'cascade', 'keyword-stack'] as const;
 export const TRANSITIONS = ['sweep', 'iris', 'slats', 'flash', 'glitch', 'shutter', 'whip', 'zoom', 'leak'] as const;
 /** Camera energy for the whole reel (spec.camera): calm 0.5 · normal 1 · energetic 1.6 · off 0. */
 export const CAMERA = { amount: 1 };
@@ -622,6 +622,7 @@ export function drawCaption(c: CanvasRenderingContext2D, lyrics: Lyrics, t: numb
   if (!line) return;
   const toks = tokens(line.words);
   if (style === 'giant') return captionGiant(c, toks, t, y);
+  if (style === 'keyword-stack') return captionKeywordStack(c, toks, t, y);
   const maxN = style === 'typewriter' || style === 'cascade' ? 5 : style === 'bold-stroke' ? 3 : 4;
   const chunks: Tok[][] = [];
   let cur: Tok[] = [];
@@ -746,6 +747,78 @@ function captionGiant(c: CanvasRenderingContext2D, toks: Tok[], t: number, y: nu
   c.shadowColor = 'rgba(0,0,0,0.85)'; c.shadowBlur = 26;
   c.fillStyle = k.key ? HEX.signal : HEX.bone;
   c.fillText(word, 0, 0);
+  c.restore();
+}
+
+/** A hex colour mixed toward black (f = 0..1). */
+function shade(hex: string, f: number): string {
+  const n = parseInt(hex.replace('#', ''), 16);
+  const ch = (s: number) => Math.round(((n >> s) & 255) * (1 - f));
+  return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
+}
+
+/**
+ * The Top Grills website-reel look: a phrase is shown as small white lead-in words, the key word huge in a
+ * cyan-to-teal gradient (it blurs into focus as it is said) and small trailing words under its right edge.
+ * Phrases without a key word stay small. Key words = the *starred* script words.
+ */
+function captionKeywordStack(c: CanvasRenderingContext2D, toks: Tok[], t: number, y: number) {
+  const chunks: Tok[][] = [];
+  let cur: Tok[] = [];
+  const keyAt = (ch: Tok[]) => ch.findIndex((k) => k.key);
+  for (const k of toks) {
+    cur.push(k);
+    const ki = keyAt(cur);
+    // a phrase ends on punctuation, 3 words after its key word, or at 6 words
+    if (/[.,?!…:]$/.test(k.w) || (ki >= 0 && cur.length - 1 - ki >= 3) || cur.length >= 6) { chunks.push(cur); cur = []; }
+    else if (k.key && ki >= 0 && keyAt(cur.slice(0, -1)) >= 0) { cur.pop(); chunks.push(cur); cur = [k]; } // one key word per phrase
+  }
+  if (cur.length) chunks.push(cur);
+  let ch = chunks[0]!;
+  for (const x of chunks) if (x[0]!.start - 0.1 <= t) ch = x;
+  const said = ch.filter((k) => t >= k.start - 0.03);
+  if (!said.length) return;
+  const ki = keyAt(ch);
+  const smallFam = captionFamily(100, 700), bigFam = captionFamily(125, 900);
+  const clean = (w: string) => w.replace(/^[*"“]+|[*"”]+$/g, '');
+  const sSize = 42;
+  c.save();
+  c.textBaseline = 'alphabetic';
+  c.shadowColor = 'rgba(0,0,0,0.6)'; c.shadowBlur = 16; c.shadowOffsetY = 3;
+  const smallLine = (ws: Tok[], x: number, yy: number, align: 'left' | 'right' | 'center') => {
+    const shown = ws.filter((k) => t >= k.start - 0.03).map((k) => clean(k.w));
+    if (!shown.length) return;
+    c.font = font(smallFam, sSize); c.textAlign = align; c.fillStyle = HEX.bone;
+    c.fillText(shown.join(' '), x, yy);
+  };
+  if (ki < 0) { // no key word: one small line, centred
+    smallLine(ch, W / 2, y + sSize * 0.35, 'center');
+    c.restore(); return;
+  }
+  const key = ch[ki]!;
+  const word = clean(key.w).replace(/[.,?!…:]+$/, '').toUpperCase();
+  let size = 128;
+  c.font = font(bigFam, size);
+  let kw = c.measureText(word).width;
+  if (kw > W - 110) { size = Math.floor((size * (W - 110)) / kw); c.font = font(bigFam, size); kw = c.measureText(word).width; }
+  const left = (W - kw) / 2, right = left + kw;
+  const leadW = (() => { c.font = font(smallFam, sSize); return c.measureText(ch.slice(0, ki).map((k) => clean(k.w)).join(' ')).width; })();
+  const leadX = Math.max(60, Math.min(left + 6, W - 60 - leadW));
+  smallLine(ch.slice(0, ki), leadX, y - size * 0.52, 'left');
+  if (t >= key.start - 0.06) {
+    const q = prog(t, key.start - 0.06, key.start + 0.22, ease.outCubic);
+    c.save();
+    c.globalAlpha = clamp(q * 1.4);
+    c.filter = q < 1 ? `blur(${((1 - q) * 14).toFixed(1)}px)` : 'none';
+    c.translate(W / 2, y); c.scale(1.12 - 0.12 * q, 1.12 - 0.12 * q); c.translate(-W / 2, -y);
+    c.font = font(bigFam, size); c.textAlign = 'left';
+    const g = c.createLinearGradient(0, y - size * 0.4, 0, y + size * 0.36);
+    g.addColorStop(0, HEX.signal); g.addColorStop(1, shade(HEX.signal, 0.3));
+    c.fillStyle = g;
+    c.fillText(word, left, y + size * 0.36);
+    c.restore();
+  }
+  smallLine(ch.slice(ki + 1), Math.min(right - 4, W - 60), y + size * 0.36 + sSize * 1.15, 'right');
   c.restore();
 }
 
