@@ -49,6 +49,8 @@ function checkSettings(s: any): string | null {
   if (v.minCreditsToRun !== undefined && !num(v.minCreditsToRun, 0, 1e7)) return 'Credits limit must be 0 or more.';
   if (v.pick !== undefined && !['rotate', 'fixed', 'match'].includes(v.pick)) return 'Unknown voice choice.';
   if (v.stability !== undefined && !['creative', 'natural', 'robust'].includes(v.stability)) return 'Unknown voice expressiveness.';
+  const langs = s.languages?.enabled;
+  if (langs !== undefined && (!Array.isArray(langs) || !langs.length || langs.some((x: any) => !['hinglish', 'gujarati'].includes(x)))) return 'Pick at least one language (Hinglish or Gujarati).';
   if (v.voices !== undefined) {
     if (!Array.isArray(v.voices) || v.voices.length > 30) return 'The voice list must have at most 30 voices.';
     for (const x of v.voices) if (!x || !/^[A-Za-z0-9]{10,40}$/.test(String(x.id ?? '')) || typeof x.name !== 'string' || !x.name.trim()) return 'Every voice needs a valid ElevenLabs voice ID and a name.';

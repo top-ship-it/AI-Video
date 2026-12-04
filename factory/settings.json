@@ -12,7 +12,47 @@
     "voiceId": "8re6K5bW5keUyIP58qVH",
     "voiceName": "Raju - Classic Ad Narrator",
     "model": "eleven_v3",
-    "minCreditsToRun": 800
+    "minCreditsToRun": 800,
+    "voices": [
+      {
+        "id": "8re6K5bW5keUyIP58qVH",
+        "name": "Raju - Classic Ad Narrator",
+        "language": "hinglish",
+        "enabled": true,
+        "tone": "narrator",
+        "gender": "male"
+      },
+      {
+        "id": "3L29IUUN61xcyvsKscMy",
+        "name": "Chinmay - Wise Gujarati Friend",
+        "language": "gujarati",
+        "model": "eleven_v4",
+        "enabled": true,
+        "tone": "narrator",
+        "gender": "male",
+        "notes": "closest to the owner's Himanshu voiceovers (pitch 150 vs 157 Hz)"
+      },
+      {
+        "id": "d2osXrwa36lUEkuaO4sP",
+        "name": "Maahir - Warm Engaging Gujarati",
+        "language": "gujarati",
+        "model": "eleven_v4",
+        "enabled": false,
+        "tone": "narrator",
+        "gender": "male",
+        "notes": "warm, young; pace closest to Himanshu"
+      },
+      {
+        "id": "UHwU6ReRgTsCs68KHc6C",
+        "name": "Bhavesh Bhai - Expressive Gujarati",
+        "language": "gujarati",
+        "model": "eleven_v4",
+        "enabled": false,
+        "tone": "narrator",
+        "gender": "male",
+        "notes": "higher, very expressive"
+      }
+    ]
   },
   "variety": {
     "topicCooldownDays": 30,
@@ -42,5 +82,11 @@
   "storage": {
     "keepMasterDays": 14,
     "minFreeGB": 5
+  },
+  "languages": {
+    "enabled": [
+      "hinglish",
+      "gujarati"
+    ]
   }
 }

@@ -43,7 +43,13 @@ Read `brief.md` (recipe, allowed facts, rules, scene plan with examples, photos)
 Look at `factory/templates/catalog.json` for every template's params and a working example.
 
 **script.md** must have `## Voice`, `## Caption`, `## Hashtags` (see brief). Voice rules:
-- Hinglish in Roman script, 110–150 words, one short line per row, hook in line 1, CTA last ("… visit kijiye *topgrills dot in*").
+- **Language = the brief's language** (recipe `language`; the factory alternates Hinglish and Gujarati, dashboard →
+  Automation → Languages). Hinglish: Roman script, 110–150 words, one short line per row, hook in line 1, CTA last
+  ("… visit kijiye *topgrills dot in*"). **Gujarati**: Gujarati script, 75–100 words, follow
+  `factory/voiceovers/gujarati/GUIDE.md` (family-life hook → worry → "ટોપ ગ્રીલ્સની પ્રીમિયમ ઈન્વિઝિબલ ગ્રીલ" →
+  payoff → "કોમેન્ટમાં <KEYWORD> લખો…"), numbers as Gujarati words, put `"language": "gujarati"` in spec.json.
+- **Recorded voiceover topics** (`gu-*`, recipe `voiceover`): the owner's MP3 is already `voice.mp3`. Copy its script
+  into `## Voice` word for word (only add *stars* and split lines at sentence ends), never write a new voice.
 - script.md also needs `## YouTube title` (≤70 chars, ends with #shorts), `## YouTube tags` (8–12, comma-separated) and
   `## Alt text` (one plain sentence); they go into post.md.
 - Copy the recipe's look into spec.json: either `"style": "<pack>"`, or `"fontPair": "<id>", "look": "<id>"` (ids in
@@ -58,7 +64,8 @@ Look at `factory/templates/catalog.json` for every template's params and a worki
   numbers and contact right? Does the scene look the way the edit plan says (grade, mood)? Is there colour variety
   across the reel, not one flat look? Does each scene read in 1 second? If anything fails: fix the spec and re-run
   stills; do not approve a reel you would not post yourself.
-- Only facts from facts.json (use the brief's list). Numbers as Hindi words (chaar sau tees, do point paanch, saat saal, ek sau pachaas).
+- Only facts from facts.json (use the brief's list). Numbers as words in the reel's language (Hinglish: chaar sau tees,
+  do point paanch, saat saal; Gujarati: ચારસો ત્રીસ, બે પોઈન્ટ પાંચ, સાત વર્ષ), each in spec.json `numbers`.
 - Key words in *stars* (5–10): they get a camera punch-in, an accent sound and the accent colour in captions.
 - **Voice must sound like a real person** (the brief's "Voice" section): an emotion arc with 5–9 eleven_v3 audio tags,
   at least 3 different feelings ([curious] [surprised] [serious] [confident] [excited] [warmly] [chuckles] [sighs]
@@ -68,8 +75,9 @@ Look at `factory/templates/catalog.json` for every template's params and a worki
   moments with impact cues (title / big / slam / stamp / busted / value), `"camera"` calm / normal / energetic,
   transitions by meaning (whip, zoom, leak, flash, glitch, iris, shutter, sweep, slats), at least 3 different ones.
 - Voice library: with "Claude picks" in the dashboard, the brief lists the voices; put `"voice": "<id>"` in spec.json.
-- Never: iron bars / pinjra / replacing grills, Gujarat, Mumbai or any city / service area (no "hubs" template), competitor names,
-  fake customers, the red-kurta presenter.
+- Allowed since 4 Dec 2026 (owner): Gujarat, cities (Ahmedabad …), Gujarati culture and festivals, the "hubs" template,
+  and comparing with old iron grills. Never: the office street address, competitor names, fake customers, the
+  red-kurta presenter.
 
 **spec.json**: copy the recipe fields (`theme`, `captionStyle`, `transitions`, `music`, `format`, `hook`, `topic`, `title`).
 `scenes[]` from the plan; you may swap scenes that don't suit the topic (keep variety: don't fall back to the first

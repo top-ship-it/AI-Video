@@ -50,10 +50,10 @@
     "Pigeon protection"
   ],
   "rules": [
-    "Top Grills INSTALLS NEW invisible grills. Never frame it as replacing iron bars, never say 'pinjra', never show iron grills.",
-    "Never mention Gujarat, Mumbai or any city, state or service area (no city lists, no maps, no office address).",
+    "Top Grills installs NEW invisible grills. Comparing them with old iron grills is allowed (e.g. iron grills can trap a family in a fire; invisible grills keep the view open).",
+    "Places are allowed (owner, 4 Dec 2026): Gujarat, cities such as Ahmedabad, and Gujarati culture and festivals (hichko, Uttarayan, Holi, Diwali). The street address of the office still does not go in reels.",
     "Never show the red-kurta presenter.",
-    "Write numbers as Hindi words in the voice script (chaar sau tees); captions turn them back into digits.",
+    "Hinglish reels: write numbers as Hindi words (chaar sau tees). Gujarati reels: write numbers as Gujarati words (ચારસો ત્રીસ). Captions turn them back into digits via spec.numbers.",
     "No claim that is not in this file. No competitor names. No fake reviews or customer names.",
     "Every reel ends with: phone (Call / WhatsApp), Instagram handle, website."
   ],
@@ -63,17 +63,27 @@
     "lengthSeconds": [
       40,
       60
-    ]
+    ],
+    "languages": {
+      "hinglish": {
+        "label": "Hinglish",
+        "wordsPerSecond": 2.2,
+        "numbers": "Hindi words in Roman script (chaar sau tees, do point paanch)"
+      },
+      "gujarati": {
+        "label": "Gujarati",
+        "language": "Gujarati (Gujarati script), natural Gujarati speaker",
+        "tone": "Warm, relatable family story first (a moment from Gujarati home life), then the problem, then Top Grills as the calm answer; ends with a comment-keyword call to action",
+        "lengthSeconds": [
+          30,
+          46
+        ],
+        "wordsPerSecond": 2.33,
+        "numbers": "Gujarati words in Gujarati script (ચારસો ત્રીસ, બે પોઈન્ટ પાંચ, સાત વર્ષ)"
+      }
+    }
   },
-  "bannedWords": [
-    "pinjra",
-    "pinjre",
-    "iron",
-    "lohe",
-    "loha",
-    "lohey",
-    "mumbai"
-  ],
+  "bannedWords": [],
   "ticker": [
     "SS 316 marine grade",
     "2.5 mm cable",

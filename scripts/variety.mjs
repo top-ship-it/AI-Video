@@ -27,7 +27,7 @@ export const PLANS = {
   compare: ["statement", "compare", "rope", "stats", "reveal", "outro"],
   story: ["statement", "gallery", "chat", "steps", "seal", "outro"],
   process: ["hook", "steps", "blueprint", "lines", "timeline", "outro"],
-  qa: ["chat", "statement", "stats", "checklist", "price", "outro"], // no "hubs": reels never show cities
+  qa: ["chat", "statement", "stats", "checklist", "price", "outro"], // "hubs" not in rotation (needs a real city list)
 };
 // Font pairs (files in motion-as-code/app/public/fonts/extra). "base" = the engine's own Archivo.
 const fp = (family, file, extra = {}) => ({ family, file, ...extra });
@@ -120,16 +120,19 @@ const leastUsed = (options, use, rand) => {
   return best[Math.floor(rand() * best.length)];
 };
 
-export function suggest(seed = Date.now()) {
+export function suggest(seed = Date.now(), lang = null) {
   const rand = rng(seed);
   const recent = recentSpecs();
   const topicsDoc = JSON.parse(fs.readFileSync(path.join(ROOT, "topics", "topics.json"), "utf8"));
   const music = JSON.parse(fs.readFileSync(path.join(ROOT, "music", "library.json"), "utf8")).tracks.filter((t) => t.enabled !== false && fs.existsSync(path.join(ROOT, "..", t.file)));
   const now = Date.now();
-  const fresh = topicsDoc.topics.filter((t) => t.status !== "off" && (!t.usedOn || (now - Date.parse(t.usedOn)) / 864e5 >= V.topicCooldownDays));
+  // a topic with a language (e.g. the owner's Gujarati voiceovers) only goes to reels in that language
+  const fresh = topicsDoc.topics.filter((t) => t.status !== "off" && (!lang || !t.language || t.language === lang) && (!t.usedOn || (now - Date.parse(t.usedOn)) / 864e5 >= V.topicCooldownDays));
   const pinned = fresh.filter((t) => t.status === "pinned");
   const catUse = usage(recent, (s) => topicsDoc.topics.find((t) => t.id === s.topic)?.category ?? "");
-  const pool = pinned.length ? pinned : fresh.filter((t) => t.status === "new").sort((a, b) => (catUse[a.category] ?? 0) - (catUse[b.category] ?? 0));
+  // topics made for this language (the owner's recorded voiceovers) come first, then the least-used category
+  const own = (t) => (lang && t.language === lang ? 0 : 1);
+  const pool = pinned.length ? pinned : fresh.filter((t) => t.status === "new").sort((a, b) => own(a) - own(b) || (catUse[a.category] ?? 0) - (catUse[b.category] ?? 0));
   const topic = pool[0] ?? fresh[0];
   if (!topic) throw new Error("No fresh topics left: add topics or lower topicCooldownDays");
 
@@ -172,7 +175,8 @@ if (process.argv[1] && import.meta.url === `file://${process.argv[1].replace(/\\
   const [cmd, arg] = process.argv.slice(2);
   if (cmd === "suggest") {
     const seedArg = process.argv.indexOf("--seed");
-    console.log(JSON.stringify(suggest(seedArg > 0 ? Number(process.argv[seedArg + 1]) : Date.now()), null, 2));
+    const langArg = process.argv.indexOf("--language");
+    console.log(JSON.stringify(suggest(seedArg > 0 ? Number(process.argv[seedArg + 1]) : Date.now(), langArg > 0 ? process.argv[langArg + 1] : null), null, 2));
   } else if (cmd === "check" && arg) {
     const res = check(JSON.parse(fs.readFileSync(arg, "utf8")), path.basename(path.dirname(path.resolve(arg))));
     console.log(JSON.stringify(res, null, 2));

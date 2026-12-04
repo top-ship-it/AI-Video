@@ -607,6 +607,11 @@ export function Automation() {
           <div className="stack" style={{ gap: 14 }}>
             <Field label="Voice mode" hint="Automatic: the factory makes the voice itself with this voice (paid ElevenLabs plan). Manual: you record it on the website and upload it."><select className="select" value={s.voice.mode} onChange={(e) => set('voice.mode', e.target.value)}>
               <option value="manual-website">I record on the ElevenLabs website (Raju)</option><option value="api">Automatic through the API</option></select></Field>
+            <Field label="Languages" hint="The factory alternates between the languages that are on. Each needs at least one voice with that language in the voice library below (Gujarati voices use the eleven_v4 model).">
+              <div className="row" style={{ gap: 18 }}>{(['hinglish', 'gujarati'] as const).map((l) => {
+                const on: string[] = s.languages?.enabled ?? ['hinglish'];
+                return <label key={l} className="row" style={{ gap: 8 }}><Toggle on={on.includes(l)} label={`Make ${l} reels`} onChange={(v) => { const next = v ? [...new Set([...on, l])] : on.filter((x) => x !== l); set('languages', { ...(s.languages ?? {}), enabled: next.length ? next : ['hinglish'] }); }} />{l === 'hinglish' ? 'Hinglish' : 'Gujarati'}</label>;
+              })}</div></Field>
             <Field label="Which voice each reel uses" hint="Rotate: a different voice from your library each time. Claude picks: Claude chooses the voice that suits the topic. Always the default: one voice."><select className="select" value={s.voice.pick ?? 'rotate'} onChange={(e) => set('voice.pick', e.target.value)}>
               <option value="rotate">Rotate through my voices</option><option value="match">Claude picks the best voice per topic</option><option value="fixed">Always the default voice</option></select></Field>
             <Field label="Expressiveness" hint="Expressive = most emotion and reaction to the tags (sometimes surprising). Natural = human and balanced. Steady = calm, very consistent."><select className="select" value={s.voice.stability ?? 'natural'} onChange={(e) => set('voice.stability', e.target.value)}>
@@ -697,11 +702,12 @@ function VoiceLibrary({ s, set }: { s: any; set: (p: string, v: any) => void }) 
       <p className="dim" style={{ margin: '0 0 12px', fontSize: 12.5 }}>A voice must be in <b>My Voices</b> of your ElevenLabs account (Voice Library → Add to my voices). Tone tells Claude how to write for it. Checking and previewing voices is free. Press <b>Save settings</b> after changes.</p>
       <div style={{ overflowX: 'auto' }}>
         <table className="table">
-          <thead><tr><th></th><th>Name</th><th>Tone</th><th>Gender</th><th>Voice ID</th><th>Default</th><th>On</th><th></th></tr></thead>
+          <thead><tr><th></th><th>Name</th><th>Language</th><th>Tone</th><th>Gender</th><th>Voice ID</th><th>Default</th><th>On</th><th></th></tr></thead>
           <tbody>{voices.map((v) => (
             <tr key={v.id}>
               <td><button className="btn sm" title="Preview" onClick={() => play(v.preview)}><I.play /></button></td>
               <td><input className="input" style={{ minWidth: 150 }} value={v.name} onChange={(e) => patch(v.id, 'name', e.target.value)} />{v.notes && <div className="dim" style={{ fontSize: 11.5, marginTop: 3 }}>{v.notes}</div>}</td>
+              <td><select className="select" style={{ minWidth: 120 }} value={v.language ?? 'hinglish'} title="The language this voice speaks; Gujarati voices use the eleven_v4 model" onChange={(e) => save(voices.map((x) => (x.id === v.id ? { ...x, language: e.target.value, model: e.target.value === 'gujarati' ? 'eleven_v4' : undefined } : x)))}><option value="hinglish">Hinglish</option><option value="gujarati">Gujarati</option></select></td>
               <td><select className="select" style={{ minWidth: 130 }} value={v.tone ?? 'narrator'} onChange={(e) => patch(v.id, 'tone', e.target.value)}>{TONES.map((t) => <option key={t} value={t}>{t}</option>)}</select></td>
               <td><select className="select" style={{ minWidth: 100 }} value={v.gender ?? ''} onChange={(e) => patch(v.id, 'gender', e.target.value || undefined)}><option value="">—</option><option value="male">male</option><option value="female">female</option></select></td>
               <td className="mono dim" style={{ fontSize: 12 }}>{v.id}</td>

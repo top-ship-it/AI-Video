@@ -713,6 +713,914 @@
         "ratedServiceLifeYears"
       ],
       "status": "new"
+    },
+    {
+      "id": "gu-fire-emergency",
+      "category": "Building Bylaws & Fire Safety",
+      "title": "Fire Emergency (Gujarati)",
+      "angle": "જો હાઈ-રાઈઝ ફ્લેટમાં અચાનક આગ લાગી જાય",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/02_fire_emergency.txt",
+        "audio": "factory/voiceovers/gujarati/audio/02_fire_emergency.mp3",
+        "commentKeyword": "SAFE"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), cut in seconds, \"100%\" safe. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-child-head-fit-test",
+      "category": "Child & Pet Safety",
+      "title": "Child Head Fit Test (Gujarati)",
+      "angle": "લોકો કહે છે આ બે ઇંચના ગેપમાંથી નાનું બાળક આરામથી બહાર નીકળી જાય",
+      "hook": "story",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/05_child_head_fit_test.txt",
+        "audio": "factory/voiceovers/gujarati/audio/05_child_head_fit_test.mp3",
+        "commentKeyword": "TEST"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-pigeon-permanent-fix",
+      "category": "Avian Health & Pigeon Protection",
+      "title": "Pigeon Permanent Fix (Gujarati)",
+      "angle": "દર છ મહિને તૂટી જતી અને ધૂળથી ભરેલી આ કબૂતર જાળી લગાવીને",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/06_pigeon_permanent_fix.txt",
+        "audio": "factory/voiceovers/gujarati/audio/06_pigeon_permanent_fix.mp3",
+        "commentKeyword": "BIRD"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap, \"100%\" safe. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-installation-asmr",
+      "category": "Gujarati Home Life",
+      "title": "Installation Asmr (Gujarati)",
+      "angle": "આ અવાજ સાંભળો",
+      "hook": "story",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/09_installation_asmr.txt",
+        "audio": "factory/voiceovers/gujarati/audio/09_installation_asmr.mp3",
+        "commentKeyword": "QUOTE"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap, \"100%\" safe. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-society-noc",
+      "category": "Gujarati Home Life",
+      "title": "Society Noc (Gujarati)",
+      "angle": "નવા ફ્લેટનું પઝેશન મળી ગયું",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/10_society_noc.txt",
+        "audio": "factory/voiceovers/gujarati/audio/10_society_noc.mp3",
+        "commentKeyword": "FLAT"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), \"100%\" safe. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-possession-first",
+      "category": "Gujarati Home Life",
+      "title": "Possession First (Gujarati)",
+      "angle": "નવા ફ્લેટનું પઝેશન મળ્યું",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/11_possession_first.txt",
+        "audio": "factory/voiceovers/gujarati/audio/11_possession_first.mp3",
+        "commentKeyword": "POSSESSION"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"100%\" safe. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-uttarayan-kite",
+      "category": "Gujarati Home Life",
+      "title": "Uttarayan Kite (Gujarati)",
+      "angle": "કાઈપો છે",
+      "hook": "story",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/12_uttarayan_kite.txt",
+        "audio": "factory/voiceovers/gujarati/audio/12_uttarayan_kite.mp3",
+        "commentKeyword": "KITE"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-hichko-swing",
+      "category": "Gujarati Home Life",
+      "title": "Hichko Swing (Gujarati)",
+      "angle": "ગુજરાતી ઘર હોય અને હીંચકો ના હોય",
+      "hook": "story",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/13_hichko_swing.txt",
+        "audio": "factory/voiceovers/gujarati/audio/13_hichko_swing.mp3",
+        "commentKeyword": "HICHKO"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), \"100%\" safe. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-falling-objects",
+      "category": "Gujarati Home Life",
+      "title": "Falling Objects (Gujarati)",
+      "angle": "બારમા માળેથી હાથમાંથી ફોન છટકે, તો એ નીચે કોના માથે પડશે",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/14_falling_objects.txt",
+        "audio": "factory/voiceovers/gujarati/audio/14_falling_objects.mp3",
+        "commentKeyword": "SAFE"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-elderly-parents",
+      "category": "Gujarati Home Life",
+      "title": "Elderly Parents (Gujarati)",
+      "angle": "મમ્મી-પપ્પા પહેલીવાર તમારા નવા ફ્લેટમાં રહેવા આવે",
+      "hook": "story",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/15_elderly_parents.txt",
+        "audio": "factory/voiceovers/gujarati/audio/15_elderly_parents.mp3",
+        "commentKeyword": "PARENTS"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line). Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-glass-vs-invisible",
+      "category": "Unobstructed Views & Architectural Living",
+      "title": "Glass Vs Invisible (Gujarati)",
+      "angle": "બાલ્કની સેફ કરવા કાચથી આખી બંધ કરી દેવાનું વિચારો છો",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/16_glass_vs_invisible.txt",
+        "audio": "factory/voiceovers/gujarati/audio/16_glass_vs_invisible.mp3",
+        "commentKeyword": "OPEN"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), \"100%\" safe. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-windows-not-balcony",
+      "category": "Gujarati Home Life",
+      "title": "Windows Not Balcony (Gujarati)",
+      "angle": "બાલ્કની તો તમે સેફ કરી દીધી",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/17_windows_not_balcony.txt",
+        "audio": "factory/voiceovers/gujarati/audio/17_windows_not_balcony.mp3",
+        "commentKeyword": "WINDOW"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), cut in seconds, 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-buyer-checklist",
+      "category": "Pricing & Quality Standards",
+      "title": "Buyer Checklist (Gujarati)",
+      "angle": "ઈન્વિઝિબલ ગ્રીલ લગાવતા પહેલા, કોઈ પણ કંપનીને આ ચાર સવાલ જરૂર પૂછજો",
+      "hook": "story",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/18_buyer_checklist.txt",
+        "audio": "factory/voiceovers/gujarati/audio/18_buyer_checklist.mp3",
+        "commentKeyword": "CHECK"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: 2-inch gap, 10-year warranty (facts: 7 years). Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-balcony-makeover",
+      "category": "Gujarati Home Life",
+      "title": "Balcony Makeover (Gujarati)",
+      "angle": "પિન્ટરેસ્ટ જેવી બાલ્કની બનાવવી છે",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/19_balcony_makeover.txt",
+        "audio": "factory/voiceovers/gujarati/audio/19_balcony_makeover.mp3",
+        "commentKeyword": "MAKEOVER"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "gu-nri-rental",
+      "category": "Gujarati Home Life",
+      "title": "Nri Rental (Gujarati)",
+      "angle": "વિદેશમાં રહો છો, અને અહીંનો ફ્લેટ ભાડે આપવાનો છે",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/20_nri_rental.txt",
+        "audio": "factory/voiceovers/gujarati/audio/20_nri_rental.mp3",
+        "commentKeyword": "RENT"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: 10-year warranty (facts: 7 years). Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-working-parents",
+      "category": "Gujarati Home Life",
+      "title": "Working Parents (Gujarati)",
+      "angle": "ઓફિસની મીટિંગમાં બેઠા હો",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/21_working_parents.txt",
+        "audio": "factory/voiceovers/gujarati/audio/21_working_parents.mp3",
+        "commentKeyword": "PEACE"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), cut in seconds, 2-inch gap, nylon coating. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-guess-quiz",
+      "category": "Gujarati Home Life",
+      "title": "Guess Quiz (Gujarati)",
+      "angle": "એક સવાલ",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/22_guess_quiz.txt",
+        "audio": "factory/voiceovers/gujarati/audio/22_guess_quiz.mp3",
+        "commentKeyword": "GUESS"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), \"100%\" safe. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-floor-height-fact",
+      "category": "Gujarati Home Life",
+      "title": "Floor Height Fact (Gujarati)",
+      "angle": "તમે કયા માળે રહો છો",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/23_floor_height_fact.txt",
+        "audio": "factory/voiceovers/gujarati/audio/23_floor_height_fact.mp3"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-baby-first-steps",
+      "category": "Child & Pet Safety",
+      "title": "Baby First Steps (Gujarati)",
+      "angle": "બાળકનું પહેલું પગલું",
+      "hook": "story",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/24_baby_first_steps.txt",
+        "audio": "factory/voiceovers/gujarati/audio/24_baby_first_steps.mp3",
+        "commentKeyword": "BABY"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap, nylon coating. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-shifting-day",
+      "category": "Gujarati Home Life",
+      "title": "Shifting Day (Gujarati)",
+      "angle": "નવા ઘરમાં શિફ્ટિંગનો દિવસ",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/25_shifting_day.txt",
+        "audio": "factory/voiceovers/gujarati/audio/25_shifting_day.mp3",
+        "commentKeyword": "SHIFT"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"100%\" safe. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-objection-low-floor",
+      "category": "Gujarati Home Life",
+      "title": "Objection Low Floor (Gujarati)",
+      "angle": "અમે તો બીજા માળે રહીએ છીએ, અમારે ગ્રીલની શું જરૂર",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/26_objection_low_floor.txt",
+        "audio": "factory/voiceovers/gujarati/audio/26_objection_low_floor.mp3",
+        "commentKeyword": "FLOOR"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "gu-objection-no-kids",
+      "category": "Child & Pet Safety",
+      "title": "Objection No Kids (Gujarati)",
+      "angle": "અમારા ઘરમાં તો નાના બાળકો નથી, પછી ઈન્વિઝિબલ ગ્રીલ શા માટે",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/27_objection_no_kids.txt",
+        "audio": "factory/voiceovers/gujarati/audio/27_objection_no_kids.mp3",
+        "commentKeyword": "REASON"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: 10-year warranty (facts: 7 years). Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-guest-kids-playdate",
+      "category": "Child & Pet Safety",
+      "title": "Guest Kids Playdate (Gujarati)",
+      "angle": "તમારું બાળક તો જાણે છે કે બાલ્કનીમાં ક્યાં નથી જવાનું",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/28_guest_kids_playdate.txt",
+        "audio": "factory/voiceovers/gujarati/audio/28_guest_kids_playdate.mp3",
+        "commentKeyword": "PARTY"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-holi",
+      "category": "Gujarati Home Life",
+      "title": "Holi (Gujarati)",
+      "angle": "હોળી આવી",
+      "hook": "story",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/29_holi.txt",
+        "audio": "factory/voiceovers/gujarati/audio/29_holi.mp3",
+        "commentKeyword": "HOLI"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "gu-diwali",
+      "category": "Gujarati Home Life",
+      "title": "Diwali (Gujarati)",
+      "angle": "દિવાળી એટલે બાલ્કનીમાં દીવા, તોરણ અને ઝગમગતી લાઈટ્સ",
+      "hook": "story",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/30_diwali.txt",
+        "audio": "factory/voiceovers/gujarati/audio/30_diwali.mp3",
+        "commentKeyword": "DIWALI"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "gu-neighbours-curious",
+      "category": "Gujarati Home Life",
+      "title": "Neighbours Curious (Gujarati)",
+      "angle": "પાડોશીએ પૂછ્યું: તમારી બાલ્કની આટલી ખુલ્લી કેમ લાગે છે",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/31_neighbours_curious.txt",
+        "audio": "factory/voiceovers/gujarati/audio/31_neighbours_curious.mp3",
+        "commentKeyword": "NEIGHBOUR"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-summer-vacation",
+      "category": "Gujarati Home Life",
+      "title": "Summer Vacation (Gujarati)",
+      "angle": "વેકેશન શરૂ",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/32_summer_vacation.txt",
+        "audio": "factory/voiceovers/gujarati/audio/32_summer_vacation.mp3",
+        "commentKeyword": "VACATION"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-dog-owner",
+      "category": "Child & Pet Safety",
+      "title": "Dog Owner (Gujarati)",
+      "angle": "તમારો ડોગી કબૂતર જુએ, અને સીધો બાલ્કની તરફ દોડે",
+      "hook": "story",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/33_dog_owner.txt",
+        "audio": "factory/voiceovers/gujarati/audio/33_dog_owner.mp3",
+        "commentKeyword": "DOG"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), cut in seconds, 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-installation-day",
+      "category": "Gujarati Home Life",
+      "title": "Installation Day (Gujarati)",
+      "angle": "ગ્રીલ લગાવવી એટલે અઠવાડિયા સુધી ઘરમાં વેલ્ડિંગ, ધૂળ અને મજૂરોની ઝંઝટ",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/34_installation_day.txt",
+        "audio": "factory/voiceovers/gujarati/audio/34_installation_day.mp3",
+        "commentKeyword": "FAST"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "gu-sagging-wires",
+      "category": "Pricing & Quality Standards",
+      "title": "Sagging Wires (Gujarati)",
+      "angle": "સસ્તી ઈન્વિઝિબલ ગ્રીલ લગાવી, અને એક વર્ષમાં વાયર ઢીલા પડી ગયા",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/35_sagging_wires.txt",
+        "audio": "factory/voiceovers/gujarati/audio/35_sagging_wires.mp3",
+        "commentKeyword": "QUALITY"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: 10-year warranty (facts: 7 years). Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-pov-18th-floor",
+      "category": "Gujarati Home Life",
+      "title": "Pov 18th Floor (Gujarati)",
+      "angle": "તમે અઢારમા માળે રહો છો",
+      "hook": "story",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/36_pov_18th_floor.txt",
+        "audio": "factory/voiceovers/gujarati/audio/36_pov_18th_floor.mp3",
+        "commentKeyword": "MORNING"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line). Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-maa-ni-chinta",
+      "category": "Gujarati Home Life",
+      "title": "Maa Ni Chinta (Gujarati)",
+      "angle": "રસોઈમાં ગેસ પર દૂધ મૂક્યું છે, પણ કાન તો બાળકના અવાજ પર જ છે",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/37_maa_ni_chinta.txt",
+        "audio": "factory/voiceovers/gujarati/audio/37_maa_ni_chinta.mp3",
+        "commentKeyword": "MAA"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap, nylon coating. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-child-question",
+      "category": "Child & Pet Safety",
+      "title": "Child Question (Gujarati)",
+      "angle": "પપ્પા, હું બાલ્કનીમાં કેમ નથી જઈ શકતો",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/38_child_question.txt",
+        "audio": "factory/voiceovers/gujarati/audio/38_child_question.mp3",
+        "commentKeyword": "YES"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-monsoon-rain",
+      "category": "Gujarati Home Life",
+      "title": "Monsoon Rain (Gujarati)",
+      "angle": "પહેલો વરસાદ, માટીની સુગંધ, અને હાથમાં ગરમ ચા",
+      "hook": "story",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/39_monsoon_rain.txt",
+        "audio": "factory/voiceovers/gujarati/audio/39_monsoon_rain.mp3",
+        "commentKeyword": "RAIN"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "gu-procession-watching",
+      "category": "Gujarati Home Life",
+      "title": "Procession Watching (Gujarati)",
+      "angle": "રથયાત્રા, ગણપતિ વિસર્જન, કે સોસાયટીમાં વરઘોડો",
+      "hook": "story",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/40_procession_watching.txt",
+        "audio": "factory/voiceovers/gujarati/audio/40_procession_watching.mp3",
+        "commentKeyword": "UTSAV"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-instagram-photos",
+      "category": "Gujarati Home Life",
+      "title": "Instagram Photos (Gujarati)",
+      "angle": "સૂર્યાસ્તનો પરફેક્ટ ફોટો લેવા ગયા, અને ફોટોમાં આવી ગઈ જાળી",
+      "hook": "story",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/41_instagram_photos.txt",
+        "audio": "factory/voiceovers/gujarati/audio/41_instagram_photos.mp3",
+        "commentKeyword": "PHOTO"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "gu-wfh-office",
+      "category": "Gujarati Home Life",
+      "title": "Wfh Office (Gujarati)",
+      "angle": "વર્ક ફ્રોમ હોમ માટે બેસ્ટ જગ્યા કઈ",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/42_wfh_office.txt",
+        "audio": "factory/voiceovers/gujarati/audio/42_wfh_office.mp3",
+        "commentKeyword": "OFFICE"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "gu-night-breeze",
+      "category": "Gujarati Home Life",
+      "title": "Night Breeze (Gujarati)",
+      "angle": "રાતની ઠંડી હવા",
+      "hook": "story",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/43_night_breeze.txt",
+        "audio": "factory/voiceovers/gujarati/audio/43_night_breeze.mp3",
+        "commentKeyword": "NIGHT"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-terrace-penthouse",
+      "category": "Gujarati Home Life",
+      "title": "Terrace Penthouse (Gujarati)",
+      "angle": "પેન્ટહાઉસ કે ટેરેસ ફ્લેટ લીધો છે",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/44_terrace_penthouse.txt",
+        "audio": "factory/voiceovers/gujarati/audio/44_terrace_penthouse.mp3",
+        "commentKeyword": "TERRACE"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line). Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-bungalow",
+      "category": "Gujarati Home Life",
+      "title": "Bungalow (Gujarati)",
+      "angle": "ઈન્વિઝિબલ ગ્રીલ ફક્ત ફ્લેટ માટે જ છે",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/45_bungalow.txt",
+        "audio": "factory/voiceovers/gujarati/audio/45_bungalow.mp3",
+        "commentKeyword": "BUNGLOW"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "gu-new-home-gift",
+      "category": "Gujarati Home Life",
+      "title": "New Home Gift (Gujarati)",
+      "angle": "કોઈના નવા ઘરના ગૃહપ્રવેશમાં શું ગિફ્ટ આપવી",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/46_new_home_gift.txt",
+        "audio": "factory/voiceovers/gujarati/audio/46_new_home_gift.mp3",
+        "commentKeyword": "GIFT"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: cut in seconds. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-twins",
+      "category": "Child & Pet Safety",
+      "title": "Twins (Gujarati)",
+      "angle": "એક બાળક હોય તો એક નજર ચાલે",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/47_twins.txt",
+        "audio": "factory/voiceovers/gujarati/audio/47_twins.mp3",
+        "commentKeyword": "TWO"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-ahmedabad-skyline",
+      "category": "Unobstructed Views & Architectural Living",
+      "title": "Ahmedabad Skyline (Gujarati)",
+      "angle": "અમદાવાદ બદલાઈ રહ્યું છે",
+      "hook": "story",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/48_ahmedabad_skyline.txt",
+        "audio": "factory/voiceovers/gujarati/audio/48_ahmedabad_skyline.mp3",
+        "commentKeyword": "AMDAVAD"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), \"100%\" safe. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-morning-yoga",
+      "category": "Gujarati Home Life",
+      "title": "Morning Yoga (Gujarati)",
+      "angle": "સવારે છ વાગ્યે, ઠંડી હવા, ઉગતો સૂરજ, અને બાલ્કનીમાં યોગા મેટ",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/49_morning_yoga.txt",
+        "audio": "factory/voiceovers/gujarati/audio/49_morning_yoga.mp3",
+        "commentKeyword": "YOGA"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "new"
+    },
+    {
+      "id": "gu-couple-dinner",
+      "category": "Gujarati Home Life",
+      "title": "Couple Dinner (Gujarati)",
+      "angle": "એનિવર્સરીની રાત, બાલ્કનીમાં કેન્ડલલાઈટ ડિનર, અને નીચે ચમકતું આખું શહેર",
+      "hook": "story",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/50_couple_dinner.txt",
+        "audio": "factory/voiceovers/gujarati/audio/50_couple_dinner.mp3",
+        "commentKeyword": "DINNER"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "off",
+      "note": "Owner voiceover with claims not in brand facts: \"100%\" safe. Confirm them in Brand facts (or re-record), then switch this topic on."
+    },
+    {
+      "id": "gu-balcony-garden",
+      "category": "Gujarati Home Life",
+      "title": "Balcony Garden (Gujarati)",
+      "angle": "બાલ્કની ગાર્ડનના શોખીન છો",
+      "hook": "question",
+      "language": "gujarati",
+      "voiceover": {
+        "script": "factory/voiceovers/gujarati/scripts/51_balcony_garden.txt",
+        "audio": "factory/voiceovers/gujarati/audio/51_balcony_garden.mp3",
+        "commentKeyword": "GARDEN"
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "status": "new"
     }
   ]
 }

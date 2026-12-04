@@ -61,7 +61,7 @@ Every template also takes `chapter` and `bg` (photo path or {src, dark, z0, z1, 
 
 ## Variety (Phase 2, done 2026-11-26)
 - 20 scene templates (`tg-*.ts`): hook, statement, blueprint, rope, gauge, stats, lines, myth, compare, checklist,
-  reveal, gallery, cards, hubs (switched off: no cities), chat, steps, timeline, price, seal, outro. Previews: `templates/previews/*.jpg`.
+  reveal, gallery, cards, hubs (not in the rotation yet; places are allowed since 2026-12-04), chat, steps, timeline, price, seal, outro. Previews: `templates/previews/*.jpg`.
 - Spec fields: `theme` (ink-signal, royal-gold, blueprint, crimson, emerald, violet-neon), `captionStyle` (orange-tile,
   glass-pill, underline, giant, typewriter, glow), `transitions` (rotation of sweep, iris, slats, flash, glitch,
   shutter; or per-scene `transition`), `numbers` (extra spoken numbers → digits), `music` (from `music/library.json`).
@@ -106,7 +106,7 @@ Every template also takes `chapter` and `bg` (photo path or {src, dark, z0, z1, 
   whoosh on cuts + pop on key words, and the new **`keyword-stack`** caption style (engine `tg-kit.ts`): small white lead-in
   words, the starred key word huge in cyan→teal caps that blurs into focus, small trailing words under its right edge.
   Not copied: presenters / footage (the round face bubble needs the owner's own clips), their lines, music, and the
-  address on their end card (our no-address / no-city rule wins). `keyword-stack` is also in the normal caption rotation.
+  address on their end card (our no-street-address rule wins). `keyword-stack` is also in the normal caption rotation.
 
 ## Nightly automation (Phase 6, done 2026-11-25)
 - Claude app scheduled task **top-grills-reel-factory** (Auto mode), cron `5 1,13 * * *`: 01:05 = main run, 13:05 =
@@ -164,9 +164,27 @@ Every template also takes `chapter` and `bg` (photo path or {src, dark, z0, z1, 
   the profile's music level, cut sound on the same share of cuts, accent sound, density (2–8 per 10 s) and, for
   beat-cut references, starts the music where its beats land on the scene cuts.
 
+## Gujarati reels and the owner's voiceovers (2026-12-04)
+- Reels now come in two languages, **Hinglish** and **Gujarati**, alternating (least used of the last 6 reels; force one
+  with `new --language gujarati`). Switch languages on/off in Automation → Voice → Languages (`settings.languages.enabled`).
+  Per-language length, speed (Gujarati 2.33 words/s), number style and tone live in `brand/facts.json` → `voice.languages`.
+- `voiceovers/gujarati/`: the owner's 46 Gujarati voiceovers (`scripts/*.txt`, `audio/*.mp3`, audio not in git) and
+  `GUIDE.md`, the house style learned from them (family hook → worry → "ટોપ ગ્રીલ્સની પ્રીમિયમ ઈન્વિઝિબલ ગ્રીલ" → payoff →
+  "કોમેન્ટમાં KEYWORD લખો"). Every Gujarati brief includes the guide plus 3 example scripts.
+- Each recording is a topic `gu-*` in `topics/topics.json` with `voiceover.audio`: a reel on that topic uses the owner's
+  recording as its voice (script copied word for word) instead of ElevenLabs. 11 are on; 35 are off because they say
+  things not in the brand facts (400 kg, 10-year warranty, 2-inch gap, 10-second cut, nylon, 100%) until confirmed.
+- New Gujarati scripts are voiced with a library voice on eleven_v4: Chinmay (on), Maahir and Bhavesh (off). The original
+  "Himanshu" voice is not in the account, so it could not be cloned. Samples: `exports/gujarati-voice-samples/`.
+- Rules relaxed 2026-12-04 (owner): Gujarat, cities and festivals may be named, and comparing with old iron grills is
+  allowed. Never the office street address.
+- Engine: words are matched in any script; scene templates whose default cue words are Hinglish fall back to early cues
+  and drop their Hinglish default text; Gujarati text is drawn without letter spacing. A Linux VPS needs a Gujarati font
+  (Noto Sans Gujarati); Windows uses Nirmala UI.
+
 ## Tests
 - `node factory/tests/facts-flow.test.mjs [--render]`: checks that every brand fact reaches the reel (contact, name,
-  website / spoken closing line, product facts, missing facts, rules, banned words on voice and screen, Gujarat block,
+  website / spoken closing line, product facts, missing facts, rules, banned words on voice and screen, Gujarat allowed,
   reel length, language and tone, lists, ticker, last-screen contact, post.md). Uses a copy of the facts and a hidden
   test reel; never changes real files. --render also renders stills + exports (a few minutes).
 - 2026-11-27: ElevenLabs upgraded to Creator: voice mode switched to automatic (API, Raju, ~900 credits per reel). Nightly reels now go to "Ready for review" without a manual voice step.

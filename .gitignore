@@ -35,3 +35,6 @@ out/
 
 # secrets: never commit (written by the dashboard / `elevenlabs onboard`)
 .env*
+
+# owner voiceover audio (large); the scripts are kept
+/factory/voiceovers/*/audio/

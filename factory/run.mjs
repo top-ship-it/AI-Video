@@ -38,7 +38,8 @@ const writeJson = (p, d) => { fs.mkdirSync(path.dirname(p), { recursive: true })
 const now = () => new Date().toISOString();
 const today = () => new Date().toLocaleDateString("en-CA"); // local date (India), YYYY-MM-DD
 const slug = (s) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50);
-const bare = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+// letters of any script (Gujarati, Devanagari …) count: only spaces and punctuation are dropped
+const bare = (s) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(`--${n}`);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
@@ -46,16 +47,30 @@ const settings = () => readJson(F("settings.json"), {});
 /** Brand facts (REEL_FACTS_FILE lets tests use a copy). */
 const FACTS_FILE = process.env.REEL_FACTS_FILE || F("brand", "facts.json");
 const brandFacts = () => readJson(FACTS_FILE, {});
-const DEFAULT_BANNED = ["pinjra", "pinjre", "iron", "lohe", "loha", "lohey", "mumbai"];
-/** Everything a reel takes from the brand facts, with safe defaults. */
-function brand() {
+const DEFAULT_BANNED = []; // since 4 Dec 2026 iron-grill comparisons and places are allowed (owner); facts.json bannedWords still applies
+/** Languages reels can be made in (facts.json voice.languages), e.g. hinglish, gujarati. */
+function languages() {
+  const v = brandFacts().voice ?? {};
+  return v.languages && Object.keys(v.languages).length ? v.languages : { hinglish: { label: "Hinglish", language: v.language, tone: v.tone, lengthSeconds: v.lengthSeconds, wordsPerSecond: 2.2 } };
+}
+/** The language a reel is written in: spec.language, else the recipe's, else hinglish. */
+function reelLang(id) {
+  const spec = readJson(path.join(reelDir(id), "spec.json"), {}), meta = readJson(path.join(reelDir(id), "meta.json"), {});
+  return spec.language ?? meta.recipe?.language ?? readJson(path.join(reelDir(id), "recipe.json"), {}).language ?? "hinglish";
+}
+/** Everything a reel takes from the brand facts, with safe defaults (lang = a key of voice.languages). */
+function brand(lang = "hinglish") {
   const f = brandFacts(), c = f.company ?? {}, v = f.voice ?? {};
-  const [secMin, secMax] = Array.isArray(v.lengthSeconds) && v.lengthSeconds.length === 2 ? v.lengthSeconds.map(Number) : [40, 60];
-  const wps = 2.2; // spoken Hinglish words per second with Raju (measured: 2.08 and 2.36 on two reels)
+  const L = languages()[lang] ?? {};
+  const len = Array.isArray(L.lengthSeconds) ? L.lengthSeconds : v.lengthSeconds;
+  const [secMin, secMax] = Array.isArray(len) && len.length === 2 ? len.map(Number) : [40, 60];
+  // spoken words per second (Hinglish with Raju 2.2, measured; Gujarati 2.33 on the owner's 46 voiceovers)
+  const wps = Number(L.wordsPerSecond) || 2.2;
   return {
     facts: f, company: c, name: c.name || "Top Grills", website: c.website || "",
     cta: (c.website || "").toLowerCase().replace(/^https?:\/\//, "").replace(/\/$/, "").replace(/\./g, " dot "), // "topgrills dot in"
-    language: v.language || "Hinglish (Roman script)", tone: v.tone || "",
+    lang, langLabel: L.label ?? lang, language: L.language || v.language || "Hinglish (Roman script)", tone: L.tone ?? v.tone ?? "",
+    numbersAs: L.numbers ?? "Hindi words (chaar sau tees, do point paanch, saat saal)", wps,
     secMin, secMax, words: [Math.round(secMin * wps * 1.1), Math.round(secMax * wps)], // sweet spot
     banned: [...new Set([...(Array.isArray(f.bannedWords) ? f.bannedWords : DEFAULT_BANNED)].map((x) => String(x).trim().toLowerCase()).filter(Boolean))],
     ticker: Array.isArray(f.ticker) && f.ticker.length ? f.ticker.map((x) => String(x).toUpperCase()).join("   ·   ") + "   ·   " : null,
@@ -179,7 +194,7 @@ function scriptParts(id) {
 // ------------------------------------------------------------------ validation
 function validate(id) {
   const dir = reelDir(id), errors = [], warnings = [];
-  const B = brand(), facts = B.facts;
+  const B = brand(reelLang(id)), facts = B.facts;
   if (!fs.existsSync(path.join(dir, "script.md"))) errors.push("script.md is missing");
   if (!fs.existsSync(path.join(dir, "spec.json"))) errors.push("spec.json is missing");
   if (errors.length) return { errors, warnings };
@@ -188,24 +203,24 @@ function validate(id) {
   if (!sp.voice) errors.push('script.md needs a "## Voice" section');
   const [wMin, wMax] = B.words;
   if (n < Math.round(wMin * 0.65) || n > Math.round(wMax * 1.1)) errors.push(`voice script has ${n} words: aim for ${wMin}–${wMax} (${B.secMin}–${B.secMax} s, from brand facts)`);
-  else if (n < Math.round(wMin * 0.88) || n > wMax) warnings.push(`voice script has ${n} words (≈ ${Math.round(n / 2.2)} s); ${wMin}–${wMax} is the sweet spot`);
+  else if (n < Math.round(wMin * 0.88) || n > wMax) warnings.push(`voice script has ${n} words (≈ ${Math.round(n / B.wps)} s); ${wMin}–${wMax} is the sweet spot`);
   // words the brand never says (Brand facts → "Words reels must never say"), in the voice AND on screen
   const bannedRe = B.banned.length ? new RegExp(`\\b(${B.banned.map(reEsc).join("|")})\\b`, "gi") : null;
   const screenText = fs.existsSync(path.join(dir, "spec.json")) ? JSON.stringify(readJson(path.join(dir, "spec.json"), {}).scenes ?? []) : "";
   const banned = bannedRe ? [...(sp.voice.match(bannedRe) ?? []), ...(screenText.match(bannedRe) ?? [])] : null;
   if (banned?.length) errors.push(`banned words in the script: ${[...new Set(banned.map((x) => x.toLowerCase()))].join(", ")} (see brand rules)`);
-  // never Gujarat or any city / service area (owner, 27 Nov 2026): in the voice and in the on-screen text
-  const PLACES = /\b(gujarat|gujrat|gujarati|mumbai|bombay|surat|ahmedabad|amdavad|gandhinagar|vadodara|baroda|rajkot|morbi|navsari|gift city)\b/gi;
-  const placeHits = [...(sp.voice.match(PLACES) ?? []), ...((fs.existsSync(path.join(dir, "spec.json")) ? JSON.stringify(readJson(path.join(dir, "spec.json"), {}).scenes ?? []) : "").match(PLACES) ?? [])];
-  if (placeHits.length) errors.push(`places are not allowed in reels: ${[...new Set(placeHits.map((x) => x.toLowerCase()))].join(", ")} (never mention Gujarat or any city)`);
-  const digits = sp.voice.replace(/SS\s?3[01][46]/gi, "").match(/\d[\d.,]*/g);
-  if (digits) warnings.push(`digits in the voice script (${digits.join(", ")}): write numbers as Hindi words so the voice says them the Indian way`);
-  if (!bare(sp.voice).includes(bare(B.name))) warnings.push(`the voice never says “${B.name}”`);
+  // places (Gujarat, cities) are allowed since 4 Dec 2026 (owner); only the office street address stays out of reels
+  const addr = String(B.company.address ?? "").split(",")[0].trim();
+  if (addr && [sp.voice, screenText].some((t) => t.toLowerCase().includes(addr.toLowerCase()))) errors.push(`the office address ("${addr}") is in the reel: the contact block is phone, Instagram and website only`);
+  const digits = sp.voice.replace(/SS\s?3[01][46]/gi, "").match(/[\d૦-૯][\d૦-૯.,]*/g);
+  if (digits) warnings.push(`digits in the voice script (${digits.join(", ")}): write numbers as ${B.numbersAs} so the voice says them the Indian way`);
+  const nameSaid = [B.name, ...(B.lang === "gujarati" ? ["ટોપ ગ્રીલ્સ", "ટોપ ગ્રિલ્સ"] : [])].some((x) => bare(sp.voice).includes(bare(x)));
+  if (!nameSaid) warnings.push(`the voice never says “${B.name}”`);
   if (!sp.caption) warnings.push('no "## Caption" section: post.md will have no caption text');
   if (!sp.ytTitle) warnings.push('no "## YouTube title" section (YouTube Shorts title)');
   if (!sp.alt) warnings.push('no "## Alt text" section (Instagram accessibility text)');
-  // ---- delivery: emotion tags, questions, pauses (eleven_v3 performs the [tags]; without them it reads flat)
-  if ((settings().voice?.model ?? "eleven_v3") === "eleven_v3" && sp.voice) {
+  // ---- delivery: emotion tags, questions, pauses (eleven_v3 / v4 perform the [tags]; without them it reads flat)
+  if (/^eleven_v[34]/.test(voiceModel(id)) && sp.voice) {
     const vLines = sp.voice.split(/\r?\n/).filter((l) => l.trim() && !l.startsWith("#"));
     const tags = [...sp.voice.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1].trim().toLowerCase());
     const emo = tags.filter((t) => !/pause|breath|inhale|exhale/.test(t));
@@ -229,7 +244,7 @@ function validate(id) {
   let spec;
   try { spec = JSON.parse(fs.readFileSync(path.join(dir, "spec.json"), "utf8")); } catch (e) { errors.push(`spec.json is not valid JSON: ${e.message}`); return { errors, warnings }; }
   // spoken numbers the captions would show as words ("baarah kilonewton"): each needs a `numbers` entry in spec.json
-  {
+  if (B.lang === "hinglish") {
     const NUM = "ek|do|teen|chaar|char|paanch|panch|chhe|chheh|saat|aath|nau|das|gyarah|baarah|barah|terah|chaudah|pandrah|solah|satrah|atharah|unnis|bees|pachchees|tees|chaalis|chalis|pachaas|pachas|saath|sattar|assi|nabbe|sau|hazaar|hazar|lakh|point|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand";
     const UNIT = "kgf|kg|kilo|mm|kn|kilonewton|kilonewtons|saal|sal|years?|feet|foot|fit|meters?|metres?|percent|pratishat|rupaye|rupees|sq|square|minute|minutes|ghante|din|t";
     const re = new RegExp(`\\b((?:(?:${NUM})[\\s-]+)*(?:${NUM}))[\\s-]+(?:${UNIT})\\b`, "gi");
@@ -266,7 +281,6 @@ function validate(id) {
     let from = 0;
     spec.scenes.forEach((s, i) => {
       if (!fs.existsSync(path.join(APP, "src", "scenes", `tg-${s.plate}.ts`))) errors.push(`scene ${i + 1}: unknown template "${s.plate}"`);
-      if (s.plate === "hubs") errors.push(`scene ${i + 1}: the "hubs" template shows cities and is not allowed: use another template`);
       if (i === 0) { starts.push(0); return; }
       if (!s.cue) { errors.push(`scene ${i + 1} (${s.plate}): missing "cue"`); starts.push(from); return; }
       const k = findSeq(s.cue, from);
@@ -289,12 +303,13 @@ function validate(id) {
   if (badTr.length) errors.push(`unknown transition(s) ${[...new Set(badTr)].join(", ")} (use: ${TRANSITIONS.join(", ")})`);
   if (spec.camera !== undefined && !["calm", "normal", "energetic", "off"].includes(spec.camera)) errors.push('camera must be "calm", "normal", "energetic" or "off"');
   if (spec.voice !== undefined && !voiceLibrary().some((x) => x.id === spec.voice)) errors.push(`voice "${spec.voice}" is not in the voice library (dashboard → Automation → Voice library)`);
+  else if (spec.voice !== undefined && !voiceLibrary(B.lang).some((x) => x.id === spec.voice)) errors.push(`voice "${spec.voice}" does not speak ${B.langLabel}: pick one of ${voiceLibrary(B.lang).map((x) => x.id).join(", ")}`);
   if (Array.isArray(spec.scenes) && spec.scenes.length >= 3) {
     const keyN = [...sp.voice.matchAll(/\*([^*]+)\*/g)].length;
     if (keyN < 4) warnings.push(`only ${keyN} *key words*: mark 5–10 (they get the camera punch-ins, accent sounds and accent colour in the captions)`);
     else if (keyN > 16) warnings.push(`${keyN} *key words*: too many punches feel nervous, keep 5–12`);
     const atN = spec.scenes.reduce((a, x) => a + Object.keys(x.params?.at ?? {}).length + Object.values(x.params ?? {}).filter(Array.isArray).reduce((b, arr) => b + arr.filter((it) => it?.at).length, 0), 0);
-    const secs = n / 2.2;
+    const secs = n / B.wps;
     if (atN < secs / 4) warnings.push(`only ${atN} sync points (\`at\` cues) for ~${Math.round(secs)} s: give every number, list item and key moment an \`at\` word so motion and sound land on the voice (about one per 2–3 s)`);
     const IMPACT = ["title", "big", "slam", "stamp", "busted", "value", "win", "price"];
     if (!spec.scenes.some((x) => Object.keys(x.params?.at ?? {}).some((k) => IMPACT.includes(k)))) warnings.push(`no big moment: give the main reveal an impact cue (at.${IMPACT.slice(0, 5).join(" / at.")}) so it gets the swell, sub-bass, shake and the music drop`);
@@ -421,7 +436,7 @@ const STAGE_FN = {
       return { stop: "needs-voice", note: `only ${el.left} credits left` };
     }
     const vc = reelVoice(id) ?? { id: s.voice.voiceId, name: s.voice.voiceName };
-    const r = await run(id, "node", ["scripts/voice.mjs", path.join("factory", "reels", id, "script.md"), `--voice=${vc.id}`, ...(s.voice.model ? [`--model=${s.voice.model}`] : []), `--stability=${s.voice.stability ?? "natural"}`]);
+    const r = await run(id, "node", ["scripts/voice.mjs", path.join("factory", "reels", id, "script.md"), `--voice=${vc.id}`, ...((vc.model ?? s.voice.model) ? [`--model=${vc.model ?? s.voice.model}`] : []), `--stability=${s.voice.stability ?? "natural"}`]);
     if (r.code !== 0) throw new Error(`ElevenLabs voice failed: ${r.out.trim().split("\n").pop()}`);
     setMeta(id, { voice: { id: vc.id, name: vc.name } });
     return { note: `${chars} characters, voice ${vc.name}` };
@@ -467,7 +482,7 @@ const STAGE_FN = {
     const dur = readJson(path.join(ROOT, "motion-as-code", "data", "audio.json"), {}).duration;
     let scenes = null; try { scenes = sceneWindows(readJson(path.join(reelDir(id), "spec.json"), {})).map((w) => ({ plate: w.plate, start: +w.start.toFixed(2), end: +w.end.toFixed(2) })); } catch {}
     setMeta(id, { durationSec: dur, ...(scenes ? { scenes } : {}) });
-    const maxS = brand().secMax;
+    const maxS = brand(reelLang(id)).secMax;
     if (dur > maxS * 1.1) { log(id, `warning: the reel is ${dur.toFixed(0)} s long (brand facts: up to ${maxS} s); shorten the script`); setMeta(id, { warnings: [...(readJson(path.join(reelDir(id), "meta.json"), {}).warnings ?? []), `The voice is ${dur.toFixed(0)} s, longer than the ${maxS} s in brand facts: shorten the script.`] }); }
     return { note: `${dur?.toFixed(1)} s` };
   },
@@ -556,7 +571,7 @@ const STAGE_FN = {
     }
     for (const f of ["instagram.mp4", "youtube.mp4", "poster.jpg"]) fs.renameSync(tmp(f), path.join(dir, f));
     // post.md: caption from the script + contact + hashtags + credits
-    const sp = scriptParts(id), B = brand(), facts = B.facts, c = B.company;
+    const sp = scriptParts(id), B = brand(reelLang(id)), facts = B.facts, c = B.company;
     const spec = readJson(path.join(dir, "spec.json"), {});
     const track = readJson(F("music", "library.json"), { tracks: [] }).tracks.find((t) => t.file === spec.music);
     const tags = (sp.hashtags.match(/#[\p{L}\p{N}_]+/gu) ?? ["#invisiblegrill", "#balconysafety", "#ss316", "#homesafety", `#${bare(B.name)}`]).slice(0, 5);
@@ -759,10 +774,7 @@ function validateClips(id) {
   const bannedRe = B.banned.length ? new RegExp(`\\b(${B.banned.map(reEsc).join("|")})\\b`, "gi") : null;
   const bad = bannedRe ? said.match(bannedRe) : null;
   if (bad?.length) errors.push(`banned words: ${[...new Set(bad.map((x) => x.toLowerCase()))].join(", ")}`);
-  const PLACES = /\b(gujarat|gujrat|gujarati|mumbai|bombay|surat|ahmedabad|amdavad|gandhinagar|vadodara|baroda|rajkot|morbi|navsari|gift city)\b/gi;
-  const pl = said.match(PLACES);
-  if (pl?.length) errors.push(`places are not allowed in reels: ${[...new Set(pl.map((x) => x.toLowerCase()))].join(", ")}`);
-  if (e.checked !== true) warnings.push('set "checked": true in edit.json once you have looked at every shot\'s frames for brand rules (no red-kurta presenter, no place names or signs, nothing embarrassing)');
+  if (e.checked !== true) warnings.push('set "checked": true in edit.json once you have looked at every shot\'s frames for brand rules (no red-kurta presenter, no private address, nothing embarrassing)');
   return { errors, warnings, shots: shots.length, seconds: +secs.toFixed(1) };
 }
 
@@ -790,10 +802,10 @@ ${a.clips.map((c) => `- \`${c.file}\`: ${c.duration} s, ${c.orientation}${c.audi
 
 ## Brand rules (they apply to footage too)
 ${(B.facts.rules ?? []).map((x) => `- ${x}`).join("\n")}
-- **Never use a moment that shows the red-kurta presenter**, a place name, a shop sign with a city, or anything embarrassing
+- **Never use a moment that shows the red-kurta presenter**, a private address, or anything embarrassing
   (someone eating, a mess, a phone screen with private info). Check the sheets frame by frame; if a clip is mostly him,
   skip it. Then put \`"checked": true\` in edit.json.
-- Never mention Gujarat or any city / service area. Never use these words: ${B.banned.join(", ") || "(none)"}.
+- Never use these words: ${B.banned.join(", ") || "(none)"}.
 
 ## How a real editor cuts a trending reel
 - **Second 0–1.5: the hook.** The single strongest, most surprising moment first (action, a close-up, motion), with a
@@ -817,7 +829,7 @@ ${(B.facts.rules ?? []).map((x) => `- ${x}`).join("\n")}
 - **The clips' own sound:** \`keepAudio\` 0–1 (0.2 = a bit of real atmosphere under the music; 0 when it is noise or speech
   you don't want). Per shot to override.
 - **Text on screen:** \`text\` per shot: a string (big title) or \`{ "text": "...", "style": "title" | "label" | "number",
-  "at": 0.1, "until": 1.5 }\`. Short (2–5 words), Hinglish or English, never a place name.
+  "at": 0.1, "until": 1.5 }\`. Short (2–5 words), in the reel's language or English.
 - Horizontal clips: \`"fit": "crop"\` with \`"focus": 0–1\` (where to crop) or \`"fit": "blur"\` (blurred background).
 ${/voice/.test(mode) ? `
 ## Voice-over (mode ${mode})
@@ -871,14 +883,33 @@ function cmdClipsNew() {
 
 // ------------------------------------------------------------------ voice library (settings.voice.voices)
 /** The voices to choose from: settings.voice.voices (enabled ones), else the single default voice. */
-function voiceLibrary() {
+function voiceLibrary(lang) {
   const v = settings().voice ?? {};
-  const list = (Array.isArray(v.voices) ? v.voices : []).filter((x) => x && x.id && x.enabled !== false);
-  return list.length ? list : v.voiceId ? [{ id: v.voiceId, name: v.voiceName ?? "Default voice" }] : [];
+  let list = (Array.isArray(v.voices) ? v.voices : []).filter((x) => x && x.id && x.enabled !== false);
+  if (!list.length && v.voiceId) list = [{ id: v.voiceId, name: v.voiceName ?? "Default voice", language: "hinglish" }];
+  // a voice without a language is a Hinglish voice (all voices before 4 Dec 2026)
+  return lang ? list.filter((x) => (x.language ?? "hinglish") === lang) : list;
+}
+/** The ElevenLabs model a reel's voice uses: the voice's own model, else settings.voice.model. */
+function voiceModel(id) {
+  const vc = reelVoice(id);
+  return vc?.model ?? settings().voice?.model ?? "eleven_v3";
+}
+/** The language for a new reel: --language, else the least used of settings.languages.enabled in recent reels. */
+function chooseLanguage() {
+  const want = opt("language");
+  const langs = Object.keys(languages());
+  if (want) { if (!langs.includes(want)) throw new Error(`unknown language "${want}" (brand facts → voice.languages: ${langs.join(", ")})`); return want; }
+  const on = (settings().languages?.enabled ?? ["hinglish"]).filter((l) => langs.includes(l) && voiceLibrary(l).length);
+  if (on.length <= 1) return on[0] ?? "hinglish";
+  const recent = fs.readdirSync(F("reels")).filter((d) => !d.startsWith("_")).sort().reverse().slice(0, 6)
+    .map((d) => readJson(path.join(reelDir(d), "meta.json"), {}).recipe?.language ?? "hinglish");
+  const uses = (l) => recent.filter((x) => x === l).length + (recent[0] === l ? 0.5 : 0); // alternate when equal
+  return on.slice().sort((a, b) => uses(a) - uses(b))[0];
 }
 /** The voice for a new reel: fixed = the default; rotate / match = the least used in recent reels (match lets Claude change it). */
-function chooseVoice(seed) {
-  const v = settings().voice ?? {}, lib = voiceLibrary();
+function chooseVoice(seed, lang) {
+  const v = settings().voice ?? {}, lib = voiceLibrary(lang);
   if (!lib.length) return null;
   if ((v.pick ?? "rotate") === "fixed") return lib.find((x) => x.id === v.voiceId) ?? lib[0];
   const recent = fs.readdirSync(F("reels")).filter((d) => !d.startsWith("_")).sort().reverse().slice(0, 8)
@@ -896,16 +927,16 @@ function reelVoice(id) {
 }
 
 function cmdNew() {
-  const sug = spawnSync("node", ["scripts/variety.mjs", "suggest"], { cwd: ROOT, encoding: "utf8" });
-  if (sug.status !== 0) throw new Error(sug.stderr.trim() || "suggest failed");
-  const recipe = JSON.parse(sug.stdout);
   const topics = readJson(F("topics", "topics.json"), { topics: [] }).topics;
   const want = opt("topic");
-  if (want) {
-    const t = topics.find((x) => x.id === want);
-    if (!t) throw new Error(`no topic "${want}"`);
-    Object.assign(recipe, { topic: t.id, topicTitle: t.title, angle: t.angle, category: t.category, hook: t.hook });
-  }
+  const wantTopic = want ? topics.find((x) => x.id === want) : null;
+  if (want && !wantTopic) throw new Error(`no topic "${want}"`);
+  // the language first (a topic recorded in one language decides it), then a topic that fits it
+  const lang = wantTopic?.language ?? chooseLanguage();
+  const sug = spawnSync("node", ["scripts/variety.mjs", "suggest", "--language", lang], { cwd: ROOT, encoding: "utf8" });
+  if (sug.status !== 0) throw new Error(sug.stderr.trim() || "suggest failed");
+  const recipe = JSON.parse(sug.stdout);
+  if (wantTopic) Object.assign(recipe, { topic: wantTopic.id, topicTitle: wantTopic.title, angle: wantTopic.angle, category: wantTopic.category, hook: wantTopic.hook });
   const style = opt("style");
   if (style) {
     const o = JSON.parse(style);
@@ -919,11 +950,17 @@ function cmdNew() {
     }
   }
   const topic = topics.find((x) => x.id === recipe.topic) ?? {};
-  const vc = chooseVoice(`${today()}:${recipe.topic}`);
-  if (vc) recipe.voice = { id: vc.id, name: vc.name, ...(vc.tone ? { tone: vc.tone } : {}), ...(vc.gender ? { gender: vc.gender } : {}) };
+  recipe.language = topic.language ?? lang;
+  // a topic with the owner's own recorded voiceover: that recording is the voice (no ElevenLabs voice is made)
+  const vo = topic.voiceover?.audio && fs.existsSync(path.join(ROOT, topic.voiceover.audio)) ? topic.voiceover : null;
+  if (vo) recipe.voiceover = { ...vo };
+  const vc = vo ? null : chooseVoice(`${today()}:${recipe.topic}`, recipe.language);
+  if (vc) recipe.voice = { id: vc.id, name: vc.name, ...(vc.model ? { model: vc.model } : {}), ...(vc.tone ? { tone: vc.tone } : {}), ...(vc.gender ? { gender: vc.gender } : {}) };
+  if (!vo && !vc) throw new Error(`no ${recipe.language} voice in the voice library: add one (dashboard → Automation → Voice library)`);
   let id = `${today()}-${slug(recipe.topic)}`;
   for (let k = 2; fs.existsSync(reelDir(id)); k++) id = `${today()}-${slug(recipe.topic)}-${k}`;
   fs.mkdirSync(reelDir(id), { recursive: true });
+  if (vo) fs.copyFileSync(path.join(ROOT, vo.audio), path.join(reelDir(id), "voice.mp3"));
   writeJson(path.join(reelDir(id), "recipe.json"), recipe);
   fs.writeFileSync(path.join(reelDir(id), "brief.md"), brief(id, recipe, topic));
   setMeta(id, { id, title: recipe.topicTitle, topic: recipe.topic, createdAt: now(), stage: "script", status: "needs-script", recipe }, "brief written");
@@ -938,9 +975,36 @@ function photosByUse(photos) {
   return photos.map((p) => ({ ...p, uses: specs.filter((t) => t.includes(p.src)).length })).sort((a, b) => a.uses - b.uses);
 }
 
+/** Gujarati: the owner's own voiceovers are the model (factory/voiceovers/gujarati): GUIDE.md + 3 examples. */
+function gujaratiBriefBlock(r) {
+  const dir = F("voiceovers", "gujarati");
+  const guide = fs.existsSync(path.join(dir, "GUIDE.md")) ? fs.readFileSync(path.join(dir, "GUIDE.md"), "utf8").replace(/^# .*\r?\n+/, "") : "";
+  const files = fs.existsSync(path.join(dir, "scripts")) ? fs.readdirSync(path.join(dir, "scripts")).filter((f) => f.endsWith(".txt")).sort() : [];
+  // 3 examples, rotated by the topic so each reel learns from different ones (the topic's own script first, if it has one)
+  const h = [...String(r.topic)].reduce((a, c) => (Math.imul(a, 31) + c.charCodeAt(0)) >>> 0, 7);
+  const own = files.find((f) => r.topic && f.replace(/^\d+_/, "").replace(/\.txt$/, "").replace(/_/g, "-") === String(r.topic).replace(/^gu-/, ""));
+  const ex = [...new Set([own, ...[0, 1, 2].map((k) => files[(h + k * 13) % files.length])].filter(Boolean))].slice(0, 3);
+  const fence = "```";
+  return [
+    "**This reel is in Gujarati.** Write it like the owner's own Gujarati voiceovers (`factory/voiceovers/gujarati/`).",
+    guide,
+    "### The owner's scripts to learn from (do not copy them word for word; all 46 are in factory/voiceovers/gujarati/scripts/)",
+    ...ex.map((f) => `**${f.replace(/\.txt$/, "")}**\n${fence}\n${fs.readFileSync(path.join(dir, "scripts", f), "utf8").trim()}\n${fence}`),
+  ].join("\n\n");
+}
+
 /** The voice part of the brief: who speaks, and how to write a human, emotional read for eleven_v3. */
 function voiceBriefBlock(r) {
-  const v = settings().voice ?? {}, lib = voiceLibrary(), pickMode = v.pick ?? "rotate";
+  const recorded = r.voiceover ? `**The voice is already recorded** (the owner's own voiceover, copied to \`voice.mp3\`). Do NOT write a new voice:
+copy \`${r.voiceover.script}\` into \`## Voice\` **word for word, in the same order** (the word timing is matched to the
+recording, one changed word breaks it). Keep the [tags]. You may only (a) put *stars* around the key words and (b) split
+a paragraph into several lines at sentence ends, so scenes can start there. Build the edit, captions and cues around it.${r.voiceover.commentKeyword ? `
+The reel's comment keyword is **${r.voiceover.commentKeyword}**: show it big on the last scene before the outro and in the caption.` : ""}
+Its numbers come from the recording: on screen, show what the voice says.
+
+` : "";
+  if ((r.language ?? "hinglish") === "gujarati") return `${recorded}${r.voice ? `Voice for this reel: **${r.voice.name}** (Gujarati, model ${r.voice.model ?? settings().voice?.model ?? "eleven_v3"}).\n\n` : ""}${gujaratiBriefBlock(r)}`;
+  const v = settings().voice ?? {}, lib = voiceLibrary("hinglish"), pickMode = v.pick ?? "rotate";
   const who = r.voice ? `Voice for this reel: **${r.voice.name}**${r.voice.tone ? ` (${r.voice.tone}${r.voice.gender ? `, ${r.voice.gender}` : ""})` : r.voice.gender ? ` (${r.voice.gender})` : ""}. Write for this person's way of speaking.` : "";
   const choose = pickMode === "match" && lib.length > 1
     ? `\nYou choose the voice: put \`"voice": "<id>"\` in spec.json, the one that suits this topic best:\n${lib.map((x) => `- \`${x.id}\`: ${x.name}${x.tone ? ` · ${x.tone}` : ""}${x.gender ? ` · ${x.gender}` : ""}${x.notes ? ` · ${x.notes}` : ""}`).join("\n")}`
@@ -962,7 +1026,7 @@ The model is ElevenLabs **eleven_v3**: it *performs* the text. Flat text = flat,
 }
 
 function brief(id, r, topic) {
-  const B = brand(), facts = B.facts;
+  const B = brand(r.language ?? "hinglish"), facts = B.facts;
   const cat = readJson(F("templates", "catalog.json"), { templates: [], photos: [] });
   const pick = (k) => facts.product?.[k] ?? facts.pricing?.[k] ?? facts.company?.[k] ?? facts[k];
   const allowed = (topic.facts ?? []).map((k) => pick(k) === undefined ? `- ${k}: (MISSING in brand facts: do not use this fact)` : `- ${k}: ${JSON.stringify(pick(k))}`).join("\n");
@@ -972,7 +1036,7 @@ function brief(id, r, topic) {
   }).join("\n");
   return `# Brief: ${r.topicTitle}  (reel ${id})
 
-Topic: **${r.topicTitle}** (${r.category}) · hook style: **${r.hook}**
+Topic: **${r.topicTitle}** (${r.category}) · hook style: **${r.hook}** · language: **${B.langLabel}**
 Angle: ${r.angle}
 
 ## Recipe (picked for variety, do not change without reason)
@@ -1020,10 +1084,10 @@ ${voiceBriefBlock(r)}
 ## What to write (in this folder)
 1. **script.md** with three sections:
    - \`## Voice\`: ${B.language}, ${B.words[0]}–${B.words[1]} words (${B.secMin}–${B.secMax} s), one line per row, strong hook in the first
-     line, key words in *stars*, numbers as Hindi words (chaar sau tees, do point paanch, saat saal)${B.tone ? `. Tone: ${B.tone}` : ""}.
-     Last line: call to action ending with "${B.cta}". Never use these words: ${B.banned.join(", ") || "(none listed)"}.
+     line, key words in *stars*, numbers as ${B.numbersAs}${B.tone ? `. Tone: ${B.tone}` : ""}.
+     ${B.lang === "gujarati" ? "Last line: the comment-keyword call to action (see the Gujarati guide below); phone, Instagram and website are on the last screen." : `Last line: call to action ending with "${B.cta}".`} Never use these words: ${B.banned.join(", ") || "(none listed)"}.
      **It must sound like a real person talking to one friend, not an ad being read** (see "Voice" below).
-   - \`## Caption\`: the Instagram caption (2–6 short lines, emojis ok, searchable words in the first line).
+   - \`## Caption\`: the Instagram caption (2–6 short lines, emojis ok, searchable words in the first line${B.lang === "gujarati" ? "; in Gujarati, and repeat the comment keyword" : ""}).
    - \`## Hashtags\`: exactly 5 hashtags.
    - \`## YouTube title\`: one line, max 70 characters, ends with #shorts.
    - \`## YouTube tags\`: 8–12 search tags, comma-separated.
@@ -1033,7 +1097,8 @@ ${voiceBriefBlock(r)}
      Vary the edit with the story: open strong in the first 2 s, a contrast moment, proof, a calm close.
 2. **spec.json**: copy the recipe fields (theme, captionStyle, transitions, music, format, hook, topic${r.style ? ", style" : ", fontPair, look"}), add \`"camera"\`, and write
    \`scenes\` from the plan. Each scene after the first needs \`cue\` = the first words of the line where it starts.
-   For every number you write in Hindi words, add it to \`numbers\` (e.g. \`{ "say": "paanch sau", "show": "500" }\`) so captions show digits.
+   For every number you write in words, add it to \`numbers\` (e.g. \`{ "say": "${B.lang === "gujarati" ? "પાંચસો" : "paanch sau"}", "show": "500" }\`) so captions show digits.${B.lang !== "hinglish" ? `
+   Put \`"language": "${B.lang}"\` in spec.json.` : ""}
    Every \`at\` word must be spoken inside that scene. Last scene = outro.
    Colour per scene with \`params.grade\` (from your edit plan): natural, vivid, warm, golden, cool, muted, mono, noir,
    or "style" (the style pack's own grade). Without a grade a scene stays in colour. Black-and-white (mono / noir / a B&W
@@ -1282,7 +1347,9 @@ try {
   else if (cmd === "brief-preview") { // print the brief a new reel would get, without creating anything
     const topics = readJson(F("topics", "topics.json"), { topics: [] }).topics, t = topics.find((x) => x.id === opt("topic")) ?? topics[0];
     const sug = JSON.parse(spawnSync("node", ["scripts/variety.mjs", "suggest", "--seed", String(opt("seed", "1"))], { cwd: ROOT, encoding: "utf8" }).stdout);
-    console.log(brief("preview", { ...sug, topic: t.id, topicTitle: t.title, angle: t.angle, category: t.category, hook: t.hook }, t)); process.exit(0);
+    const language = t.language ?? opt("language", "hinglish"), vo = t.voiceover?.audio ? t.voiceover : null;
+    const vc = vo ? null : chooseVoice(`preview:${t.id}`, language);
+    console.log(brief("preview", { ...sug, topic: t.id, topicTitle: t.title, angle: t.angle, category: t.category, hook: t.hook, language, ...(vo ? { voiceover: vo } : {}), ...(vc ? { voice: { id: vc.id, name: vc.name, model: vc.model } } : {}) }, t)); process.exit(0);
   }
   else if (cmd === "style-sound") out = cmdStyleSound(id);
   else if (cmd === "cleanup") out = cmdCleanup();

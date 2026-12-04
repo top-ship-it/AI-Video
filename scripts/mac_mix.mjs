@@ -73,7 +73,7 @@ const TARGET_PEAK = (r) => { const role = baseRole(r); return LIB[role]?.peakDb 
 
 // ---- timing (same rules as motion-as-code/app/src/timeline.ts and tg-kit wordAt)
 const words = JSON.parse(fs.readFileSync("motion-as-code/data/lyrics.json", "utf8")).lines.flatMap((l) => l.words);
-const bare = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+const bare = (s) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, ""); // any script (Gujarati too)
 function cueStart(cue, from) {
   const q = cue.split(/\s+/).map(bare).filter(Boolean);
   for (let i = 0; i < words.length; i++) {

@@ -28,7 +28,8 @@ const run = (...args) => {
   let json = null; try { json = JSON.parse(r.stdout.slice(r.stdout.indexOf("{"))); } catch {}
   return { code: r.status, out: r.stdout + r.stderr, json };
 };
-const validate = () => run("validate", ID).json ?? {};
+// --force: the test reel is a copy of a real reel, so it is always "too similar" to it
+const validate = () => run("validate", ID, "--force").json ?? {};
 const brief = (topic) => run("brief-preview", "--topic", topic).out;
 const engineSpec = () => JSON.parse(fs.readFileSync(path.join(ROOT, "motion-as-code", "data", "spec.json"), "utf8"));
 const topics = JSON.parse(fs.readFileSync(F("topics", "topics.json"), "utf8")).topics;
@@ -111,11 +112,11 @@ try {
   ok("empty banned list → no banned-word error", !(v.errors ?? []).some((e) => e.includes("banned words")));
   ok("banned words listed in the brief", (setFacts((f) => { f.bannedWords = ["sasta", "cheap"]; }), brief(topics[0].id)).includes("Never use these words: sasta, cheap"));
 
-  // 10. Gujarat stays blocked even if the rules / banned list are emptied
+  // 10. Gujarat and places are allowed since 4 Dec 2026 (owner): no place error
   setFacts((f) => { f.rules = []; f.bannedWords = []; });
   fs.writeFileSync(path.join(DIR, "script.md"), fs.readFileSync(path.join(DIR, "script.md"), "utf8").replace("Baarish ka", "Gujarat ka"));
   v = validate();
-  ok("Gujarat is still blocked with empty rules / banned words", (v.errors ?? []).some((e) => e.includes("gujarat")), JSON.stringify(v.errors));
+  ok("Gujarat is allowed (no place error)", !(v.errors ?? []).some((e) => /gujarat|place|city/i.test(e)), JSON.stringify(v.errors));
   fs.writeFileSync(path.join(DIR, "script.md"), fs.readFileSync(path.join(DIR, "script.md"), "utf8").replace("Gujarat ka", "Baarish ka"));
 
   // 11. reel length → word limits + brief
