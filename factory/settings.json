@@ -5,7 +5,7 @@
     "frequency": "every-2-days",
     "quality": "final",
     "maxRetries": 1,
-    "runner": "dashboard"
+    "runner": "claude-app"
   },
   "voice": {
     "mode": "api",

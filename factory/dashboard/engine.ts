@@ -67,6 +67,8 @@ async function checkClaude() {
     data.usesApiKey = data.authMethod ? /api.?key|console/i.test(String(data.authMethod)) : false;
   }
   statusCache = { at: Date.now(), data };
+  // an old "Couldn't log in" from an earlier attempt means nothing once Claude Code is logged in (e.g. via a terminal)
+  if (data.loggedIn && login.status === 'failed' && !loginProc) login = { status: 'idle' };
   return data;
 }
 
