@@ -33,6 +33,16 @@
         "notes": "closest to the owner's Himanshu voiceovers (pitch 150 vs 157 Hz)"
       },
       {
+        "id": "WpKsBgE0IsxYU0Nt3HiW",
+        "name": "Ravi Bhai - Gujju Male",
+        "language": "gujarati",
+        "model": "eleven_v4",
+        "enabled": true,
+        "tone": "narrator",
+        "gender": "male",
+        "notes": "closest library voice to the owner's Himanshu recordings (pitch 162 vs 157-190 Hz, lively); alternates with Chinmay"
+      },
+      {
         "id": "d2osXrwa36lUEkuaO4sP",
         "name": "Maahir - Warm Engaging Gujarati",
         "language": "gujarati",

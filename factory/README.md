@@ -178,7 +178,8 @@ Every template also takes `chapter` and `bg` (photo path or {src, dark, z0, z1, 
 - Confirmed facts (owner, 2026-12-04): 430 kgf per line, 7-year warranty, 2-inch gap between cables (`cableGapInches`).
   Banned words now hold the unconfirmed claims (400 kg, 10-year warranty, 10-second cut, nylon, 100%), in Hinglish and
   Gujarati; banned words match whole words in any script.
-- New Gujarati scripts are voiced by **Chinmay** (eleven_v4); Maahir and Bhavesh are off. The owner's "Himanshu" voice
+- New Gujarati scripts alternate between **Chinmay** and **Ravi Bhai** (eleven_v4; least used of the last 8 reels,
+  never the same twice in a row); Maahir and Bhavesh are off. The owner's "Himanshu" voice
   (VOymE1pWcJOkhMkUQiQx) is gone from the original account too, so it cannot be used. A voice from another ElevenLabs
   account can still be added with `keyEnv` (its key's name in `.env.local`). Samples, incl. the library voices closest
   in pitch to the recordings (Ravi Bhai, Ritesh, Kaanha): `exports/gujarati-voice-samples/`.
