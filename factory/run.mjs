@@ -77,6 +77,8 @@ function brand(lang = "hinglish") {
   };
 }
 const reEsc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// banned words / phrases, matched whole in any script (Gujarati letters are not \w, so \b does not work for them)
+const bannedRegex = (list) => (list.length ? new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(${list.map(reEsc).join("|")})(?![\\p{L}\\p{M}\\p{N}])`, "giu") : null);
 const reelDir = (id) => F("reels", id);
 
 function log(id, msg) {
@@ -205,7 +207,7 @@ function validate(id) {
   if (n < Math.round(wMin * 0.65) || n > Math.round(wMax * 1.1)) errors.push(`voice script has ${n} words: aim for ${wMin}–${wMax} (${B.secMin}–${B.secMax} s, from brand facts)`);
   else if (n < Math.round(wMin * 0.88) || n > wMax) warnings.push(`voice script has ${n} words (≈ ${Math.round(n / B.wps)} s); ${wMin}–${wMax} is the sweet spot`);
   // words the brand never says (Brand facts → "Words reels must never say"), in the voice AND on screen
-  const bannedRe = B.banned.length ? new RegExp(`\\b(${B.banned.map(reEsc).join("|")})\\b`, "gi") : null;
+  const bannedRe = bannedRegex(B.banned);
   const screenText = fs.existsSync(path.join(dir, "spec.json")) ? JSON.stringify(readJson(path.join(dir, "spec.json"), {}).scenes ?? []) : "";
   const banned = bannedRe ? [...(sp.voice.match(bannedRe) ?? []), ...(screenText.match(bannedRe) ?? [])] : null;
   if (banned?.length) errors.push(`banned words in the script: ${[...new Set(banned.map((x) => x.toLowerCase()))].join(", ")} (see brand rules)`);
@@ -771,7 +773,7 @@ function validateClips(id) {
   if (!fs.existsSync(path.join(dir, "script.md"))) warnings.push("no script.md: the post caption, hashtags and YouTube title will be generic");
   // brand rules on every word that appears or is spoken
   const said = [e.hook?.text, ...shots.flatMap((x) => [].concat(x.text ?? []).map((t) => (typeof t === "string" ? t : t?.text))), fs.existsSync(path.join(dir, "script.md")) ? scriptParts(id).voice : ""].filter(Boolean).join(" \n ");
-  const bannedRe = B.banned.length ? new RegExp(`\\b(${B.banned.map(reEsc).join("|")})\\b`, "gi") : null;
+  const bannedRe = bannedRegex(B.banned);
   const bad = bannedRe ? said.match(bannedRe) : null;
   if (bad?.length) errors.push(`banned words: ${[...new Set(bad.map((x) => x.toLowerCase()))].join(", ")}`);
   if (e.checked !== true) warnings.push('set "checked": true in edit.json once you have looked at every shot\'s frames for brand rules (no red-kurta presenter, no private address, nothing embarrassing)');
@@ -952,7 +954,7 @@ function cmdNew() {
   const topic = topics.find((x) => x.id === recipe.topic) ?? {};
   recipe.language = topic.language ?? lang;
   // a topic with the owner's own recorded voiceover: that recording is the voice (no ElevenLabs voice is made)
-  const vo = topic.voiceover?.audio && fs.existsSync(path.join(ROOT, topic.voiceover.audio)) ? topic.voiceover : null;
+  const vo = topic.voiceover?.audio && topic.voiceover.useAudio !== false && fs.existsSync(path.join(ROOT, topic.voiceover.audio)) ? topic.voiceover : null;
   if (vo) recipe.voiceover = { ...vo };
   const vc = vo ? null : chooseVoice(`${today()}:${recipe.topic}`, recipe.language);
   if (vc) recipe.voice = { id: vc.id, name: vc.name, ...(vc.model ? { model: vc.model } : {}), ...(vc.tone ? { tone: vc.tone } : {}), ...(vc.gender ? { gender: vc.gender } : {}) };
@@ -985,7 +987,10 @@ function gujaratiBriefBlock(r) {
   const own = files.find((f) => r.topic && f.replace(/^\d+_/, "").replace(/\.txt$/, "").replace(/_/g, "-") === String(r.topic).replace(/^gu-/, ""));
   const ex = [...new Set([own, ...[0, 1, 2].map((k) => files[(h + k * 13) % files.length])].filter(Boolean))].slice(0, 3);
   const fence = "```";
+  // a style-only topic: its recording says claims that are not confirmed, so the new script must not repeat them
+  const avoid = r.voiceover ? [] : (readJson(F("topics", "topics.json"), { topics: [] }).topics.find((t) => t.id === r.topic)?.voiceover?.avoid ?? []);
   return [
+    ...(avoid.length ? [`**This topic's own recording (the first example below) says things that are not confirmed: ${avoid.join("; ")}. Write a NEW script in its style and never repeat those claims.**`] : []),
     "**This reel is in Gujarati.** Write it like the owner's own Gujarati voiceovers (`factory/voiceovers/gujarati/`).",
     guide,
     "### The owner's scripts to learn from (do not copy them word for word; all 46 are in factory/voiceovers/gujarati/scripts/)",
@@ -1347,7 +1352,7 @@ try {
   else if (cmd === "brief-preview") { // print the brief a new reel would get, without creating anything
     const topics = readJson(F("topics", "topics.json"), { topics: [] }).topics, t = topics.find((x) => x.id === opt("topic")) ?? topics[0];
     const sug = JSON.parse(spawnSync("node", ["scripts/variety.mjs", "suggest", "--seed", String(opt("seed", "1"))], { cwd: ROOT, encoding: "utf8" }).stdout);
-    const language = t.language ?? opt("language", "hinglish"), vo = t.voiceover?.audio ? t.voiceover : null;
+    const language = t.language ?? opt("language", "hinglish"), vo = t.voiceover?.audio && t.voiceover.useAudio !== false ? t.voiceover : null;
     const vc = vo ? null : chooseVoice(`preview:${t.id}`, language);
     console.log(brief("preview", { ...sug, topic: t.id, topicTitle: t.title, angle: t.angle, category: t.category, hook: t.hook, language, ...(vo ? { voiceover: vo } : {}), ...(vc ? { voice: { id: vc.id, name: vc.name, model: vc.model } } : {}) }, t)); process.exit(0);
   }

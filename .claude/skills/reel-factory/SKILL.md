@@ -78,6 +78,8 @@ Look at `factory/templates/catalog.json` for every template's params and a worki
 - Allowed since 4 Dec 2026 (owner): Gujarat, cities (Ahmedabad …), Gujarati culture and festivals, the "hubs" template,
   and comparing with old iron grills. Never: the office street address, competitor names, fake customers, the
   red-kurta presenter.
+- Product facts: only the confirmed ones (owner, 4 Dec 2026): 430 kgf per line, 7-year warranty, 2-inch gap between
+  cables, and the rest of brand facts. Never 400 kg, a 10-year warranty, "cut in 10 seconds", nylon or "100%" (banned words).
 
 **spec.json**: copy the recipe fields (`theme`, `captionStyle`, `transitions`, `music`, `format`, `hook`, `topic`, `title`).
 `scenes[]` from the plan; you may swap scenes that don't suit the topic (keep variety: don't fall back to the first

@@ -172,8 +172,12 @@ Every template also takes `chapter` and `bg` (photo path or {src, dark, z0, z1, 
   `GUIDE.md`, the house style learned from them (family hook → worry → "ટોપ ગ્રીલ્સની પ્રીમિયમ ઈન્વિઝિબલ ગ્રીલ" → payoff →
   "કોમેન્ટમાં KEYWORD લખો"). Every Gujarati brief includes the guide plus 3 example scripts.
 - Each recording is a topic `gu-*` in `topics/topics.json` with `voiceover.audio`: a reel on that topic uses the owner's
-  recording as its voice (script copied word for word) instead of ElevenLabs. 11 are on; 35 are off because they say
-  things not in the brand facts (400 kg, 10-year warranty, 2-inch gap, 10-second cut, nylon, 100%) until confirmed.
+  recording as its voice (script copied word for word) instead of ElevenLabs: 11 topics. The other 35 recordings say
+  unconfirmed claims, so those topics are style-only (`voiceover.useAudio: false`, `avoid`): a new script in the same
+  style with confirmed facts only, voiced by the library voice.
+- Confirmed facts (owner, 2026-12-04): 430 kgf per line, 7-year warranty, 2-inch gap between cables (`cableGapInches`).
+  Banned words now hold the unconfirmed claims (400 kg, 10-year warranty, 10-second cut, nylon, 100%), in Hinglish and
+  Gujarati; banned words match whole words in any script.
 - New Gujarati scripts are voiced with a library voice on eleven_v4: Chinmay (on), Maahir and Bhavesh (off). The original
   "Himanshu" voice is not in the account, so it could not be cloned. Samples: `exports/gujarati-voice-samples/`.
 - Rules relaxed 2026-12-04 (owner): Gujarat, cities and festivals may be named, and comparing with old iron grills is

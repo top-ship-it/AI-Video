@@ -20,10 +20,12 @@ eleven_v4). Write new Gujarati reels the same way. Read 2–3 examples close to 
    or "આ વિડિયો ... સુધી પહોંચાડો". Past keywords: SAFE, TEST, BIRD, FLAT, KITE, HICHKO, PARENTS, OPEN,
    WINDOW, CHECK, RENT, PEACE, GUESS, BABY, SHIFT, FLOOR, PARTY, HOLI, DIWALI, RAIN, YOGA, GARDEN … pick a new one.
 
-## Facts: brand facts win
-Some of the owner's recordings say things that are not in `factory/brand/facts.json` ("ચારસો કિલો", "દસ વર્ષની
-વોરંટી", "બે ઇંચનો ગેપ", "દસ સેકન્ડમાં કપાઈ", "નાયલોન કોટિંગ", "સો ટકા"). Copy their style, not those claims: a new
-script uses only brand facts (ચારસો ત્રીસ kgf per line, સાત વર્ષની વોરંટી, ત્રણસો સોળ મરીન-ગ્રેડ સ્ટીલ, બે પોઈન્ટ પાંચ mm).
+## Facts: use only these (owner, 4 Dec 2026)
+Confirmed: **ચારસો ત્રીસ kgf per line**, **સાત વર્ષની વોરંટી**, **બે ઇંચનો ગેપ** between the cables (a child's head
+cannot pass), plus the other facts in `factory/brand/facts.json` (ત્રણસો સોળ મરીન-ગ્રેડ સ્ટીલ, બે પોઈન્ટ પાંચ mm cable).
+Many of the owner's recordings also say things that are NOT confirmed. Copy their style, never these claims:
+"ચારસો કિલો" (it is ચારસો ત્રીસ kgf), "દસ વર્ષની વોરંટી" (it is સાત), "દસ સેકન્ડમાં કપાઈ", "નાયલોન કોટિંગ", "સો ટકા".
+They are in the banned words, so a script that says them is stopped.
 
 ## Language
 - Gujarati script only. Everyday Gujarati, like a neighbour talking, not a brochure.

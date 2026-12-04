@@ -724,15 +724,21 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/02_fire_emergency.txt",
         "audio": "factory/voiceovers/gujarati/audio/02_fire_emergency.mp3",
-        "commentKeyword": "SAFE"
+        "commentKeyword": "SAFE",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)",
+          "cut in seconds",
+          "\"100%\" / સો ટકા"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
         "warrantyYears"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), cut in seconds, \"100%\" safe. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), cut in seconds, \"100%\" / સો ટકા, so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-child-head-fit-test",
@@ -744,15 +750,20 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/05_child_head_fit_test.txt",
         "audio": "factory/voiceovers/gujarati/audio/05_child_head_fit_test.mp3",
-        "commentKeyword": "TEST"
+        "commentKeyword": "TEST",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
-        "warrantyYears"
+        "warrantyYears",
+        "cableGapInches"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-pigeon-permanent-fix",
@@ -764,15 +775,21 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/06_pigeon_permanent_fix.txt",
         "audio": "factory/voiceovers/gujarati/audio/06_pigeon_permanent_fix.mp3",
-        "commentKeyword": "BIRD"
+        "commentKeyword": "BIRD",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)",
+          "\"100%\" / સો ટકા"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
-        "warrantyYears"
+        "warrantyYears",
+        "cableGapInches"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap, \"100%\" safe. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), \"100%\" / સો ટકા, so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-installation-asmr",
@@ -784,15 +801,21 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/09_installation_asmr.txt",
         "audio": "factory/voiceovers/gujarati/audio/09_installation_asmr.mp3",
-        "commentKeyword": "QUOTE"
+        "commentKeyword": "QUOTE",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)",
+          "\"100%\" / સો ટકા"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
-        "warrantyYears"
+        "warrantyYears",
+        "cableGapInches"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap, \"100%\" safe. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), \"100%\" / સો ટકા, so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-society-noc",
@@ -804,15 +827,20 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/10_society_noc.txt",
         "audio": "factory/voiceovers/gujarati/audio/10_society_noc.mp3",
-        "commentKeyword": "FLAT"
+        "commentKeyword": "FLAT",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)",
+          "\"100%\" / સો ટકા"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
         "warrantyYears"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), \"100%\" safe. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), \"100%\" / સો ટકા, so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-possession-first",
@@ -824,15 +852,19 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/11_possession_first.txt",
         "audio": "factory/voiceovers/gujarati/audio/11_possession_first.mp3",
-        "commentKeyword": "POSSESSION"
+        "commentKeyword": "POSSESSION",
+        "useAudio": false,
+        "avoid": [
+          "\"100%\" / સો ટકા"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
         "warrantyYears"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"100%\" safe. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says \"100%\" / સો ટકા, so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-uttarayan-kite",
@@ -844,15 +876,20 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/12_uttarayan_kite.txt",
         "audio": "factory/voiceovers/gujarati/audio/12_uttarayan_kite.mp3",
-        "commentKeyword": "KITE"
+        "commentKeyword": "KITE",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
-        "warrantyYears"
+        "warrantyYears",
+        "cableGapInches"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-hichko-swing",
@@ -864,15 +901,20 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/13_hichko_swing.txt",
         "audio": "factory/voiceovers/gujarati/audio/13_hichko_swing.mp3",
-        "commentKeyword": "HICHKO"
+        "commentKeyword": "HICHKO",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)",
+          "\"100%\" / સો ટકા"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
         "warrantyYears"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), \"100%\" safe. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), \"100%\" / સો ટકા, so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-falling-objects",
@@ -884,15 +926,20 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/14_falling_objects.txt",
         "audio": "factory/voiceovers/gujarati/audio/14_falling_objects.mp3",
-        "commentKeyword": "SAFE"
+        "commentKeyword": "SAFE",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
-        "warrantyYears"
+        "warrantyYears",
+        "cableGapInches"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-elderly-parents",
@@ -904,15 +951,19 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/15_elderly_parents.txt",
         "audio": "factory/voiceovers/gujarati/audio/15_elderly_parents.mp3",
-        "commentKeyword": "PARENTS"
+        "commentKeyword": "PARENTS",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
         "warrantyYears"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line). Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-glass-vs-invisible",
@@ -924,15 +975,20 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/16_glass_vs_invisible.txt",
         "audio": "factory/voiceovers/gujarati/audio/16_glass_vs_invisible.mp3",
-        "commentKeyword": "OPEN"
+        "commentKeyword": "OPEN",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)",
+          "\"100%\" / સો ટકા"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
         "warrantyYears"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), \"100%\" safe. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), \"100%\" / સો ટકા, so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-windows-not-balcony",
@@ -944,15 +1000,21 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/17_windows_not_balcony.txt",
         "audio": "factory/voiceovers/gujarati/audio/17_windows_not_balcony.mp3",
-        "commentKeyword": "WINDOW"
+        "commentKeyword": "WINDOW",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)",
+          "cut in seconds"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
-        "warrantyYears"
+        "warrantyYears",
+        "cableGapInches"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), cut in seconds, 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), cut in seconds, so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-buyer-checklist",
@@ -964,15 +1026,20 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/18_buyer_checklist.txt",
         "audio": "factory/voiceovers/gujarati/audio/18_buyer_checklist.mp3",
-        "commentKeyword": "CHECK"
+        "commentKeyword": "CHECK",
+        "useAudio": false,
+        "avoid": [
+          "10-year warranty (say સાત વર્ષની વોરંટી)"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
-        "warrantyYears"
+        "warrantyYears",
+        "cableGapInches"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: 2-inch gap, 10-year warranty (facts: 7 years). Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 10-year warranty (say સાત વર્ષની વોરંટી), so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-balcony-makeover",
@@ -1003,15 +1070,19 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/20_nri_rental.txt",
         "audio": "factory/voiceovers/gujarati/audio/20_nri_rental.mp3",
-        "commentKeyword": "RENT"
+        "commentKeyword": "RENT",
+        "useAudio": false,
+        "avoid": [
+          "10-year warranty (say સાત વર્ષની વોરંટી)"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
         "warrantyYears"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: 10-year warranty (facts: 7 years). Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 10-year warranty (say સાત વર્ષની વોરંટી), so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-working-parents",
@@ -1023,15 +1094,22 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/21_working_parents.txt",
         "audio": "factory/voiceovers/gujarati/audio/21_working_parents.mp3",
-        "commentKeyword": "PEACE"
+        "commentKeyword": "PEACE",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)",
+          "cut in seconds",
+          "nylon coating"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
-        "warrantyYears"
+        "warrantyYears",
+        "cableGapInches"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), cut in seconds, 2-inch gap, nylon coating. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), cut in seconds, nylon coating, so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-guess-quiz",
@@ -1043,15 +1121,20 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/22_guess_quiz.txt",
         "audio": "factory/voiceovers/gujarati/audio/22_guess_quiz.mp3",
-        "commentKeyword": "GUESS"
+        "commentKeyword": "GUESS",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)",
+          "\"100%\" / સો ટકા"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
         "warrantyYears"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), \"100%\" safe. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), \"100%\" / સો ટકા, so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-floor-height-fact",
@@ -1062,15 +1145,20 @@
       "language": "gujarati",
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/23_floor_height_fact.txt",
-        "audio": "factory/voiceovers/gujarati/audio/23_floor_height_fact.mp3"
+        "audio": "factory/voiceovers/gujarati/audio/23_floor_height_fact.mp3",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
-        "warrantyYears"
+        "warrantyYears",
+        "cableGapInches"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-baby-first-steps",
@@ -1082,15 +1170,21 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/24_baby_first_steps.txt",
         "audio": "factory/voiceovers/gujarati/audio/24_baby_first_steps.mp3",
-        "commentKeyword": "BABY"
+        "commentKeyword": "BABY",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)",
+          "nylon coating"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
-        "warrantyYears"
+        "warrantyYears",
+        "cableGapInches"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap, nylon coating. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), nylon coating, so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-shifting-day",
@@ -1102,15 +1196,19 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/25_shifting_day.txt",
         "audio": "factory/voiceovers/gujarati/audio/25_shifting_day.mp3",
-        "commentKeyword": "SHIFT"
+        "commentKeyword": "SHIFT",
+        "useAudio": false,
+        "avoid": [
+          "\"100%\" / સો ટકા"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
         "warrantyYears"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"100%\" safe. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says \"100%\" / સો ટકા, so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-objection-low-floor",
@@ -1141,15 +1239,19 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/27_objection_no_kids.txt",
         "audio": "factory/voiceovers/gujarati/audio/27_objection_no_kids.mp3",
-        "commentKeyword": "REASON"
+        "commentKeyword": "REASON",
+        "useAudio": false,
+        "avoid": [
+          "10-year warranty (say સાત વર્ષની વોરંટી)"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
         "warrantyYears"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: 10-year warranty (facts: 7 years). Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 10-year warranty (say સાત વર્ષની વોરંટી), so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-guest-kids-playdate",
@@ -1161,15 +1263,20 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/28_guest_kids_playdate.txt",
         "audio": "factory/voiceovers/gujarati/audio/28_guest_kids_playdate.mp3",
-        "commentKeyword": "PARTY"
+        "commentKeyword": "PARTY",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
-        "warrantyYears"
+        "warrantyYears",
+        "cableGapInches"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-holi",
@@ -1219,15 +1326,20 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/31_neighbours_curious.txt",
         "audio": "factory/voiceovers/gujarati/audio/31_neighbours_curious.mp3",
-        "commentKeyword": "NEIGHBOUR"
+        "commentKeyword": "NEIGHBOUR",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
-        "warrantyYears"
+        "warrantyYears",
+        "cableGapInches"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-summer-vacation",
@@ -1239,15 +1351,20 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/32_summer_vacation.txt",
         "audio": "factory/voiceovers/gujarati/audio/32_summer_vacation.mp3",
-        "commentKeyword": "VACATION"
+        "commentKeyword": "VACATION",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
-        "warrantyYears"
+        "warrantyYears",
+        "cableGapInches"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-dog-owner",
@@ -1259,15 +1376,21 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/33_dog_owner.txt",
         "audio": "factory/voiceovers/gujarati/audio/33_dog_owner.mp3",
-        "commentKeyword": "DOG"
+        "commentKeyword": "DOG",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)",
+          "cut in seconds"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
-        "warrantyYears"
+        "warrantyYears",
+        "cableGapInches"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), cut in seconds, 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), cut in seconds, so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-installation-day",
@@ -1298,15 +1421,19 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/35_sagging_wires.txt",
         "audio": "factory/voiceovers/gujarati/audio/35_sagging_wires.mp3",
-        "commentKeyword": "QUALITY"
+        "commentKeyword": "QUALITY",
+        "useAudio": false,
+        "avoid": [
+          "10-year warranty (say સાત વર્ષની વોરંટી)"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
         "warrantyYears"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: 10-year warranty (facts: 7 years). Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 10-year warranty (say સાત વર્ષની વોરંટી), so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-pov-18th-floor",
@@ -1318,15 +1445,19 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/36_pov_18th_floor.txt",
         "audio": "factory/voiceovers/gujarati/audio/36_pov_18th_floor.mp3",
-        "commentKeyword": "MORNING"
+        "commentKeyword": "MORNING",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
         "warrantyYears"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line). Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-maa-ni-chinta",
@@ -1338,15 +1469,21 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/37_maa_ni_chinta.txt",
         "audio": "factory/voiceovers/gujarati/audio/37_maa_ni_chinta.mp3",
-        "commentKeyword": "MAA"
+        "commentKeyword": "MAA",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)",
+          "nylon coating"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
-        "warrantyYears"
+        "warrantyYears",
+        "cableGapInches"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap, nylon coating. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), nylon coating, so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-child-question",
@@ -1358,15 +1495,20 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/38_child_question.txt",
         "audio": "factory/voiceovers/gujarati/audio/38_child_question.mp3",
-        "commentKeyword": "YES"
+        "commentKeyword": "YES",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
-        "warrantyYears"
+        "warrantyYears",
+        "cableGapInches"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-monsoon-rain",
@@ -1397,15 +1539,20 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/40_procession_watching.txt",
         "audio": "factory/voiceovers/gujarati/audio/40_procession_watching.mp3",
-        "commentKeyword": "UTSAV"
+        "commentKeyword": "UTSAV",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
-        "warrantyYears"
+        "warrantyYears",
+        "cableGapInches"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-instagram-photos",
@@ -1455,15 +1602,20 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/43_night_breeze.txt",
         "audio": "factory/voiceovers/gujarati/audio/43_night_breeze.mp3",
-        "commentKeyword": "NIGHT"
+        "commentKeyword": "NIGHT",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
-        "warrantyYears"
+        "warrantyYears",
+        "cableGapInches"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-terrace-penthouse",
@@ -1475,15 +1627,19 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/44_terrace_penthouse.txt",
         "audio": "factory/voiceovers/gujarati/audio/44_terrace_penthouse.mp3",
-        "commentKeyword": "TERRACE"
+        "commentKeyword": "TERRACE",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
         "warrantyYears"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line). Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-bungalow",
@@ -1514,15 +1670,19 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/46_new_home_gift.txt",
         "audio": "factory/voiceovers/gujarati/audio/46_new_home_gift.mp3",
-        "commentKeyword": "GIFT"
+        "commentKeyword": "GIFT",
+        "useAudio": false,
+        "avoid": [
+          "cut in seconds"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
         "warrantyYears"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: cut in seconds. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says cut in seconds, so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-twins",
@@ -1534,15 +1694,20 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/47_twins.txt",
         "audio": "factory/voiceovers/gujarati/audio/47_twins.mp3",
-        "commentKeyword": "TWO"
+        "commentKeyword": "TWO",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
-        "warrantyYears"
+        "warrantyYears",
+        "cableGapInches"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), 2-inch gap. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-ahmedabad-skyline",
@@ -1554,15 +1719,20 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/48_ahmedabad_skyline.txt",
         "audio": "factory/voiceovers/gujarati/audio/48_ahmedabad_skyline.mp3",
-        "commentKeyword": "AMDAVAD"
+        "commentKeyword": "AMDAVAD",
+        "useAudio": false,
+        "avoid": [
+          "400 kg (say ચારસો ત્રીસ kgf per line)",
+          "\"100%\" / સો ટકા"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
         "warrantyYears"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"400 kg\" (facts: 430 kgf per line), \"100%\" safe. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), \"100%\" / સો ટકા, so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-morning-yoga",
@@ -1593,15 +1763,19 @@
       "voiceover": {
         "script": "factory/voiceovers/gujarati/scripts/50_couple_dinner.txt",
         "audio": "factory/voiceovers/gujarati/audio/50_couple_dinner.mp3",
-        "commentKeyword": "DINNER"
+        "commentKeyword": "DINNER",
+        "useAudio": false,
+        "avoid": [
+          "\"100%\" / સો ટકા"
+        ]
       },
       "facts": [
         "material",
         "breakingLoadKgfPerLine",
         "warrantyYears"
       ],
-      "status": "off",
-      "note": "Owner voiceover with claims not in brand facts: \"100%\" safe. Confirm them in Brand facts (or re-record), then switch this topic on."
+      "status": "new",
+      "note": "Style only: the owner's recording says \"100%\" / સો ટકા, so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
     },
     {
       "id": "gu-balcony-garden",

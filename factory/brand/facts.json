@@ -13,6 +13,8 @@
     "material": "Marine-grade AISI SS 316 stainless steel",
     "cableDiameterMm": 2.5,
     "cableConstruction": "7x7 high-tensile wire rope",
+    "cableGapInches": 2,
+    "cableGapNote": "2-inch gap between the cables: a child's head cannot pass through",
     "breakingLoadKgfPerLine": 430,
     "track": "6063-T6 architectural anodised aluminium track",
     "anchorPullOut": "more than 12 kN pull-out force per concrete anchor",
@@ -55,7 +57,8 @@
     "Never show the red-kurta presenter.",
     "Hinglish reels: write numbers as Hindi words (chaar sau tees). Gujarati reels: write numbers as Gujarati words (ચારસો ત્રીસ). Captions turn them back into digits via spec.numbers.",
     "No claim that is not in this file. No competitor names. No fake reviews or customer names.",
-    "Every reel ends with: phone (Call / WhatsApp), Instagram handle, website."
+    "Every reel ends with: phone (Call / WhatsApp), Instagram handle, website.",
+    "Only confirmed product facts (owner, 4 Dec 2026): 430 kgf per line, 7-year warranty, 2-inch gap between cables, plus the other facts listed here. Never 400 kg, a 10-year warranty, \"cut in 10 seconds\", nylon coating or \"100%\" safe."
   ],
   "voice": {
     "language": "Hinglish (Roman script), fully Indian accent",
@@ -83,7 +86,25 @@
       }
     }
   },
-  "bannedWords": [],
+  "bannedWords": [
+    "400 kg",
+    "400 kilo",
+    "ચારસો કિલો",
+    "10 year warranty",
+    "10-year warranty",
+    "das saal ki warranty",
+    "દસ વર્ષની વોરંટી",
+    "દસ વર્ષની ગેરંટી",
+    "nylon",
+    "નાયલોન",
+    "100%",
+    "100 percent",
+    "sau percent",
+    "સો ટકા",
+    "10 second",
+    "das second",
+    "દસ સેકન્ડ"
+  ],
   "ticker": [
     "SS 316 marine grade",
     "2.5 mm cable",
