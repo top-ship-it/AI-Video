@@ -203,9 +203,17 @@ export abstract class TgPlate extends Scene {
   p<T>(key: string, fallback: T): T { const v = this.ctx.params?.[key]; return v === undefined ? fallback : (v as T); }
   /** Time of the cue word for `key` (spec scene.params.at[key], else `word`), searched from this scene's start. */
   at(key: string, word: string): number {
-    const q = (this.ctx.params?.at?.[key] as string | undefined) ?? word;
-    return wordAt(this.ctx.lyrics, q, this.ctx.start);
+    const set = this.ctx.params?.at?.[key] as string | undefined;
+    if (set) return wordAt(this.ctx.lyrics, set, this.ctx.start); // a cue the spec chose must exist (the validator checks it)
+    // the template's default cue words are Hinglish ("sawaal", "safety"): in another language they are not spoken,
+    // so an unset cue falls back to a moment early in the scene, one after the other
+    try { return wordAt(this.ctx.lyrics, word, this.ctx.start); }
+    catch { return this.ctx.start + 0.25 + 0.4 * (this.fallbackN++); }
   }
+  private fallbackN = 0;
+  /** True when the template's default cue word is spoken in this scene (false in a non-Hinglish reel), so its
+   *  default Hinglish text is only shown where it fits the voice. */
+  spoken(word: string): boolean { try { wordAt(this.ctx.lyrics, word, this.ctx.start); return true; } catch { return false; } }
   /** Background photo from params.bg (string or PhotoBg), else the plate's default. */
   useBg(def: PhotoBg) {
     const b = this.ctx.params?.bg;
@@ -438,13 +446,16 @@ export function graphPaper(c: CanvasRenderingContext2D, alpha = 1, step = 40, dx
   c.restore();
 }
 
+/** Letter spacing for `text`: none for Indic and other joined scripts (spacing pulls their letters apart). */
+export const trackOf = (text: string, px: number) => /[ऀ-෿]/.test(text) ? '0px' : `${px}px`;
+
 export function mono(c: CanvasRenderingContext2D, text: string, x: number, y: number, size = 22, color = rgba('ash'), align: CanvasTextAlign = 'left', track = 3) {
   c.save();
   c.font = font(F.mono(500), size);
   c.fillStyle = color;
   c.textAlign = align;
   c.textBaseline = 'middle';
-  c.letterSpacing = `${track}px`;
+  c.letterSpacing = trackOf(text, track);
   c.fillText(text, x, y);
   c.restore();
 }
@@ -457,7 +468,7 @@ export function display(c: CanvasRenderingContext2D, text: string, x: number, y:
   c.save();
   c.font = font(F.archivo(o.width ?? 100, o.weight ?? 900), size);
   if (STYLE.display?.upper) text = text.toUpperCase();
-  if (STYLE.display?.tracking) c.letterSpacing = `${STYLE.display.tracking}px`;
+  if (STYLE.display?.tracking) c.letterSpacing = trackOf(text, STYLE.display.tracking);
   const mw = o.maxW ?? W - 100, tw = c.measureText(text).width;
   const fit = tw > mw ? mw / tw : 1;
   c.globalAlpha = clamp(p * 2) * (o.alpha ?? 1);
@@ -481,7 +492,7 @@ export function stamp(c: CanvasRenderingContext2D, text: string, x: number, y: n
   c.scale(1.6 - 0.6 * p, 1.6 - 0.6 * p);
   c.globalAlpha = clamp(p * 1.5);
   c.font = font(F.archivo(112, 900), size);
-  c.letterSpacing = '4px';
+  c.letterSpacing = trackOf(text, 4);
   const w = c.measureText(text).width + size * 1.1, h = size * 1.7;
   c.fillStyle = 'rgba(10,10,11,0.75)'; c.fillRect(-w / 2, -h / 2, w, h);
   c.strokeStyle = color; c.lineWidth = 4;
@@ -509,7 +520,7 @@ export function chip(c: CanvasRenderingContext2D, text: string, x: number, y: nu
   const p = prog(t, t0, t0 + 0.3, ease.outCubic);
   if (p <= 0) return;
   c.save();
-  c.font = font(F.mono(600), 24); c.letterSpacing = '3px';
+  c.font = font(F.mono(600), 24); c.letterSpacing = trackOf(text, 3);
   const w = c.measureText(text).width + 40, h = 50;
   const x0 = (align === 'left' ? x : x - w) + (1 - p) * (align === 'left' ? -60 : 60);
   c.globalAlpha = p;
@@ -581,7 +592,7 @@ const KEY = new Set(['ss', '316', '2.5', 'top', 'grills', 'topgrills.in', '430',
 // "a|b" shows a, then keeps the next word b (e.g. "saat saal" → "7" "saal").
 export const MERGE: [string[], string][] = [[['do', 'point', 'paanch'], '2.5'], [['chaar', 'sau', 'tees'], '430'], [['topgrills', 'dot', 'in'], 'topgrills.in'], [['saat', 'saal'], '7|saal'],
   [['ek', 'sau', 'pachaas'], '150'], [['bees', 'saal'], '20|saal'], [['das', 'saal'], '10|saal'], [['pachchees', 'sau'], '2,500'], [['assi'], '80'], [['aath'], '8']];
-const bare = (s: string) => s.toLowerCase().replace(/[^a-z0-9.]/g, '').replace(/\.+$/, '');
+const bare = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}.]/gu, '').replace(/\.+$/, ''); // any script (Gujarati too)
 
 type Tok = { w: string; start: number; end: number; key: boolean };
 const tokCache = new WeakMap<object, Tok[]>();

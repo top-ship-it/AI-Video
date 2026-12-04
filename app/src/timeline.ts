@@ -38,7 +38,7 @@ for (const n of SPEC.numbers ?? []) MERGE.unshift([n.say.toLowerCase().split(/\s
 /** Transition for scene i: scene.transition, else the spec's rotation, else 'sweep'. */
 const transitionFor = (i: number) => SPEC.scenes[i]!.transition ?? (SPEC.transitions?.length ? SPEC.transitions[i % SPEC.transitions.length] : 'sweep');
 
-const bare = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+const bare = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, ''); // any script (Gujarati too)
 
 /** Start of the first run of words equal to `cue` at or after `from`. */
 function cueStart(ly: Lyrics, cue: string, from: number): number {
