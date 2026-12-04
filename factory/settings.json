@@ -23,17 +23,6 @@
         "gender": "male"
       },
       {
-        "id": "VOymE1pWcJOkhMkUQiQx",
-        "name": "Himanshu (owner voiceovers)",
-        "language": "gujarati",
-        "model": "eleven_v4",
-        "enabled": true,
-        "tone": "narrator",
-        "gender": "male",
-        "keyEnv": "ELEVENLABS_API_KEY_HIMANSHU",
-        "notes": "the voice of the owner's 46 Gujarati voiceovers; it lives in the original ElevenLabs account, so it uses that account's key"
-      },
-      {
         "id": "3L29IUUN61xcyvsKscMy",
         "name": "Chinmay - Wise Gujarati Friend",
         "language": "gujarati",
@@ -41,8 +30,7 @@
         "enabled": true,
         "tone": "narrator",
         "gender": "male",
-        "notes": "used only until the Himanshu key is in .env.local; closest to the owner's Himanshu voiceovers (pitch 150 vs 157 Hz)",
-        "fallback": true
+        "notes": "closest to the owner's Himanshu voiceovers (pitch 150 vs 157 Hz)"
       },
       {
         "id": "d2osXrwa36lUEkuaO4sP",
