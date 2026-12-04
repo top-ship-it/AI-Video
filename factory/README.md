@@ -178,8 +178,10 @@ Every template also takes `chapter` and `bg` (photo path or {src, dark, z0, z1, 
 - Confirmed facts (owner, 2026-12-04): 430 kgf per line, 7-year warranty, 2-inch gap between cables (`cableGapInches`).
   Banned words now hold the unconfirmed claims (400 kg, 10-year warranty, 10-second cut, nylon, 100%), in Hinglish and
   Gujarati; banned words match whole words in any script.
-- New Gujarati scripts are voiced with a library voice on eleven_v4: Chinmay (on), Maahir and Bhavesh (off). The original
-  "Himanshu" voice is not in the account, so it could not be cloned. Samples: `exports/gujarati-voice-samples/`.
+- New Gujarati scripts are voiced by **Himanshu** (VOymE1pWcJOkhMkUQiQx, eleven_v4), the voice of the owner's recordings.
+  It lives in the original ElevenLabs account, so it uses that account's key: `ELEVENLABS_API_KEY_HIMANSHU=` in
+  `.env.local` (settings voice `keyEnv`). Until that key is there, Chinmay (`fallback: true`) speaks instead. Maahir and
+  Bhavesh are off. Word timing still uses the main key. Samples: `exports/gujarati-voice-samples/`.
 - Rules relaxed 2026-12-04 (owner): Gujarat, cities and festivals may be named, and comparing with old iron grills is
   allowed. Never the office street address.
 - Engine: words are matched in any script; scene templates whose default cue words are Hinglish fall back to early cues

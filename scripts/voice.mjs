@@ -33,9 +33,11 @@ const text = starred.replace(/\*/g, "").replace(/\s+/g, " ").trim();
 console.log(`Characters to generate: ${text.length} (about ${text.length} ElevenLabs credits)`);
 if (dryRun) process.exit(0);
 
-const apiKey = process.env.ELEVENLABS_API_KEY;
+// --key-env=<NAME>: a voice that lives in another ElevenLabs account uses that account's key (.env.local NAME=)
+const keyEnv = (process.argv.find((a) => a.startsWith("--key-env=")) ?? "").split("=")[1] || "ELEVENLABS_API_KEY";
+const apiKey = process.env[keyEnv];
 if (!apiKey || apiKey.includes("paste")) {
-  console.error("No ElevenLabs key found. Open .env.local and paste your key after ELEVENLABS_API_KEY=");
+  console.error(`No ElevenLabs key found. Open .env.local and paste your key after ${keyEnv}=`);
   process.exit(1);
 }
 // --voice=<id> overrides the default voice (must be a voice in the user's own account)

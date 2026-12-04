@@ -432,13 +432,19 @@ const STAGE_FN = {
       return { stop: "needs-voice", note: "upload the voice MP3 in the dashboard" };
     }
     const chars = scriptParts(id).voice.replace(/\*/g, "").length;
-    const el = await elevenCredits();
+    const vc = reelVoice(id) ?? { id: s.voice.voiceId, name: s.voice.voiceName };
+    // a voice from another ElevenLabs account (e.g. Himanshu) names its key in .env.local: voices[].keyEnv
+    const keyEnv = vc.keyEnv ?? libraryVoice(vc.id)?.keyEnv;
+    if (keyEnv && !envKey(keyEnv)) {
+      setMeta(id, { status: "needs-voice", stage: "voice" }, `the voice ${vc.name ?? vc.id} needs its account's key: add ${keyEnv}= to .env.local`);
+      return { stop: "needs-voice", note: `add ${keyEnv} to .env.local` };
+    }
+    const el = await elevenCredits(keyEnv);
     if (el && el.left < chars + (s.voice.minCreditsToRun ?? 0)) {
       setMeta(id, { status: "needs-voice", stage: "voice" }, `not enough ElevenLabs credits (${el.left} left, need ~${chars})`);
       return { stop: "needs-voice", note: `only ${el.left} credits left` };
     }
-    const vc = reelVoice(id) ?? { id: s.voice.voiceId, name: s.voice.voiceName };
-    const r = await run(id, "node", ["scripts/voice.mjs", path.join("factory", "reels", id, "script.md"), `--voice=${vc.id}`, ...((vc.model ?? s.voice.model) ? [`--model=${vc.model ?? s.voice.model}`] : []), `--stability=${s.voice.stability ?? "natural"}`]);
+    const r = await run(id, "node", ["scripts/voice.mjs", path.join("factory", "reels", id, "script.md"), `--voice=${vc.id}`, ...(keyEnv ? [`--key-env=${keyEnv}`] : []), ...((vc.model ?? s.voice.model) ? [`--model=${vc.model ?? s.voice.model}`] : []), `--stability=${s.voice.stability ?? "natural"}`]);
     if (r.code !== 0) throw new Error(`ElevenLabs voice failed: ${r.out.trim().split("\n").pop()}`);
     setMeta(id, { voice: { id: vc.id, name: vc.name } });
     return { note: `${chars} characters, voice ${vc.name}` };
@@ -602,9 +608,16 @@ const STAGE_FN = {
   },
 };
 
-async function elevenCredits() {
+/** A key from .env.local by name (never printed). */
+function envKey(name) {
   const env = fs.existsSync(".env.local") ? fs.readFileSync(".env.local", "utf8") : "";
-  const key = env.match(/^ELEVENLABS_API_KEY=(.+)$/m)?.[1]?.trim();
+  const v = env.match(new RegExp(`^${reEsc(name)}=(.+)$`, "m"))?.[1]?.trim();
+  return v && !v.includes("paste") ? v : null;
+}
+const libraryVoice = (vid) => (settings().voice?.voices ?? []).find((x) => x.id === vid);
+
+async function elevenCredits(keyEnv = "ELEVENLABS_API_KEY") {
+  const key = envKey(keyEnv);
   if (!key) return null;
   try {
     const r = await fetch("https://api.elevenlabs.io/v1/user/subscription", { headers: { "xi-api-key": key } });
@@ -889,8 +902,13 @@ function voiceLibrary(lang) {
   const v = settings().voice ?? {};
   let list = (Array.isArray(v.voices) ? v.voices : []).filter((x) => x && x.id && x.enabled !== false);
   if (!list.length && v.voiceId) list = [{ id: v.voiceId, name: v.voiceName ?? "Default voice", language: "hinglish" }];
+  // a voice from another ElevenLabs account (keyEnv) is usable only once its key is in .env.local
+  list = list.filter((x) => !x.keyEnv || envKey(x.keyEnv));
   // a voice without a language is a Hinglish voice (all voices before 4 Dec 2026)
-  return lang ? list.filter((x) => (x.language ?? "hinglish") === lang) : list;
+  if (lang) list = list.filter((x) => (x.language ?? "hinglish") === lang);
+  // a "fallback" voice speaks only when no other voice of its language can (Chinmay until Himanshu's key is added)
+  const main = list.filter((x) => !x.fallback);
+  return lang && main.length ? main : list;
 }
 /** The ElevenLabs model a reel's voice uses: the voice's own model, else settings.voice.model. */
 function voiceModel(id) {
