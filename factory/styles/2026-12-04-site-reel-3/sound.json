@@ -1,0 +1,22 @@
+{
+  "duration": 33.36,
+  "bpm": 88,
+  "beatPhase": 0.4,
+  "energy": 0.48,
+  "feel": "steady",
+  "musicLevelDb": -19,
+  "sfx": {
+    "perTenSeconds": 18.9,
+    "types": {
+      "whoosh": 33,
+      "pop": 16,
+      "impact": 13,
+      "hit": 1
+    },
+    "onCutsShare": 0.6,
+    "transitionSound": "impact",
+    "accentSound": "whoosh"
+  },
+  "beatCutShare": 0.2,
+  "beatSync": false
+}

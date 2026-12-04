@@ -1,0 +1,36 @@
+{
+  "id": "2026-12-04-site-reel-5",
+  "name": "Website house style: condensed cyan (Oswald)",
+  "file": "factory/styles/2026-12-04-site-reel-5/reference.mp4",
+  "source": "https://topgrills.in/videos/reels/DfHI5ObChAE.mp4",
+  "status": "ready",
+  "createdAt": "2026-12-04T06:22:57.000Z",
+  "updatedAt": "2026-12-04T06:28:14.147Z",
+  "sound": "138 BPM · energetic · music -17 dB · impact on 50% of cuts · whoosh accents",
+  "palette": [
+    "#EBE7DD",
+    "#BBB5A8",
+    "#8B8478",
+    "#263037",
+    "#56514B",
+    "#070809"
+  ],
+  "pacing": "medium",
+  "motion": "lively",
+  "sheets": [
+    "factory/styles/2026-12-04-site-reel-5/sheets/sheet_1.jpg",
+    "factory/styles/2026-12-04-site-reel-5/sheets/sheet_2.jpg",
+    "factory/styles/2026-12-04-site-reel-5/sheets/sheet_3.jpg",
+    "factory/styles/2026-12-04-site-reel-5/sheets/sheet_4.jpg"
+  ],
+  "previews": [
+    "factory/styles/2026-12-04-site-reel-5/preview/01-myth.jpg",
+    "factory/styles/2026-12-04-site-reel-5/preview/02-steps.jpg",
+    "factory/styles/2026-12-04-site-reel-5/preview/03-blueprint.jpg",
+    "factory/styles/2026-12-04-site-reel-5/preview/04-lines.jpg",
+    "factory/styles/2026-12-04-site-reel-5/preview/05-timeline.jpg",
+    "factory/styles/2026-12-04-site-reel-5/preview/06-outro.jpg"
+  ],
+  "previewReel": "2026-11-27-anchor-12kn",
+  "summary": "The same Top Grills website look with a taller, condensed key word: small white lead-in words, the key word in tall condensed cyan caps (often placed high, above the subject's head), small trailing words below. Bright soft daylight interiors, a slow push-in, hard cuts, upbeat bed."
+}

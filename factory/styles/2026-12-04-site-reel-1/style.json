@@ -1,0 +1,27 @@
+{
+  "id": "2026-12-04-site-reel-1",
+  "name": "Website house style: cyan keyword (Poppins)",
+  "source": "topgrills.in home-page reels 1, 2, 3, 4, 6, 7, 8 (factory/styles/2026-12-04-site-reel-*/reference.mp4)",
+  "summary": "The Top Grills website reels: bright, natural-colour real footage (warehouse, balconies, flats), clean frame with only the small lion logo, and the signature three-level captions: small white lead-in words, the key word huge in cyan-to-teal Poppins caps that blurs into focus, small trailing words under its right edge. Talking-head pacing (a cut every ~3 s), whoosh on cuts and a pop on every key word over a bright upbeat bed.",
+  "measured": { "cutsPerSecond": 0.18, "medianShot": 3.0, "brightness": 0.57, "saturation": 0.17, "contrast": 0.78, "motion": "smooth to lively", "bpm": 95, "length": "33–46 s" },
+  "theme": { "ink": "#1B1E22", "ink2": "#353732", "graphite": "#5E645F", "ash": "#97A19F", "bone": "#F7F8F6", "signal": "#3AF6F6", "ember": "#1FB0C2" },
+  "fonts": {
+    "display": { "family": "Poppins", "file": "Poppins-ExtraBold.ttf", "upper": true },
+    "caption": { "family": "Poppins", "file": "Poppins-ExtraBold.ttf", "upper": false }
+  },
+  "captionStyle": "keyword-stack",
+  "transitions": ["none", "leak", "none", "whip", "none", "zoom"],
+  "chrome": { "grid": false, "ticker": false, "brackets": false, "embers": false, "chapter": false },
+  "look": { "photoFilter": "saturate(1.06) contrast(1.04) brightness(1.04)", "photoDark": 0.28, "grain": 0.02, "vignette": 0.18, "bloom": 0.25, "halation": 0.08, "ca": 0 },
+  "punch": 0.05,
+  "music": { "mood": ["upbeat", "positive", "bright"], "energyMin": 3, "preferred": ["motivating", "what-about-action", "happy-home", "feel-alive", "sounds-good", "games-worldbeat"] },
+  "pacing": { "note": "Talking-head explainer pacing: one idea per scene (3–4 s), hard cuts, a light leak or whip only between sections. Information arrives as small glass cards: a checklist panel (PROBLEM / IMPORTANT ticks), numbered steps with cyan number dots and label pills, a spec card (cable size, wire, coating), a PRICE vs VALUE bar chart. End on a clean light card with the lion logo and the contact.", "preferTemplates": ["statement", "checklist", "steps", "stats", "price", "compare", "reveal", "gallery", "outro"] },
+  "notes": [
+    "Captions: one phrase at a time; lead-in words small white (Poppins Bold, as spoken), the starred key word giant cyan caps, the rest small under its right edge. Phrases without a starred word stay small. Star 1 word in every 3–5 words so most phrases have a hero word.",
+    "Colour: keep photos natural and bright (no B&W, no heavy grade); text readability comes from the soft drop shadow, not a dark overlay.",
+    "Cards and chips use the dark glass look with cyan accents (number dots, ticks, label pills).",
+    "Ending: the website reels end on a cream card with the lion, address and phone. Our rule wins: logo + phone/WhatsApp + Instagram + topgrills.in only, never the address or any city.",
+    "Not copied: the presenters' faces and footage (the factory has no talking head; the round face bubble over cut-aways needs the owner's own clips, see the clip-edit mode), their exact lines, the music.",
+    "Merged from 7 reels that share this look; reel 5 (condensed keyword font) is its own pack 2026-12-04-site-reel-5."
+  ]
+}

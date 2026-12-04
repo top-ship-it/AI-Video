@@ -99,6 +99,14 @@ Every template also takes `chapter` and `bg` (photo path or {src, dark, z0, z1, 
   Dashboard "Use for next reel" queues a reel job with that style.
 - Packs so far: `2026-11-25-bts-cinematic` (ref1: B&W, Playfair serif, warm beige, no chrome),
   `2026-11-25-condensed-bts-titles-ref2` (ref2: Bebas Neue caps, giant-word captions, glitch + flash, warm colour).
+- **Website house style (2026-12-04)**: the 8 Instagram reels on the topgrills.in home page (downloaded from
+  `topgrills.in/videos/reels/<id>.mp4` into `styles/2026-12-04-site-reel-1..8/`). They share one look, so they make 2 packs:
+  `2026-12-04-site-reel-1` (Poppins, 7 reels merged; the other folders have status `merged`) and `2026-12-04-site-reel-5`
+  (condensed Oswald). Look: bright natural photos, only the lion logo, hard cuts with a leak / whip / zoom between sections,
+  whoosh on cuts + pop on key words, and the new **`keyword-stack`** caption style (engine `tg-kit.ts`): small white lead-in
+  words, the starred key word huge in cyan→teal caps that blurs into focus, small trailing words under its right edge.
+  Not copied: presenters / footage (the round face bubble needs the owner's own clips), their lines, music, and the
+  address on their end card (our no-address / no-city rule wins). `keyword-stack` is also in the normal caption rotation.
 
 ## Nightly automation (Phase 6, done 2026-11-25)
 - Claude app scheduled task **top-grills-reel-factory** (Auto mode), cron `5 1,13 * * *`: 01:05 = main run, 13:05 =

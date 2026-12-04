@@ -1,0 +1,24 @@
+{
+  "id": "2026-12-04-site-reel-5",
+  "name": "Website house style: condensed cyan (Oswald)",
+  "source": "topgrills.in home-page reel 5 (factory/styles/2026-12-04-site-reel-5/reference.mp4)",
+  "summary": "The same Top Grills website look with a taller, condensed key word: small white lead-in words, the key word in tall condensed cyan caps (often placed high, above the subject's head), small trailing words below. Bright soft daylight interiors, a slow push-in, hard cuts, upbeat bed.",
+  "measured": { "cutsPerSecond": 0.3, "medianShot": 2.9, "brightness": 0.49, "saturation": 0.2, "contrast": 0.78, "motion": "smooth", "bpm": 138, "length": "39 s" },
+  "theme": { "ink": "#1C1D1F", "ink2": "#3A3B38", "graphite": "#63655F", "ash": "#A3A49C", "bone": "#F8F8F4", "signal": "#3AF6F6", "ember": "#1FB0C2" },
+  "fonts": {
+    "display": { "family": "Oswald", "file": "Oswald-VF.ttf", "upper": true },
+    "caption": { "family": "Oswald", "file": "Oswald-VF.ttf", "upper": false }
+  },
+  "captionStyle": "keyword-stack",
+  "transitions": ["none", "zoom", "none", "leak"],
+  "chrome": { "grid": false, "ticker": false, "brackets": false, "embers": false, "chapter": false },
+  "look": { "photoFilter": "saturate(1.04) contrast(1.03) brightness(1.05)", "photoDark": 0.32, "grain": 0.02, "vignette": 0.25, "bloom": 0.3, "halation": 0.1, "ca": 0 },
+  "punch": 0.06,
+  "music": { "mood": ["upbeat", "happy", "home"], "energyMin": 3, "preferred": ["happy-home", "happy-times", "goa-trance-mantra", "games-music"] },
+  "pacing": { "note": "Home-owner tips pacing: short statement scenes (2–3 s) built around one key word each (GHAR, FURNITURE, INTERIOR, BALCONY, BACHCHE, BEAUTIFUL), then a checklist or steps scene, then the outro.", "preferTemplates": ["statement", "checklist", "reveal", "gallery", "cards", "outro"] },
+  "notes": [
+    "Same caption rules as the Poppins pack (site-reel-1), only the font is condensed.",
+    "Ending: logo + phone/WhatsApp + Instagram + topgrills.in, never an address or city.",
+    "Not copied: the presenter, footage, exact lines or music."
+  ]
+}

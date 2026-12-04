@@ -114,7 +114,7 @@ Save style rules the user approves into this skill or `factory/brand/facts.json`
    `sheets/sheet_N.jpg` (every 0.5 s, timestamped) and `shots/shot_NN.jpg` (middle of every shot). Status needs-claude.
 2. Open the sheets and several shots with Read. Work out: title + caption fonts (pick the closest in
    `motion-as-code/app/public/fonts/extra/fonts.json`, or Archivo / Cormorant / Plex), caption look (closest of
-   orange-tile, glass-pill, underline, giant, typewriter, glow, bold-stroke, highlight, cascade + whether UPPERCASE), the colour grade (B&W? warm? teal?),
+   orange-tile, glass-pill, underline, giant, typewriter, glow, bold-stroke, highlight, cascade, keyword-stack + whether UPPERCASE), the colour grade (B&W? warm? teal?),
    which background extras fit (grid, ticker, brackets, embers, chapter labels), transitions (closest of sweep, iris,
    slats, flash, glitch, shutter, whip, zoom, leak, none) and energy (`punch`, grain, bloom, vignette).
 3. Write `factory/styles/<id>/style.json` like `factory/styles/2026-11-25-bts-cinematic/style.json`: id, name, source,

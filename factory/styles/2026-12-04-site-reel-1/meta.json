@@ -1,0 +1,34 @@
+{
+  "id": "2026-12-04-site-reel-1",
+  "name": "Website house style: cyan keyword (Poppins)",
+  "file": "factory/styles/2026-12-04-site-reel-1/reference.mp4",
+  "source": "https://topgrills.in/videos/reels/DgZcQDFiOh1.mp4",
+  "status": "ready",
+  "createdAt": "2026-12-04T06:22:27.000Z",
+  "updatedAt": "2026-12-04T06:28:03.569Z",
+  "sound": "130 BPM · energetic · music -18 dB · whoosh on 63% of cuts · whoosh accents · cuts on the beat",
+  "palette": [
+    "#353732",
+    "#97A19F",
+    "#5E645F",
+    "#C6C3BD",
+    "#7C837F",
+    "#F0EFE9"
+  ],
+  "pacing": "slow / few cuts (motion graphics or long takes)",
+  "motion": "smooth",
+  "sheets": [
+    "factory/styles/2026-12-04-site-reel-1/sheets/sheet_1.jpg",
+    "factory/styles/2026-12-04-site-reel-1/sheets/sheet_2.jpg"
+  ],
+  "previews": [
+    "factory/styles/2026-12-04-site-reel-1/preview/01-myth.jpg",
+    "factory/styles/2026-12-04-site-reel-1/preview/02-steps.jpg",
+    "factory/styles/2026-12-04-site-reel-1/preview/03-blueprint.jpg",
+    "factory/styles/2026-12-04-site-reel-1/preview/04-lines.jpg",
+    "factory/styles/2026-12-04-site-reel-1/preview/05-timeline.jpg",
+    "factory/styles/2026-12-04-site-reel-1/preview/06-outro.jpg"
+  ],
+  "previewReel": "2026-11-27-anchor-12kn",
+  "summary": "The Top Grills website reels: bright, natural-colour real footage (warehouse, balconies, flats), clean frame with only the small lion logo, and the signature three-level captions: small white lead-in words, the key word huge in cyan-to-teal Poppins caps that blurs into focus, small trailing words under its right edge. Talking-head pacing (a cut every ~3 s), whoosh on cuts and a pop on every key word over a bright upbeat bed."
+}

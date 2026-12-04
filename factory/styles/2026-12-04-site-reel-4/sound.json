@@ -1,0 +1,21 @@
+{
+  "duration": 45.58,
+  "bpm": 138,
+  "beatPhase": 0.05,
+  "energy": 0.71,
+  "feel": "energetic",
+  "musicLevelDb": -17,
+  "sfx": {
+    "perTenSeconds": 15.8,
+    "types": {
+      "whoosh": 28,
+      "impact": 11,
+      "pop": 33
+    },
+    "onCutsShare": 0.5,
+    "transitionSound": "pop",
+    "accentSound": "pop"
+  },
+  "beatCutShare": 0.4,
+  "beatSync": false
+}

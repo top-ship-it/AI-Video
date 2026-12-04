@@ -1,0 +1,27 @@
+{
+  "id": "2026-12-04-site-reel-3",
+  "name": "Website reel 3 (instagram.com/reel/DgR1zQ7iJpj)",
+  "file": "factory/styles/2026-12-04-site-reel-3/reference.mp4",
+  "source": "https://topgrills.in/videos/reels/DgR1zQ7iJpj.mp4",
+  "status": "merged",
+  "createdAt": "2026-12-04T06:22:42.000Z",
+  "updatedAt": "2026-12-04T06:24:05.751Z",
+  "sound": "88 BPM · steady · music -19 dB · impact on 60% of cuts · whoosh accents",
+  "palette": [
+    "#746367",
+    "#1B181B",
+    "#403A43",
+    "#ECECEE",
+    "#BDB9C2",
+    "#BB8F83"
+  ],
+  "pacing": "slow / few cuts (motion graphics or long takes)",
+  "motion": "lively",
+  "sheets": [
+    "factory/styles/2026-12-04-site-reel-3/sheets/sheet_1.jpg",
+    "factory/styles/2026-12-04-site-reel-3/sheets/sheet_2.jpg",
+    "factory/styles/2026-12-04-site-reel-3/sheets/sheet_3.jpg"
+  ],
+  "mergedInto": "2026-12-04-site-reel-1",
+  "note": "Same look as website reel 1: merged into that style pack (kept for reference)."
+}

@@ -1,0 +1,196 @@
+{
+  "video": "D:\\AI Video\\factory\\styles\\2026-12-04-site-reel-4\\reference.mp4",
+  "analysedAt": "2026-12-04T06:24:11.628Z",
+  "format": {
+    "width": 720,
+    "height": 1280,
+    "fps": 30,
+    "duration": 45.69,
+    "aspect": "vertical",
+    "hasAudio": true
+  },
+  "pacing": {
+    "cuts": 10,
+    "cutsPerSecond": 0.22,
+    "medianShot": 2.57,
+    "shortestShot": 1.3,
+    "longestShot": 12.1,
+    "cutTimes": [
+      4.8,
+      12.23,
+      14.5,
+      17.4,
+      19.13,
+      20.8,
+      22.1,
+      34.2,
+      36.77,
+      38.13
+    ],
+    "feel": "medium"
+  },
+  "color": {
+    "palette": [
+      {
+        "hex": "#989E9D",
+        "share": 0.165,
+        "lum": 0.62,
+        "sat": 0.04
+      },
+      {
+        "hex": "#ECF3F1",
+        "share": 0.138,
+        "lum": 0.95,
+        "sat": 0.03
+      },
+      {
+        "hex": "#AABBC0",
+        "share": 0.137,
+        "lum": 0.72,
+        "sat": 0.11
+      },
+      {
+        "hex": "#768085",
+        "share": 0.136,
+        "lum": 0.5,
+        "sat": 0.11
+      },
+      {
+        "hex": "#C2D8E5",
+        "share": 0.129,
+        "lum": 0.83,
+        "sat": 0.15
+      },
+      {
+        "hex": "#425260",
+        "share": 0.12,
+        "lum": 0.31,
+        "sat": 0.31
+      },
+      {
+        "hex": "#2E3236",
+        "share": 0.096,
+        "lum": 0.19,
+        "sat": 0.15
+      },
+      {
+        "hex": "#5E6365",
+        "share": 0.079,
+        "lum": 0.38,
+        "sat": 0.07
+      }
+    ],
+    "brightness": 0.59,
+    "darkShare": 0.05,
+    "saturation": 0.16,
+    "contrast": 0.75,
+    "accentCandidates": [],
+    "mood": "mid"
+  },
+  "motion": {
+    "mean": 0.034,
+    "p90": 0.073,
+    "still": 0.33,
+    "feel": "smooth"
+  },
+  "audio": {
+    "loudnessLufs": -14.1,
+    "bpm": 138,
+    "punchesPerSecond": 2.67,
+    "silenceShare": 0.06
+  },
+  "sound": {
+    "duration": 45.58,
+    "bpm": 138,
+    "beatPhase": 0.05,
+    "energy": 0.71,
+    "feel": "energetic",
+    "musicLevelDb": -17,
+    "sfx": {
+      "perTenSeconds": 15.8,
+      "types": {
+        "whoosh": 28,
+        "impact": 11,
+        "pop": 33
+      },
+      "onCutsShare": 0.5,
+      "transitionSound": "pop",
+      "accentSound": "pop"
+    },
+    "beatCutShare": 0.4,
+    "beatSync": false
+  },
+  "shots": [
+    {
+      "start": 0,
+      "end": 4.8,
+      "len": 4.8,
+      "frame": "shots/shot_01.jpg"
+    },
+    {
+      "start": 4.8,
+      "end": 12.23,
+      "len": 7.43,
+      "frame": "shots/shot_02.jpg"
+    },
+    {
+      "start": 12.23,
+      "end": 14.5,
+      "len": 2.27,
+      "frame": "shots/shot_03.jpg"
+    },
+    {
+      "start": 14.5,
+      "end": 17.4,
+      "len": 2.9,
+      "frame": "shots/shot_04.jpg"
+    },
+    {
+      "start": 17.4,
+      "end": 19.13,
+      "len": 1.73,
+      "frame": "shots/shot_05.jpg"
+    },
+    {
+      "start": 19.13,
+      "end": 20.8,
+      "len": 1.67,
+      "frame": "shots/shot_06.jpg"
+    },
+    {
+      "start": 20.8,
+      "end": 22.1,
+      "len": 1.3,
+      "frame": "shots/shot_07.jpg"
+    },
+    {
+      "start": 22.1,
+      "end": 34.2,
+      "len": 12.1,
+      "frame": "shots/shot_08.jpg"
+    },
+    {
+      "start": 34.2,
+      "end": 36.77,
+      "len": 2.57,
+      "frame": "shots/shot_09.jpg"
+    },
+    {
+      "start": 36.77,
+      "end": 38.13,
+      "len": 1.36,
+      "frame": "shots/shot_10.jpg"
+    },
+    {
+      "start": 38.13,
+      "end": 45.694708,
+      "len": 7.56,
+      "frame": "shots/shot_11.jpg"
+    }
+  ],
+  "sheets": [
+    "sheets/sheet_1.jpg",
+    "sheets/sheet_2.jpg"
+  ],
+  "sheetStep": 1
+}
