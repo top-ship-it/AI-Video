@@ -169,7 +169,7 @@ function RunSteps({ run }: { run: any }) {
 
 // ================================================================== REEL DETAIL / REVIEW
 export function ReelPage({ id, go }: { id: string; go: Go }) {
-  const { data: r, reload } = useApi<any>(`/reels/${id}`);
+  const { data: r, reload } = useApi<any>(`/reels/${id}`, 5000); // refresh: render progress and status change while you watch
   const toast = useToast(); const confirm = useConfirm();
   const [note, setNote] = useState('');
   const [modal, setModal] = useState<null | 'changes' | 'still'>(null);
@@ -194,7 +194,7 @@ export function ReelPage({ id, go }: { id: string; go: Go }) {
         </div>
         <div className="span2 stack" style={{ gap: 18 }}>
           {r.status === 'needs-voice' && <VoiceStep r={r} onDone={reload} />}
-          {['rendering', 'render-queued'].includes(r.status) && <ReelRender id={id} />}
+          {['rendering', 'render-queued'].includes(r.status) && <ReelRender id={id} r={r} />}
           {(['failed', 'invalid'].includes(r.status) && (r.error || r.problems?.length)) && <div className="card" style={{ borderColor: 'rgba(248,113,113,0.45)' }}>
             <h3><I.x /> {r.status === 'failed' ? `Failed at “${r.stage ?? '?'}”` : 'Needs fixing'}</h3>
             {r.error && <div className="note warn" style={{ marginBottom: 8 }}>{r.error}</div>}
@@ -248,10 +248,12 @@ export function ReelPage({ id, go }: { id: string; go: Go }) {
   );
 }
 /** On a reel's page while it renders: the live progress from the dashboard engine. */
-function ReelRender({ id }: { id: string }) {
+function ReelRender({ id, r }: { id: string; r: any }) {
   const { data } = useApi<any>('/engine', 4000);
   const cur = data?.current;
-  return <div className="card"><h3><I.film /> Final render</h3>{cur?.kind === 'render' && cur.reel === id ? <RenderProgress p={cur.progress} title="Rendering this reel" /> : <p className="muted" style={{ margin: 0 }}>Waiting for its turn: the dashboard renders one reel at a time.</p>}</div>;
+  // a render started outside the dashboard (Claude, the nightly run, the command line) writes its progress into the reel
+  const own = r?.renderProgress && Date.now() - Date.parse(r.renderProgress.at) < 120_000 ? r.renderProgress : null;
+  return <div className="card"><h3><I.film /> Final render</h3>{cur?.kind === 'render' && cur.reel === id ? <RenderProgress p={cur.progress} title="Rendering this reel" /> : own ? <RenderProgress p={own} title="Rendering this reel" /> : r?.status === 'rendering' ? <p className="muted" style={{ margin: 0 }}>Rendering: the frame count appears in a few seconds.</p> : <p className="muted" style={{ margin: 0 }}>Waiting for its turn: the dashboard renders one reel at a time.</p>}</div>;
 }
 const Line = ({ k, v }: { k: string; v: string }) => <div className="row between"><span className="muted">{k}</span><b>{v}</b></div>;
 

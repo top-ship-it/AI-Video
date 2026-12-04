@@ -29,8 +29,8 @@ const F = (...p) => path.join(ROOT, "factory", ...p);
 const APP = path.join(ROOT, "motion-as-code", "app");
 const BUN = process.env.BUN_EXE ?? "C:\\Users\\Manthan\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Oven-sh.Bun_Microsoft.Winget.Source_8wekyb3d8bbwe\\bun-windows-x64\\bun.exe";
 const PORT = Number(process.env.FACTORY_RENDER_PORT ?? 5195);
-const STAGES = ["script", "validate", "voice", "align", "data", "mix", "stills", "render", "export", "done"];
-const LABEL = { analyze: "Look at the clips", edit: "Edit plan (Claude)", script: "Script + spec", validate: "Check facts & spec", voice: "Voice", align: "Word timing", data: "Timing data", mix: "Music + SFX", stills: "QA stills", render: "Render", export: "Exports + caption", done: "Ready for review" };
+const STAGES = ["script", "validate", "images", "voice", "align", "data", "mix", "stills", "render", "export", "done"];
+const LABEL = { analyze: "Look at the clips", edit: "Edit plan (Claude)", script: "Script + spec", validate: "Check facts & spec", images: "AI images", voice: "Voice", align: "Word timing", data: "Timing data", mix: "Music + SFX", stills: "QA stills", render: "Render", export: "Exports + caption", done: "Ready for review" };
 
 // ------------------------------------------------------------------ small helpers
 const readJson = (p, fb) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return fb; } };
@@ -102,7 +102,7 @@ function run(id, cmd, argv, opts = {}) {
     log(id, `$ ${path.basename(cmd)} ${argv.join(" ")}`);
     const p = spawn(cmd, argv, { cwd: opts.cwd ?? ROOT, env: { ...process.env, ...(opts.env ?? {}) }, windowsHide: true });
     let out = "";
-    const onData = (d) => { const s = d.toString(); out += s; if (id) fs.appendFileSync(path.join(reelDir(id), "run.log"), s.replace(/\r(?!\n)/g, "\n")); };
+    const onData = (d) => { const s = d.toString(); out += s; opts.onData?.(s); if (id) fs.appendFileSync(path.join(reelDir(id), "run.log"), s.replace(/\r(?!\n)/g, "\n")); };
     p.stdout.on("data", onData); p.stderr.on("data", onData);
     p.on("close", (code) => resolve({ code, out }));
     p.on("error", (e) => resolve({ code: -1, out: String(e) }));
@@ -297,7 +297,21 @@ function validate(id) {
       for (const [k, w] of cues) if (typeof w === "string" && w && !inScene(w)) errors.push(`scene ${i + 1} (${s.plate}): ${k} = "${w}" is not spoken during this scene`);
       const photos = JSON.stringify(s.params ?? {}).match(/"tg\/[^"]+\.(?:jpe?g|png)"/g) ?? [];
       for (const ph of photos) if (!fs.existsSync(path.join(APP, "public", ph.slice(1, -1)))) errors.push(`scene ${i + 1}: photo ${ph} does not exist`);
+      // AI images: gen/<this reel>/<name>.jpg, each with a prompt in spec.images
+      for (const g of JSON.stringify(s.params ?? {}).match(/"gen\/[^"]+"/g) ?? []) {
+        const m = g.slice(1, -1).match(/^gen\/([^/]+)\/([a-z0-9-]+)\.jpg$/);
+        if (!m || m[1] !== id) errors.push(`scene ${i + 1}: AI image ${g} must be "gen/${id}/<name>.jpg"`);
+        else if (!spec.images?.[m[2]]) errors.push(`scene ${i + 1}: AI image "${m[2]}" has no prompt in spec.images`);
+      }
     });
+    // the same real photos again and again bore viewers: a photo used in 2 of the last 4 reels is not allowed
+    const recentTexts = fs.readdirSync(F("reels")).filter((d) => !d.startsWith("_") && d !== id).sort().reverse().slice(0, 4)
+      .map((d) => { try { return fs.readFileSync(path.join(reelDir(d), "spec.json"), "utf8"); } catch { return ""; } });
+    const mine = [...new Set(JSON.stringify(spec.scenes ?? []).match(/tg\/[a-z0-9-]+\.(?:jpe?g|png)/g) ?? [])].filter((p) => p !== "tg/logo.png");
+    const tired = mine.filter((p) => recentTexts.filter((t) => t.includes(`"${p}"`)).length >= 2);
+    if (tired.length) (flag("force") ? warnings : errors).push(`photos used in 2+ of the last 4 reels: ${tired.join(", ")}. Use an AI image (spec.images) or an infographic scene instead`);
+    const imgs = Object.keys(spec.images ?? {}).length, maxImgs = settings().images?.maxPerReel ?? 6;
+    if (imgs > maxImgs) errors.push(`${imgs} AI images: at most ${maxImgs} per reel (settings images.maxPerReel)`);
   }
   // ---- the editor's choices: known styles, a camera, sync points, big moments, key words
   if (spec.captionStyle && !CAPTIONS.includes(spec.captionStyle) && !spec.style) errors.push(`unknown captionStyle "${spec.captionStyle}" (use one of: ${CAPTIONS.join(", ")})`);
@@ -423,6 +437,34 @@ const STAGE_FN = {
     setMeta(id, { problems: [], warnings: r.warnings });
     return { note: `${r.words} words, ${r.scenes} scenes${r.warnings.length ? `, ${r.warnings.length} warnings` : ""}` };
   },
+  /** AI images the spec asks for (spec.images: name → prompt, used as gen/<reel>/<name>.jpg). Without a key, or when
+   *  one fails, the least-used real photo takes its place, so a reel never stops for an image. */
+  async images(id) {
+    const p = path.join(reelDir(id), "spec.json"), spec = readJson(p, {});
+    const want = Object.entries(spec.images ?? {});
+    if (!want.length) return { note: "no AI images" };
+    const made = [], fell = [];
+    let noKey = settings().images?.enabled === false;
+    for (const [name, prompt] of want) {
+      const rel = `gen/${id}/${name}.jpg`, file = path.join(APP, "public", rel);
+      if (fs.existsSync(file)) { made.push(name); continue; }
+      if (!noKey) {
+        const r = await run(id, "node", ["scripts/gen_image.mjs", "--prompt", String(prompt), "--out", file, "--reel", id]);
+        if (r.code === 0 && fs.existsSync(file)) { made.push(name); continue; }
+        if (r.code === 2) noKey = true;
+      }
+      fell.push(name);
+    }
+    if (fell.length) { // swap each missing image for a real photo this reel does not use yet, least used first
+      let text = JSON.stringify(spec);
+      const free = photosByUse(readJson(F("templates", "catalog.json"), { photos: [] }).photos ?? []).filter((x) => !text.includes(`"${x.src}"`));
+      for (const [k, name] of fell.entries()) { const ph = free[k % Math.max(1, free.length)]?.src ?? "tg/view.jpg"; text = text.split(`"gen/${id}/${name}.jpg"`).join(`"${ph}"`); }
+      const next = JSON.parse(text); for (const name of fell) delete next.images[name];
+      writeJson(p, next);
+      log(id, `warning: ${fell.length} AI image(s) replaced by real photos (${noKey ? "AI images are off or no image service could be used" : "the image service failed"}): ${fell.join(", ")}`);
+    }
+    return { note: `${made.length} AI image(s)${fell.length ? `, ${fell.length} replaced by photos` : ""}` };
+  },
   async voice(id) {
     const dir = reelDir(id);
     if (fs.existsSync(path.join(dir, "voice.mp3")) || fs.existsSync(path.join(dir, "voice.wav"))) return { note: "voice file present" };
@@ -537,7 +579,18 @@ const STAGE_FN = {
     for (let attempt = 1; attempt <= 3; attempt++) {
       try { fs.rmSync(fresh, { force: true }); } catch {}
       // render into master.new.mp4: the old master is replaced only when the new one is complete
-      r = await run(id, BUN, ["scripts/render.ts", "video", "--url", url, "--workers", "1", ...extra, "--out", fresh], { cwd: APP });
+      // live frame count + time left for the dashboard (the render prints "780/2680 frames  1.1 fps  eta 1683s")
+      let lastNote = 0;
+      const onData = (s) => {
+        const m = [...s.matchAll(/(\d+)\/(\d+) frames[^\n\r]*?eta (\d+)s/g)].pop();
+        if (!m || Date.now() - lastNote < 5000) return;
+        lastNote = Date.now();
+        const [done, all, eta] = [Number(m[1]), Number(m[2]), Number(m[3])];
+        step("render", "running", `${Math.round((100 * done) / all)}% · ${done}/${all} frames · about ${Math.max(1, Math.round(eta / 60))} min left`);
+        const fps = Number(s.match(/([\d.]+) fps/)?.[1] ?? 0);
+        setMeta(id, { renderProgress: { stage: "Rendering", frames: done, total: all, etaSec: eta, fps, at: now() } });
+      };
+      r = await run(id, BUN, ["scripts/render.ts", "video", "--url", url, "--workers", "1", ...extra, "--out", fresh], { cwd: APP, onData });
       if (/SCENE ERRORS/.test(r.out)) { try { fs.rmSync(fresh, { force: true }); } catch {} throw new Error(`a scene failed to load: ${(r.out.split("SCENE ERRORS:")[1] ?? "").trim().split("\n")[0]}`); }
       if (r.code === 0 && fs.existsSync(fresh)) { fs.renameSync(fresh, master); break; }
       // GPU resets, and the browser connection dropping when the laptop slept, are transient: try again
@@ -988,6 +1041,28 @@ function cmdNew() {
   return { reel: id, status: "needs-script", brief: `factory/reels/${id}/brief.md`, recipe };
 }
 
+/** How to keep every reel's pictures fresh: AI images made for this script + infographic scenes, few real photos. */
+function imagesBriefBlock(id) {
+  const on = settings().images?.enabled !== false, max = settings().images?.maxPerReel ?? 6;
+  return `## Fresh pictures for every reel (owner, 4 Dec 2026: "not the same images again and again")
+Only a few real photos exist, so **at most 2–3 real photos per reel**, and never a photo used in 2 of the last 4 reels
+(the check stops the reel). Fill the other scenes with:
+1. **Infographic scenes drawn in code** (no photo needed, always new): \`stats\`, \`gauge\` (430 kgf), \`seal\` (7 years),
+   \`steps\`, \`timeline\`, \`compare\`, \`myth\`, \`blueprint\`, \`checklist\`, \`chat\`, \`price\`, and any infographic template
+   in factory/templates/catalog.json. Turn the script's own points (worries, numbers, steps, before/after) into them.
+   Give them \`"bg": "none"\`: a drawn background (theme gradient, slow light, thin glinting cable lines) instead of
+   a photo. Without \`bg\` a template falls back to its default photo, which is the repetition to avoid.
+${on ? `2. **AI images made for this script** (up to ${max}): add \`"images": { "<name>": "<prompt>" }\` to spec.json and use them as
+   \`"gen/${id}/<name>.jpg"\` in \`bg\`, \`photo\`, \`card\` or \`photos[]\`. Names: lowercase-with-dashes. The factory makes them
+   (9:16, photo-real) before the voice step. Good prompts describe ONE clear moment from the script, in English:
+   who, where, light, mood, camera ("a Gujarati mother in a kitchen glancing towards an open balcony door, toddler's
+   toys on the floor, warm evening light, medium shot"). Use them for **story and mood**: people, homes, festivals
+   (Diwali diyas, Uttarayan kites, Holi), pigeons, monsoon, a city view, decor.
+   **Never** let an AI image pretend to be the product or a real installation: no "invisible grill" close-ups, no cable
+   details, no "our work" (AI gets the cables wrong, and it would mislead). Product proof stays real photos or
+   infographics. No text, logos or brand names in prompts (the image has no words; titles come from the scene).` : "2. AI images are switched off (settings images.enabled): use infographic scenes instead of photos."}`;
+}
+
 /** Catalogue photos, least used in the recent reels first (so reels don't keep showing the same photos). */
 function photosByUse(photos) {
   const specs = fs.readdirSync(F("reels")).filter((d) => !d.startsWith("_")).sort().reverse().slice(0, 14)
@@ -1081,6 +1156,8 @@ ${plan}
 
 ## Photos you can use (\`bg\`, \`photo\`, \`card\`, \`photos[]\`, \`thumb\`): least used recently first, prefer the top ones
 ${photosByUse(cat.photos).map((p) => `- \`${p.src}\`: ${p.shows}${p.uses ? ` (in ${p.uses} recent reel${p.uses > 1 ? "s" : ""})` : " (not used recently)"}`).join("\n")}
+
+${imagesBriefBlock(id)}
 
 ## Voice: write it so nobody can tell it is AI
 ${voiceBriefBlock(r)}

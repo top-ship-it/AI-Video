@@ -888,8 +888,9 @@
         "warrantyYears",
         "cableGapInches"
       ],
-      "status": "new",
-      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice."
+      "status": "used",
+      "note": "Style only: the owner's recording says 400 kg (say ચારસો ત્રીસ kgf per line), so a new script is written in the same style with confirmed facts only and voiced by the Gujarati library voice.",
+      "usedOn": "2026-12-04"
     },
     {
       "id": "gu-hichko-swing",
@@ -1058,7 +1059,8 @@
         "breakingLoadKgfPerLine",
         "warrantyYears"
       ],
-      "status": "new"
+      "status": "used",
+      "usedOn": "2026-12-04"
     },
     {
       "id": "gu-nri-rental",

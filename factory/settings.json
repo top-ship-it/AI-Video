@@ -98,5 +98,11 @@
       "hinglish",
       "gujarati"
     ]
+  },
+  "images": {
+    "enabled": true,
+    "provider": "auto",
+    "model": "gemini-2.5-flash-image",
+    "maxPerReel": 6
   }
 }

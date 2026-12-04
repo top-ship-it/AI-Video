@@ -102,6 +102,7 @@ const KNOWN: Record<string, { label: string; help: string; testable?: boolean }>
   INSTAGRAM_ACCESS_TOKEN: { label: 'Instagram access token', help: 'From Meta for Developers (Instagram API). Lets the factory check your account (and post, later). Never your Instagram password.', testable: true },
   INSTAGRAM_BUSINESS_ID: { label: 'Instagram account ID', help: 'The numeric ID of your Instagram professional (Business / Creator) account.' },
   DATABASE_URL: { label: 'Database address (PostgreSQL, optional)', help: 'Leave empty to keep the activity database in a file on this laptop (factory/data/factory.db). For a VPS: postgres://user:password@host:5432/reelfactory?sslmode=require. See factory/DATABASE.md.' },
+  GEMINI_API_KEY: { label: 'Google Gemini API key (AI images)', help: 'aistudio.google.com → Get API key. Sharper AI images for reels (pay per image, a few rupees each). Without it, a free image service (lower quality) makes them.', testable: true },
   PEXELS_API_KEY: { label: 'Pexels API key', help: 'pexels.com/api: free stock photos and videos.' },
   PIXABAY_API_KEY: { label: 'Pixabay API key', help: 'pixabay.com/api/docs: free photos, videos and music.' },
   FREESOUND_API_KEY: { label: 'Freesound API key', help: 'freesound.org/apiv2/apply: sound effects.' },
@@ -116,6 +117,13 @@ async function testKey(name: string) {
       if (!r.ok) return { ok: false, error: r.status === 401 ? 'Key rejected by Anthropic (401)' : `Anthropic answered ${r.status}` };
       const j: any = await r.json();
       return { ok: true, text: `Key works · ${j.data?.length ?? 0} models available` };
+    }
+    if (name === 'GEMINI_API_KEY') {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': v } });
+      const j: any = await r.json().catch(() => ({}));
+      if (!r.ok) return { ok: false, error: j.error?.message ? `Google: ${j.error.message}` : `Google answered ${r.status}` };
+      const img = (j.models ?? []).filter((m: any) => /image/i.test(m.name)).length;
+      return { ok: true, text: `Key works · ${img} image model${img === 1 ? '' : 's'} available` };
     }
     if (name === 'INSTAGRAM_ACCESS_TOKEN') {
       const id = getEnv('INSTAGRAM_BUSINESS_ID');

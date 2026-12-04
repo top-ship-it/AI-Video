@@ -55,7 +55,13 @@ Look at `factory/templates/catalog.json` for every template's params and a worki
 - Copy the recipe's look into spec.json: either `"style": "<pack>"`, or `"fontPair": "<id>", "look": "<id>"` (ids in
   scripts/variety.mjs FONT_PAIRS / LOOKS). Wide fonts (unbounded-caps, syne-inter, bricolage-inter) need shorter
   lines: check the stills for text that runs off the screen and shorten it, or switch to fontPair "base".
-- Use the photos at the top of the brief's photo list first (least used recently).
+- **Fresh pictures every reel** (owner, 4 Dec 2026: "not the same images again and again"): at most 2–3 real photos,
+  none used in 2 of the last 4 reels (validate stops it). Infographic scenes get `"bg": "none"` (drawn background).
+  Story/mood scenes get AI images: `"images": {"<name>": "<English prompt>"}` in spec.json, used as
+  `gen/<reel-id>/<name>.jpg`; the `images` stage makes them (Gemini with GEMINI_API_KEY, else the free Pollinations
+  service, else a real photo). Prompts: one clear moment, people seen from behind or hands (free models draw faces
+  badly), never the product or an installation (proof stays real photos / infographics), no text or logos.
+  Look at the AI images in the stills; regenerate a bad one (delete the file, change the prompt, `continue --from images`).
 - **Edit plan first** (`## Edit plan` in script.md, one numbered line per scene): purpose · grade · transition ·
   sound moment · why. Then build the spec from it. Grades per scene with `params.grade` (natural, vivid, warm, golden,
   cool, muted, cinematic, fresh, dramatic, sunset, mono, noir, "style"); colour is the default. A style pack's black-and-white look is an ACCENT for at
@@ -86,7 +92,7 @@ Look at `factory/templates/catalog.json` for every template's params and a worki
 reel's plan). Rules the validator enforces:
 - scene 1 has no `cue`; every later scene has `cue` = the first words of the line where it starts (in order).
 - every `at` word (and every list item's `at`) must be spoken **inside that scene**; prefer distinctive words.
-- photos only from the catalog's `photos`; last scene = `outro` (contact block is filled from brand facts).
+- real photos only from the catalog's `photos` (AI images from spec.images); last scene = `outro` (contact block is filled from brand facts).
 - A scene should last ≥ 2.5 s; the outro needs ≥ 2 lines of voice (logo, tagline, phone, Instagram, website).
 - Something must land on the scene's **first** spoken words: give the first item / title an `at` word from the cue
   line's first 2–3 words (lesson from reel 2026-11-26: "Aam taur par do grade milte hain" showed an empty frame for
