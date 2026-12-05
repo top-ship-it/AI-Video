@@ -16,19 +16,28 @@ const V = { topicCooldownDays: 30, maxOverlapWithRecent: 0.5, recentWindow: 14, 
 
 export const THEMES = ["ink-signal", "royal-gold", "blueprint", "crimson", "emerald", "violet-neon"];
 export const CAPTIONS = ["orange-tile", "glass-pill", "underline", "giant", "typewriter", "glow", "bold-stroke", "highlight", "cascade", "keyword-stack"];
+// what new reels rotate through (owner, 4 Dec 2026: "captions with modern look and render effects", as in the Top Grills
+// website reels): the website's keyword stack first and most often, then the other modern styles. The older ones
+// (orange-tile, glass-pill, underline, typewriter) still work when a spec or style pack asks for them.
+export const MODERN_CAPTIONS = ["keyword-stack", "glow", "keyword-stack", "cascade", "highlight", "keyword-stack", "bold-stroke", "giant"];
 export const TRANSITIONS = ["sweep", "iris", "slats", "flash", "glitch", "shutter", "whip", "zoom", "leak"];
 export const FORMATS = ["explainer", "myth-fact", "tips", "countdown", "compare", "story", "process", "qa"];
 // Scene plans per format (template names). The script writer fills texts and cue words.
+// Starting ideas only: the brief tells Claude to give every beat of the script the scene that shows it (owner,
+// 4 Dec 2026: "motion graphics suited to the script"). Every plan has an `icons` scene or gets one by a swap.
 export const PLANS = {
-  explainer: ["hook", "blueprint", "rope", "gauge", "lines", "reveal", "cards", "outro"],
+  explainer: ["hook", "icons", "blueprint", "rope", "gauge", "lines", "reveal", "outro"],
   "myth-fact": ["statement", "myth", "stats", "compare", "gallery", "outro"],
-  tips: ["statement", "checklist", "stats", "cards", "reveal", "outro"],
+  tips: ["statement", "icons", "checklist", "stats", "reveal", "outro"],
   countdown: ["hook", "stats", "gauge", "timeline", "seal", "outro"],
   compare: ["statement", "compare", "rope", "stats", "reveal", "outro"],
-  story: ["statement", "gallery", "chat", "steps", "seal", "outro"],
-  process: ["hook", "steps", "blueprint", "lines", "timeline", "outro"],
+  story: ["statement", "icons", "chat", "steps", "seal", "outro"],
+  process: ["hook", "icons", "steps", "blueprint", "timeline", "outro"],
   qa: ["chat", "statement", "stats", "checklist", "price", "outro"], // "hubs" not in rotation (needs a real city list)
 };
+/** Templates that only work with photos, and the drawn ones that replace them in motion-graphics-only reels. */
+export const PHOTO_PLATES = ["reveal", "gallery"];
+const DRAWN_SWAPS = ["icons", "seal", "checklist", "timeline", "price", "stats", "steps"];
 // Font pairs (files in motion-as-code/app/public/fonts/extra). "base" = the engine's own Archivo.
 const fp = (family, file, extra = {}) => ({ family, file, ...extra });
 export const FONT_PAIRS = {
@@ -82,10 +91,11 @@ export function stylePacks() {
 }
 const HOOK_FOR_TOPIC = { question: "hook", number: "stats", myth: "myth", "stop-scroll": "statement", story: "statement", list: "checklist" };
 
+const readJ = (f, d) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return d; } };
 function recentSpecs() {
   const dir = path.join(ROOT, "reels");
   return fs.readdirSync(dir).filter((d) => !d.startsWith("_") && fs.existsSync(path.join(dir, d, "spec.json")))
-    .map((d) => ({ id: d, spec: JSON.parse(fs.readFileSync(path.join(dir, d, "spec.json"), "utf8")), meta: fs.existsSync(path.join(dir, d, "meta.json")) ? JSON.parse(fs.readFileSync(path.join(dir, d, "meta.json"), "utf8")) : {} }))
+    .map((d) => ({ id: d, spec: readJ(path.join(dir, d, "spec.json"), {}), meta: readJ(path.join(dir, d, "meta.json"), {}) }))
     .filter((r) => r.meta.status !== "rejected" && r.meta.kind !== "clips" && Array.isArray(r.spec.scenes)) // clip edits have no scenes / recipe
     .sort((a, b) => b.id.localeCompare(a.id))
     .slice(0, V.recentWindow);
@@ -120,6 +130,37 @@ const leastUsed = (options, use, rand) => {
   return best[Math.floor(rand() * best.length)];
 };
 
+// Topic mix (owner, 5 Dec 2026: "why are all scripts for festivals only? there should be more topics for customer
+// attraction, not only festivals and child topics"). Every topic belongs to a group: "story" (Gujarati home life,
+// festivals), "child" (child & pet safety) or "buyer" (price, proof, myths, quality, comparisons, how it works).
+// At least every other reel is a buyer topic, and story + child together take at most 2 of the last 4 reels.
+// Festival topics carry a season ["MM-DD", "MM-DD"] and are only picked inside it (no Holi reel in December).
+export const topicGroup = (t) => (["story", "child", "buyer"].includes(t?.group) ? t.group : /home life/i.test(t?.category ?? "") ? "story" : /child|pet/i.test(t?.category ?? "") ? "child" : "buyer");
+export function inSeason(t, date = new Date()) {
+  if (!Array.isArray(t?.season) || t.season.length !== 2) return true;
+  const md = `${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  const [a, b] = t.season;
+  return a <= b ? md >= a && md <= b : md >= a || md <= b; // a season may run over New Year (Uttarayan)
+}
+/** The groups of the last reels (motion, clip and Flow reels alike), newest first. */
+export function recentGroups(topics, n = 4) {
+  const dir = path.join(ROOT, "reels");
+  const read = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return {}; } };
+  const made = (d, m) => Date.parse(m.createdAt ?? m.statusHistory?.[0]?.at ?? "") || fs.statSync(path.join(dir, d)).mtimeMs;
+  return fs.readdirSync(dir).filter((d) => !d.startsWith("_"))
+    .map((d) => { const m = read(path.join(dir, d, "meta.json")); return { m, r: read(path.join(dir, d, "recipe.json")), at: made(d, m) }; })
+    .sort((x, y) => y.at - x.at)
+    .filter((x) => x.m.status !== "rejected")
+    .map((x) => topics.find((t) => t.id === (x.r.topic ?? x.m.topic ?? x.m.request?.topic)))
+    .filter(Boolean).slice(0, n).map(topicGroup);
+}
+/** Which group the next reel must come from, or null when any group is fine. */
+export function nextGroupRule(groups) {
+  if (!groups.length) return null;
+  const life = groups.filter((g) => g !== "buyer").length;
+  return groups[0] !== "buyer" || life >= 2 ? "buyer" : null;
+}
+
 export function suggest(seed = Date.now(), lang = null) {
   const rand = rng(seed);
   const recent = recentSpecs();
@@ -127,24 +168,44 @@ export function suggest(seed = Date.now(), lang = null) {
   const music = JSON.parse(fs.readFileSync(path.join(ROOT, "music", "library.json"), "utf8")).tracks.filter((t) => t.enabled !== false && fs.existsSync(path.join(ROOT, "..", t.file)));
   const now = Date.now();
   // a topic with a language (e.g. the owner's Gujarati voiceovers) only goes to reels in that language
-  const fresh = topicsDoc.topics.filter((t) => t.status !== "off" && (!lang || !t.language || t.language === lang) && (!t.usedOn || (now - Date.parse(t.usedOn)) / 864e5 >= V.topicCooldownDays));
+  const reelsDir = path.join(ROOT, "reels");
+  const busyTopics = new Set(fs.readdirSync(reelsDir).filter((d) => !d.startsWith("_")).flatMap((d) => {
+    const m = readJ(path.join(reelsDir, d, "meta.json"), {}), r = readJ(path.join(reelsDir, d, "recipe.json"), {});
+    const at = Date.parse(m.createdAt ?? "") || fs.statSync(path.join(reelsDir, d)).mtimeMs;
+    return m.status !== "rejected" && (now - at) / 864e5 < V.topicCooldownDays ? [r.topic, m.request?.topic, m.topic].filter(Boolean) : [];
+  }));
+  const fresh = topicsDoc.topics.filter((t) => t.status !== "off" && inSeason(t) && !busyTopics.has(t.id) && (!lang || !t.language || t.language === lang) && (!t.usedOn || (now - Date.parse(t.usedOn)) / 864e5 >= V.topicCooldownDays));
   const pinned = fresh.filter((t) => t.status === "pinned");
   const catUse = usage(recent, (s) => topicsDoc.topics.find((t) => t.id === s.topic)?.category ?? "");
   // topics made for this language (the owner's recorded voiceovers) come first, then the least-used category
   const own = (t) => (lang && t.language === lang ? 0 : 1);
-  const pool = pinned.length ? pinned : fresh.filter((t) => t.status === "new").sort((a, b) => own(a) - own(b) || (catUse[a.category] ?? 0) - (catUse[b.category] ?? 0));
-  const topic = pool[0] ?? fresh[0];
+  // the owner's own recordings (used exactly as recorded) go first inside a group, so ElevenLabs makes fewer voices
+  const rec = (t) => (t.voiceover?.audio && t.voiceover.useAudio !== false && fs.existsSync(path.join(ROOT, "..", t.voiceover.audio)) ? 0 : 1);
+  // the mix comes first (buyer topics at least every other reel), then the least-used category, then the owner's
+  // recordings and this language's own topics (they still go first inside a group, so ElevenLabs is used less)
+  const must = nextGroupRule(recentGroups(topicsDoc.topics));
+  // never-used topics first; once they run out, topics whose cooldown has passed come back
+  const fresh2 = fresh.filter((t) => t.status === "new").length ? fresh.filter((t) => t.status === "new") : fresh.filter((t) => t.status !== "pinned");
+  const inGroup = must ? fresh2.filter((t) => topicGroup(t) === must) : fresh2;
+  const gUse = usage(recent, (s) => topicGroup(topicsDoc.topics.find((t) => t.id === s.topic)));
+  const pool = pinned.length ? pinned : (inGroup.length ? inGroup : fresh2).sort((a, b) => (catUse[a.category] ?? 0) - (catUse[b.category] ?? 0) || (gUse[topicGroup(a)] ?? 0) - (gUse[topicGroup(b)] ?? 0) || rec(a) - rec(b) || own(a) - own(b));
+  const topic = pool[0];
   if (!topic) throw new Error("No fresh topics left: add topics or lower topicCooldownDays");
 
   const theme = leastUsed(THEMES, usage(recent, (s) => s.theme), rand);
-  const captionStyle = leastUsed(CAPTIONS, usage(recent, (s) => s.captionStyle ?? "orange-tile"), rand);
+  const capUse = usage(recent, (s) => s.captionStyle ?? "orange-tile"), capW = {};
+  for (const c of MODERN_CAPTIONS) capW[c] = (capW[c] ?? 0) + 1; // keyword-stack is listed 3x: it may be used 3x as often
+  const captionStyle = leastUsed(Object.keys(capW), Object.fromEntries(Object.keys(capW).map((c) => [c, (capUse[c] ?? 0) / capW[c]])), rand);
   const tUse = usage(recent, (s) => transitionsOf(s));
   const transitions = [...TRANSITIONS].sort((a, b) => (tUse[a] ?? 0) - (tUse[b] ?? 0) || rand() - 0.5).slice(0, 3);
   const mUse = musicUse(); // motion reels and clip edits
   let track = music.slice().sort((a, b) => (mUse[path.basename(a.file)] ?? 0) - (mUse[path.basename(b.file)] ?? 0) || rand() - 0.5)[0];
   const format = leastUsed(FORMATS, usage(recent, (s) => s.format ?? ""), rand);
-  // a style pack (learned from your reference reels) about every third reel; otherwise a font pair + look
-  const style = leastUsed(["none", ...stylePacks()], usage(recent, (s) => s.style ?? "none"), rand);
+  // a style pack learned from the owner's reference reels on most reels; the Top Grills website packs (site-reel-*)
+  // count double (owner, 4 Dec 2026: "learn from the reference reels"), otherwise a font pair + look
+  const sUse = usage(recent, (s) => s.style ?? "none"), sW = (x) => (/site-reel/.test(x) ? 2 : 1);
+  const packs = ["none", ...stylePacks()];
+  const style = leastUsed(packs, Object.fromEntries(packs.map((x) => [x, (sUse[x] ?? 0) / sW(x)])), rand);
   if (style !== "none") track = musicFor(style, music, mUse) ?? track; // the track that sounds most like the reference
   const fontPair = leastUsed(Object.keys(FONT_PAIRS), usage(recent, (s) => s.fontPair ?? "base"), rand);
   const look = leastUsed(Object.keys(LOOKS), usage(recent, (s) => (typeof s.look === "string" ? s.look : "clean")), rand);
@@ -155,6 +216,9 @@ export function suggest(seed = Date.now(), lang = null) {
     if (at > 0) plan.splice(at, 1); // move it to the front instead of using it twice
     plan[0] = opener;
   }
+  // motion-graphics-only reels (settings.visuals, owner 4 Dec 2026): no photo templates; swap each for a drawn one
+  if ((settings.visuals ?? "mixed") === "motion-graphics")
+    plan.forEach((t, i) => { if (PHOTO_PLATES.includes(t)) plan[i] = DRAWN_SWAPS.find((d) => !plan.includes(d)) ?? "stats"; });
 
   const recipe = { topic: topic.id, topicTitle: topic.title, angle: topic.angle, category: topic.category, hook: topic.hook, format, theme, captionStyle, transitions, music: track.file, musicTitle: track.title, scenes: plan,
     ...(style !== "none" ? { style } : { fontPair, look }) };

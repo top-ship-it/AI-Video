@@ -349,6 +349,9 @@ export async function startClaude(trigger = 'manual'): Promise<Run> {
     if (st.loggedIn === false) throw new Error('Claude Code is not logged in. Log in first (see the Claude card).');
     if (st.usesApiKey) throw new Error('Claude Code is logged in with an API key. Choose "Claude API key" on the Claude engine page, or log in with your Claude account.');
   }
+  // checked again after the login check's await: another start (or the render worker) may have begun meanwhile;
+  // from here to `current = …` everything is synchronous, so two runs can no longer start at once
+  if (current) throw new Error(`Already running: ${current.run.kind === 'claude' ? 'Claude' : `render of ${current.run.reel}`}. Wait or press Stop.`);
   const prompt = fs.readFileSync(F('prompts', 'factory-run.md'), 'utf8');
   const { allowed, denied } = toolRules();
   const model = settings().engine?.model;

@@ -11,6 +11,7 @@ import * as auth from './auth';
 import { logUsage } from '../../scripts/usage_log.mjs';
 import { logsApi } from './logs';
 import { musicUse } from '../../scripts/variety.mjs';
+import { omniCost, OMNI_DEFAULTS } from '../omni.mjs';
 import { dbStatus, startDbSync, syncDb } from './db';
 import { cancelLogin, claudeStatus, engineState, feed, loginState, logout, pauseFactory, resumeFactory, startClaude, startLogin, startRender, stopRun, submitLoginCode } from './engine';
 
@@ -24,6 +25,19 @@ const ORIGINS = new Set([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`]
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
 const bad = (msg: string, status = 400) => json({ error: msg }, status);
 const readJson = <T = any>(p: string, fallback: T): T => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return fallback; } };
+/** Queue files, oldest first. A "New reel" job whose reel has moved past the script (or was deleted) is finished:
+ *  its file is removed so it stops showing as "Writing script" forever (owner, 5 Dec 2026). */
+function queueFiles(): string[] {
+  if (!fs.existsSync(F('queue'))) return [];
+  return fs.readdirSync(F('queue')).filter((f) => f.endsWith('.json')).sort().filter((f) => {
+    const j = readJson<any>(F('queue', f), {});
+    if (j.type === 'reel' && j.reel && j.status === 'needs-script') {
+      const st = readJson<any>(F('reels', j.reel, 'meta.json'), null)?.status;
+      if (!st || st !== 'needs-script') { try { fs.unlinkSync(F('queue', f)); } catch {} return false; }
+    }
+    return true;
+  });
+}
 function writeJson(p: string, data: unknown) {
   fs.mkdirSync(path.dirname(p), { recursive: true });
   const tmp = `${p}.tmp`;
@@ -73,6 +87,21 @@ const slug = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]
 const nowIso = () => new Date().toISOString();
 const safeId = (id: string) => /^[a-z0-9][a-z0-9-]{0,80}$/.test(id);
 
+// ------------------------------------------------------------------ Flow reels
+const flowAutoRunning = new Set<string>();
+/** flow.json plus what making the remaining clips automatically would cost. */
+const flowAutoAlive = (f: any) => { const pid = f?.auto?.pid; if (!pid) return false; try { process.kill(pid, 0); return true; } catch (e) { return (e as any).code === 'EPERM'; } };
+function flowSummary(d: string) {
+  const f = readJson<any>(path.join(d, 'flow.json'), null); if (!f) return null;
+  const cfg = { ...OMNI_DEFAULTS, ...(readJson<any>(F('settings.json'), {}).flowAuto ?? {}) };
+  const cdir = path.join(d, 'clips'), files = fs.existsSync(cdir) ? fs.readdirSync(cdir) : [];
+  const missing = (f.shots ?? []).filter((s: any) => !files.some((x) => x.startsWith(String(s.n).padStart(2, '0')))).length;
+  const left = Math.min(missing, cfg.maxClips ?? 10); // one run makes at most maxClips: the estimate is for those
+  // the dashboard restarted mid-run: still "running" only while that flow-auto process is alive
+  if (f.auto?.state === 'running' && !flowAutoRunning.has(path.basename(d)) && !flowAutoAlive(f)) f.auto.state = 'stopped';
+  return { ...f, autoPlan: { left, seconds: cfg.seconds, resolution: cfg.resolution, model: cfg.model, estimate: omniCost(left, cfg.seconds, cfg.resolution, cfg), cap: cfg.maxDollarsPerReel ?? 5, key: !!(getEnv('GEMINI_API_KEY') || getEnv('GOOGLE_GEMINI_API_KEY')) } };
+}
+
 // ------------------------------------------------------------------ .env.local (API keys)
 const SECRET_RE = /(KEY|TOKEN|SECRET|PASSWORD|DATABASE_URL)/;
 type EnvLine = { kind: 'kv'; name: string; value: string } | { kind: 'raw'; text: string };
@@ -102,7 +131,7 @@ const KNOWN: Record<string, { label: string; help: string; testable?: boolean }>
   INSTAGRAM_ACCESS_TOKEN: { label: 'Instagram access token', help: 'From Meta for Developers (Instagram API). Lets the factory check your account (and post, later). Never your Instagram password.', testable: true },
   INSTAGRAM_BUSINESS_ID: { label: 'Instagram account ID', help: 'The numeric ID of your Instagram professional (Business / Creator) account.' },
   DATABASE_URL: { label: 'Database address (PostgreSQL, optional)', help: 'Leave empty to keep the activity database in a file on this laptop (factory/data/factory.db). For a VPS: postgres://user:password@host:5432/reelfactory?sslmode=require. See factory/DATABASE.md.' },
-  GEMINI_API_KEY: { label: 'Google Gemini API key (AI images)', help: 'aistudio.google.com → Get API key. Sharper AI images for reels (pay per image, a few rupees each). Without it, a free image service (lower quality) makes them.', testable: true },
+  GEMINI_API_KEY: { label: 'Google Gemini API key (AI images + Flow clips)', help: 'aistudio.google.com → Get API key. Sharper AI images (a few rupees each) and automatic Flow reel clips with Gemini Omni Flash (about $0.07 per second at 720p; needs billing on its Google project). Without it, a free image service makes the images and you make Flow clips by hand.', testable: true },
   PEXELS_API_KEY: { label: 'Pexels API key', help: 'pexels.com/api: free stock photos and videos.' },
   PIXABAY_API_KEY: { label: 'Pixabay API key', help: 'pixabay.com/api/docs: free photos, videos and music.' },
   FREESOUND_API_KEY: { label: 'Freesound API key', help: 'freesound.org/apiv2/apply: sound effects.' },
@@ -123,7 +152,8 @@ async function testKey(name: string) {
       const j: any = await r.json().catch(() => ({}));
       if (!r.ok) return { ok: false, error: j.error?.message ? `Google: ${j.error.message}` : `Google answered ${r.status}` };
       const img = (j.models ?? []).filter((m: any) => /image/i.test(m.name)).length;
-      return { ok: true, text: `Key works · ${img} image model${img === 1 ? '' : 's'} available` };
+      const vid = (j.models ?? []).some((m: any) => /omni/i.test(m.name));
+      return { ok: true, text: `Key works · ${img} image model${img === 1 ? '' : 's'}${vid ? ' · video model (Omni Flash) listed' : ' · no video model listed'}` };
     }
     if (name === 'INSTAGRAM_ACCESS_TOKEN') {
       const id = getEnv('INSTAGRAM_BUSINESS_ID');
@@ -220,6 +250,7 @@ function reelInfo(id: string): any {
     draft: fs.existsSync(path.join(d, 'draft.mp4')) ? `factory/reels/${id}/draft.mp4` : null,
     clipCount: meta.kind === 'clips' && fs.existsSync(path.join(d, 'clips')) ? fs.readdirSync(path.join(d, 'clips')).filter((f) => /\.(mov|mp4|m4v|mkv|webm|avi)$/i.test(f)).length : undefined,
     stills, script, voiceText, post: read('post.md'),
+    flow: meta.flow ? flowSummary(d) : null,
     spec: spec ? { theme: spec.theme, format: spec.format, hook: spec.hook, plates: (spec.scenes ?? []).map((s: any) => s.plate), music: spec.music, scenes: (spec.scenes ?? []).length, captionStyle: spec.captionStyle ?? 'orange-tile', transitions: spec.transitions ?? ['sweep'], style: spec.style ?? null, fontPair: spec.style ? null : spec.fontPair ?? 'base', look: spec.style ? null : (typeof spec.look === 'string' ? spec.look : 'clean') } : null,
   };
 }
@@ -372,7 +403,7 @@ async function api(req: Request, url: URL): Promise<Response> {
   if (p === '/overview' && m === 'GET') {
     const reels = listReels();
     const topics = readJson<any>(F('topics', 'topics.json'), { topics: [] }).topics;
-    const queue = fs.existsSync(F('queue')) ? fs.readdirSync(F('queue')).filter((f) => f.endsWith('.json')).map((f) => readJson(F('queue', f), {})) : [];
+    const queue = queueFiles().map((f) => readJson(F('queue', f), {}));
     const current = readJson<any>(F('runs', 'current.json'), null);
     return json({
       settings: readJson(F('settings.json'), {}),
@@ -490,6 +521,41 @@ async function api(req: Request, url: URL): Promise<Response> {
     return json({ ok: true, track: t });
   }
 
+  // Google Flow reel: the factory writes the Flow prompts; the owner makes the clips in Flow and uploads them here
+  if (p === '/flow/new' && m === 'POST') {
+    const b = await body();
+    const args = ['node', 'factory/run.mjs', 'flow-plan', ...(typeof b.topic === 'string' && /^[a-z0-9-]+$/.test(b.topic) ? ['--topic', b.topic] : [])];
+    const r = Bun.spawnSync(args, { cwd: ROOT });
+    let o: any;
+    try { o = JSON.parse(r.stdout.toString()); } catch { o = null; }
+    if (o) { // Claude writes the shots as a film (factory/FLOW.md) right away, or on the next run if it is busy
+      let started = false, note = '';
+      try { await startClaude('manual'); started = true; } catch (e) { note = (e as Error).message; }
+      return json({ ok: true, ...o, started, note });
+    }
+    return bad(`could not make the Flow shot list: ${r.stderr.toString().trim().split('\n').pop()}`, 500);
+  }
+  // Flow reel clips made automatically by Gemini Omni Flash (paid per second; capped per reel in run.mjs)
+  mm = p.match(/^\/reels\/([a-z0-9-]+)\/flow\/auto$/);
+  if (mm && m === 'POST') {
+    const id = mm[1]!; if (!safeId(id) || !fs.existsSync(F('reels', id))) return bad('reel not found', 404);
+    const meta = readJson<any>(F('reels', id, 'meta.json'), {});
+    if (!meta.flow || meta.status !== 'uploading') return bad('this reel is not a Flow reel waiting for clips');
+    if (flowAutoRunning.has(id) || (readJson<any>(F('reels', id, 'flow.json'), {}).auto?.state === 'running' && flowAutoAlive(readJson<any>(F('reels', id, 'flow.json'), {})))) return bad('clips are already being made for this reel');
+    if (!getEnv('GEMINI_API_KEY') && !getEnv('GOOGLE_GEMINI_API_KEY')) return bad('add your Gemini API key first (Settings → API keys)');
+    flowAutoRunning.add(id);
+    const proc = Bun.spawn(['node', 'factory/run.mjs', 'flow-auto', id], { cwd: ROOT, stdout: 'ignore', stderr: 'pipe' });
+    proc.exited.then(async (code) => {
+      flowAutoRunning.delete(id);
+      const err = code === 0 ? '' : (await new Response(proc.stderr).text()).trim().split('\n').pop() ?? '';
+      try {
+        if (err) { const fp = F('reels', id, 'flow.json'), f = readJson<any>(fp, {}); f.auto = { ...f.auto, state: 'stopped', error: err.replace(/^(Error|factory):\s*/, '') }; writeJson(fp, f); }
+        // not 'manual': nobody pressed a button now, so a paused factory stays paused
+        if (readJson<any>(F('reels', id, 'meta.json'), {}).status === 'clips-uploaded') await startClaude('flow-auto');
+      } catch (e) { console.error(`flow-auto ${id}: ${(e as Error).message}`); }
+    }).catch(() => {});
+    return json({ ok: true, started: true });
+  }
   // clip edits: create → upload each clip → done (Claude edits them like a real editor)
   if (p === '/clips/new' && m === 'POST') {
     const b = await body();
@@ -509,8 +575,12 @@ async function api(req: Request, url: URL): Promise<Response> {
     if (!(f instanceof File)) return bad('no file');
     if (!/\.(mov|mp4|m4v|mkv|webm|avi)$/i.test(f.name)) return bad('upload video files (MOV, MP4, M4V, MKV, WEBM)');
     const cdir = F('reels', id, 'clips'); fs.mkdirSync(cdir, { recursive: true });
-    const n = fs.readdirSync(cdir).length + 1;
-    if (n > 40) return bad('at most 40 clips per edit');
+    // clip NN = shot NN for Flow reels: a file named for its shot ("3.mp4", "shot_03.mp4") keeps that number;
+    // anything else goes after the highest number (counting files broke this when a shot was missing or re-uploaded)
+    const files = fs.readdirSync(cdir), taken = new Set(files.map((x) => parseInt(x, 10)).filter((x) => x > 0));
+    if (files.length >= 40) return bad('at most 40 clips per edit');
+    const named = parseInt(f.name.match(/^(?:shot|clip)?[\s_-]*(\d{1,2})(?!\d)/i)?.[1] ?? '', 10);
+    const n = named > 0 && named <= 40 && !taken.has(named) ? named : Math.max(0, ...taken) + 1;
     await Bun.write(path.join(cdir, `${String(n).padStart(2, '0')}-${f.name.replace(/[^\w.-]+/g, '_')}`), f);
     return json({ ok: true, n });
   }
@@ -521,6 +591,7 @@ async function api(req: Request, url: URL): Promise<Response> {
     const n = fs.existsSync(F('reels', id, 'clips')) ? fs.readdirSync(F('reels', id, 'clips')).length : 0;
     if (meta.kind !== 'clips') return bad('not a clip edit');
     if (n < 2) return bad('upload at least 2 clips');
+    if (flowAutoRunning.has(id)) return bad('Gemini is still making clips for this reel: wait for it to finish');
     meta.status = 'clips-uploaded'; meta.statusHistory = [...(meta.statusHistory ?? []), { at: nowIso(), status: 'clips-uploaded', note: `${n} clips` }]; writeJson(mp, meta);
     let started = false, note = '';
     try { await startClaude('manual'); started = true; } catch (e) { note = (e as Error).message; }
@@ -541,7 +612,7 @@ async function api(req: Request, url: URL): Promise<Response> {
   }
 
   // queue + runs
-  if (p === '/queue' && m === 'GET') return json(fs.existsSync(F('queue')) ? fs.readdirSync(F('queue')).filter((f) => f.endsWith('.json')).sort().map((f) => ({ file: f, ...readJson(F('queue', f), {}) })) : []);
+  if (p === '/queue' && m === 'GET') return json(queueFiles().map((f) => ({ file: f, ...readJson(F('queue', f), {}) })));
   if (p === '/queue' && m === 'POST') {
     const b = await body(); const job = { type: 'reel', topic: b.topic ?? null, style: b.style ?? null, note: b.note ?? '', requestedAt: nowIso(), status: 'queued' };
     const file = `${Date.now()}-reel.json`; writeJson(F('queue', file), job); return json({ file, ...job }, 201);

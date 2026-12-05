@@ -100,9 +100,22 @@
     ]
   },
   "images": {
-    "enabled": true,
+    "enabled": false,
     "provider": "auto",
     "model": "gemini-2.5-flash-image",
     "maxPerReel": 6
+  },
+  "visuals": "motion-graphics",
+  "flowAuto": {
+    "model": "gemini-omni-1.2-flash",
+    "resolution": "720p",
+    "seconds": 6,
+    "maxClips": 10,
+    "maxDollarsPerReel": 5,
+    "pricePerSecond": {
+      "360p": 0.023,
+      "720p": 0.07,
+      "1080p": 0.104
+    }
   }
 }

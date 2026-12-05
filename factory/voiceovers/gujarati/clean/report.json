@@ -1,0 +1,735 @@
+{
+  "14_falling_objects": {
+    "ok": true,
+    "at": "2026-12-05T13:59:37.646Z",
+    "removed": [
+      "ચારસો કિલોની મજબૂતી, "
+    ],
+    "cutSeconds": [
+      [
+        28.05,
+        29.65
+      ]
+    ],
+    "before": {
+      "seconds": 38.56,
+      "loss": 1.089
+    },
+    "after": {
+      "seconds": 36.96,
+      "loss": 1.067
+    }
+  },
+  "47_twins": {
+    "ok": true,
+    "at": "2026-12-05T14:02:27.790Z",
+    "removed": [
+      ", ચારસો કિલોની મજબૂતી"
+    ],
+    "cutSeconds": [
+      [
+        22.82,
+        24.44
+      ]
+    ],
+    "before": {
+      "seconds": 31.92,
+      "loss": 0.991
+    },
+    "after": {
+      "seconds": 30.3,
+      "loss": 0.981
+    }
+  },
+  "22_guess_quiz": {
+    "ok": true,
+    "at": "2026-12-05T14:00:30.237Z",
+    "removed": [
+      " અને એ પણ એવી ગ્રીલ, જે ચારસો કિલો સુધીનું વજન ઝીલી શકે છે.",
+      "સો ટકા ",
+      "સો ટકા "
+    ],
+    "cutSeconds": [
+      [
+        8.29,
+        12.95
+      ],
+      [
+        22.85,
+        23.31
+      ],
+      [
+        24.83,
+        25.31
+      ]
+    ],
+    "before": {
+      "seconds": 32.48,
+      "loss": 0.968
+    },
+    "after": {
+      "seconds": 26.88,
+      "loss": 0.971
+    }
+  },
+  "05_child_head_fit_test": {
+    "ok": true,
+    "at": "2026-12-05T13:58:41.686Z",
+    "removed": [
+      "ચારસો કિલો વજન સામે પણ "
+    ],
+    "cutSeconds": [
+      [
+        21.67,
+        23.31
+      ]
+    ],
+    "before": {
+      "seconds": 36.16,
+      "loss": 1.011
+    },
+    "after": {
+      "seconds": 34.52,
+      "loss": 0.998
+    }
+  },
+  "06_pigeon_permanent_fix": {
+    "ok": true,
+    "at": "2026-12-05T13:58:50.087Z",
+    "removed": [
+      "ચારસો કિલોની મજબૂતી, એટલે ",
+      "સો ટકા "
+    ],
+    "cutSeconds": [
+      [
+        29.81,
+        31.59
+      ],
+      [
+        33.53,
+        34.01
+      ]
+    ],
+    "before": {
+      "seconds": 39.04,
+      "loss": 0.951
+    },
+    "after": {
+      "seconds": 36.78,
+      "loss": 0.929
+    }
+  },
+  "09_installation_asmr": {
+    "ok": true,
+    "at": "2026-12-05T13:58:58.071Z",
+    "removed": [
+      "સો ટકા ",
+      ", કે ચારસો કિલો વજન સામે પણ તાર જરાય હલે નહીં"
+    ],
+    "cutSeconds": [
+      [
+        1.95,
+        2.55
+      ],
+      [
+        19.96,
+        23.24
+      ]
+    ],
+    "before": {
+      "seconds": 37.44,
+      "loss": 1.051
+    },
+    "after": {
+      "seconds": 33.56,
+      "loss": 1.011
+    }
+  },
+  "10_society_noc": {
+    "ok": true,
+    "at": "2026-12-05T13:59:05.961Z",
+    "removed": [
+      "ચારસો કિલોની મજબૂતી સાથે, ",
+      "સો ટકા "
+    ],
+    "cutSeconds": [
+      [
+        24.09,
+        26.01
+      ],
+      [
+        28.63,
+        29.11
+      ]
+    ],
+    "before": {
+      "seconds": 35.76,
+      "loss": 1.041
+    },
+    "after": {
+      "seconds": 33.36,
+      "loss": 1.039
+    }
+  },
+  "11_possession_first": {
+    "ok": true,
+    "at": "2026-12-05T13:59:13.965Z",
+    "removed": [
+      "સો ટકા "
+    ],
+    "cutSeconds": [
+      [
+        35.61,
+        36.07
+      ]
+    ],
+    "before": {
+      "seconds": 45.84,
+      "loss": 0.927
+    },
+    "after": {
+      "seconds": 45.38,
+      "loss": 0.957
+    }
+  },
+  "12_uttarayan_kite": {
+    "ok": true,
+    "at": "2026-12-05T13:59:21.833Z",
+    "removed": [
+      ", જે ચારસો કિલો સુધીનું વજન ઝીલી શકે છે"
+    ],
+    "cutSeconds": [
+      [
+        25.68,
+        28.28
+      ]
+    ],
+    "before": {
+      "seconds": 41.36,
+      "loss": 0.916
+    },
+    "after": {
+      "seconds": 38.76,
+      "loss": 1.037
+    }
+  },
+  "13_hichko_swing": {
+    "ok": true,
+    "at": "2026-12-05T13:59:29.923Z",
+    "removed": [
+      "ચારસો કિલો સુધીની મજબૂતી સાથે ",
+      "સો ટકા "
+    ],
+    "cutSeconds": [
+      [
+        26.43,
+        28.55
+      ],
+      [
+        29.73,
+        30.23
+      ]
+    ],
+    "before": {
+      "seconds": 45.28,
+      "loss": 1.228
+    },
+    "after": {
+      "seconds": 42.66,
+      "loss": 1.236
+    }
+  },
+  "15_elderly_parents": {
+    "ok": true,
+    "at": "2026-12-05T13:59:44.977Z",
+    "removed": [
+      "ચારસો કિલો સુધીની મજબૂતી, અને "
+    ],
+    "cutSeconds": [
+      [
+        29.05,
+        31.03
+      ]
+    ],
+    "before": {
+      "seconds": 43.52,
+      "loss": 1.005
+    },
+    "after": {
+      "seconds": 41.54,
+      "loss": 1.039
+    }
+  },
+  "16_glass_vs_invisible": {
+    "ok": true,
+    "at": "2026-12-05T13:59:52.850Z",
+    "removed": [
+      "સો ટકા ",
+      "ચારસો કિલોની મજબૂતી, "
+    ],
+    "cutSeconds": [
+      [
+        28.67,
+        29.21
+      ],
+      [
+        32.07,
+        33.65
+      ]
+    ],
+    "before": {
+      "seconds": 42.08,
+      "loss": 1.022
+    },
+    "after": {
+      "seconds": 39.96,
+      "loss": 1.039
+    }
+  },
+  "17_windows_not_balcony": {
+    "ok": true,
+    "at": "2026-12-05T14:00:00.645Z",
+    "removed": [
+      "ચારસો કિલોની મજબૂતી, "
+    ],
+    "cutSeconds": [
+      [
+        27.19,
+        28.83
+      ]
+    ],
+    "before": {
+      "seconds": 39.2,
+      "loss": 1.068
+    },
+    "after": {
+      "seconds": 37.56,
+      "loss": 1.09
+    }
+  },
+  "18_buyer_checklist": {
+    "ok": true,
+    "at": "2026-12-05T14:00:08.326Z",
+    "removed": [
+      ", અને દસ વર્ષની વોરંટી"
+    ],
+    "cutSeconds": [
+      [
+        38.74,
+        40.5
+      ]
+    ],
+    "before": {
+      "seconds": 44.8,
+      "loss": 1.101
+    },
+    "after": {
+      "seconds": 43.04,
+      "loss": 1.091
+    }
+  },
+  "20_nri_rental": {
+    "ok": true,
+    "at": "2026-12-05T14:00:15.797Z",
+    "removed": [
+      ", અને દસ વર્ષની વોરંટી"
+    ],
+    "cutSeconds": [
+      [
+        25.84,
+        27.5
+      ]
+    ],
+    "before": {
+      "seconds": 41.92,
+      "loss": 1.118
+    },
+    "after": {
+      "seconds": 40.26,
+      "loss": 1.112
+    }
+  },
+  "21_working_parents": {
+    "ok": true,
+    "at": "2026-12-05T14:00:23.168Z",
+    "removed": [
+      ", ચારસો કિલોની મજબૂતી, અને બાળકના હાથ માટે સ્મૂધ નાયલોન કોટિંગ"
+    ],
+    "cutSeconds": [
+      [
+        21.82,
+        26.32
+      ]
+    ],
+    "before": {
+      "seconds": 40.16,
+      "loss": 0.91
+    },
+    "after": {
+      "seconds": 35.66,
+      "loss": 0.967
+    }
+  },
+  "23_floor_height_fact": {
+    "ok": true,
+    "at": "2026-12-05T14:00:37.613Z",
+    "removed": [
+      ", અને ચારસો કિલોની મજબૂતી"
+    ],
+    "cutSeconds": [
+      [
+        26.6,
+        28.54
+      ]
+    ],
+    "before": {
+      "seconds": 33.44,
+      "loss": 1.092
+    },
+    "after": {
+      "seconds": 31.5,
+      "loss": 1.121
+    }
+  },
+  "24_baby_first_steps": {
+    "ok": true,
+    "at": "2026-12-05T14:00:45.086Z",
+    "removed": [
+      ", સ્મૂધ નાયલોન કોટિંગ, અને ચારસો કિલોની મજબૂતી"
+    ],
+    "cutSeconds": [
+      [
+        25.74,
+        29.12
+      ]
+    ],
+    "before": {
+      "seconds": 35.44,
+      "loss": 1.112
+    },
+    "after": {
+      "seconds": 32.06,
+      "loss": 1.113
+    }
+  },
+  "25_shifting_day": {
+    "ok": true,
+    "at": "2026-12-05T14:00:52.253Z",
+    "removed": [
+      "સો ટકા "
+    ],
+    "cutSeconds": [
+      [
+        25.59,
+        26.05
+      ]
+    ],
+    "before": {
+      "seconds": 31.92,
+      "loss": 0.97
+    },
+    "after": {
+      "seconds": 31.46,
+      "loss": 0.987
+    }
+  },
+  "27_objection_no_kids": {
+    "ok": true,
+    "at": "2026-12-05T14:00:59.624Z",
+    "removed": [
+      " દસ વર્ષની વોરંટી સાથે."
+    ],
+    "cutSeconds": [
+      [
+        31.25,
+        33.55
+      ]
+    ],
+    "before": {
+      "seconds": 36.24,
+      "loss": 1.117
+    },
+    "after": {
+      "seconds": 33.94,
+      "loss": 1.075
+    }
+  },
+  "28_guest_kids_playdate": {
+    "ok": true,
+    "at": "2026-12-05T14:01:06.735Z",
+    "removed": [
+      "ચારસો કિલોની મજબૂતી, "
+    ],
+    "cutSeconds": [
+      [
+        23.57,
+        25.09
+      ]
+    ],
+    "before": {
+      "seconds": 32.08,
+      "loss": 0.991
+    },
+    "after": {
+      "seconds": 30.56,
+      "loss": 0.992
+    }
+  },
+  "31_neighbours_curious": {
+    "ok": true,
+    "at": "2026-12-05T14:01:14.443Z",
+    "removed": [
+      ", પણ ચારસો કિલો સુધીનું વજન ઝીલી શકે છે"
+    ],
+    "cutSeconds": [
+      [
+        21.84,
+        24.64
+      ]
+    ],
+    "before": {
+      "seconds": 34.16,
+      "loss": 1.032
+    },
+    "after": {
+      "seconds": 31.36,
+      "loss": 1.012
+    }
+  },
+  "32_summer_vacation": {
+    "ok": true,
+    "at": "2026-12-05T14:01:21.845Z",
+    "removed": [
+      ", ચારસો કિલોની મજબૂતી"
+    ],
+    "cutSeconds": [
+      [
+        26.88,
+        28.54
+      ]
+    ],
+    "before": {
+      "seconds": 32.64,
+      "loss": 1.009
+    },
+    "after": {
+      "seconds": 30.98,
+      "loss": 1.005
+    }
+  },
+  "33_dog_owner": {
+    "ok": true,
+    "at": "2026-12-05T14:01:28.901Z",
+    "removed": [
+      "ચારસો કિલોની મજબૂતી, "
+    ],
+    "cutSeconds": [
+      [
+        22.77,
+        24.29
+      ]
+    ],
+    "before": {
+      "seconds": 32,
+      "loss": 1.06
+    },
+    "after": {
+      "seconds": 30.48,
+      "loss": 1.036
+    }
+  },
+  "35_sagging_wires": {
+    "ok": true,
+    "at": "2026-12-05T14:01:35.974Z",
+    "removed": [
+      " સાથે દસ વર્ષની વોરંટી."
+    ],
+    "cutSeconds": [
+      [
+        28.85,
+        31.45
+      ]
+    ],
+    "before": {
+      "seconds": 36.32,
+      "loss": 0.953
+    },
+    "after": {
+      "seconds": 33.72,
+      "loss": 0.952
+    }
+  },
+  "36_pov_18th_floor": {
+    "ok": true,
+    "at": "2026-12-05T14:01:43.246Z",
+    "removed": [
+      "ચારસો કિલોની મજબૂતીવાળું, "
+    ],
+    "cutSeconds": [
+      [
+        28.69,
+        30.71
+      ]
+    ],
+    "before": {
+      "seconds": 35.84,
+      "loss": 1.084
+    },
+    "after": {
+      "seconds": 33.82,
+      "loss": 1.06
+    }
+  },
+  "37_maa_ni_chinta": {
+    "ok": true,
+    "at": "2026-12-05T14:01:50.414Z",
+    "removed": [
+      ", ચારસો કિલોની મજબૂતી, અને બાળકના હાથ માટે સ્મૂધ નાયલોન કોટિંગ"
+    ],
+    "cutSeconds": [
+      [
+        21.98,
+        26.4
+      ]
+    ],
+    "before": {
+      "seconds": 33.04,
+      "loss": 0.997
+    },
+    "after": {
+      "seconds": 28.62,
+      "loss": 0.996
+    }
+  },
+  "38_child_question": {
+    "ok": true,
+    "at": "2026-12-05T14:01:58.426Z",
+    "removed": [
+      "ચારસો કિલોની મજબૂતી, "
+    ],
+    "cutSeconds": [
+      [
+        22.93,
+        24.53
+      ]
+    ],
+    "before": {
+      "seconds": 32.48,
+      "loss": 0.998
+    },
+    "after": {
+      "seconds": 30.88,
+      "loss": 0.998
+    }
+  },
+  "40_procession_watching": {
+    "ok": true,
+    "at": "2026-12-05T14:02:05.775Z",
+    "removed": [
+      "ચારસો કિલોની મજબૂતી, "
+    ],
+    "cutSeconds": [
+      [
+        26.81,
+        28.33
+      ]
+    ],
+    "before": {
+      "seconds": 33.2,
+      "loss": 1.022
+    },
+    "after": {
+      "seconds": 31.68,
+      "loss": 1.033
+    }
+  },
+  "43_night_breeze": {
+    "ok": true,
+    "at": "2026-12-05T14:02:13.043Z",
+    "removed": [
+      "ચારસો કિલોની મજબૂતી, "
+    ],
+    "cutSeconds": [
+      [
+        22.11,
+        23.61
+      ]
+    ],
+    "before": {
+      "seconds": 33.6,
+      "loss": 0.978
+    },
+    "after": {
+      "seconds": 32.1,
+      "loss": 0.978
+    }
+  },
+  "44_terrace_penthouse": {
+    "ok": true,
+    "at": "2026-12-05T14:02:20.521Z",
+    "removed": [
+      "ચારસો કિલોની મજબૂતી, "
+    ],
+    "cutSeconds": [
+      [
+        23.45,
+        25.01
+      ]
+    ],
+    "before": {
+      "seconds": 33.36,
+      "loss": 0.935
+    },
+    "after": {
+      "seconds": 31.8,
+      "loss": 0.931
+    }
+  },
+  "48_ahmedabad_skyline": {
+    "ok": true,
+    "at": "2026-12-05T14:02:35.674Z",
+    "removed": [
+      "સો ટકા ",
+      ", ચારસો કિલોની મજબૂતી"
+    ],
+    "cutSeconds": [
+      [
+        22.83,
+        23.29
+      ],
+      [
+        25.84,
+        27.64
+      ]
+    ],
+    "before": {
+      "seconds": 34,
+      "loss": 0.993
+    },
+    "after": {
+      "seconds": 31.74,
+      "loss": 0.982
+    }
+  },
+  "50_couple_dinner": {
+    "ok": true,
+    "at": "2026-12-05T14:02:42.858Z",
+    "removed": [
+      "સો ટકા "
+    ],
+    "cutSeconds": [
+      [
+        21.13,
+        21.59
+      ]
+    ],
+    "before": {
+      "seconds": 32.4,
+      "loss": 1.001
+    },
+    "after": {
+      "seconds": 31.94,
+      "loss": 1.008
+    }
+  }
+}

@@ -52,6 +52,21 @@ fs.appendFileSync(path.join(DIR, "script.md"), "\n## Edit plan\n" + Array.from({
 const spec0 = JSON.parse(fs.readFileSync(path.join(SRC, "spec.json"), "utf8"));
 spec0.id = ID; delete spec0.ticker;
 for (const s of spec0.scenes) if (s.cue) s.cue = s.cue.replace(/Gujarat ka/g, "Baarish ka");
+// motion-graphics-only factories (settings visuals): the test reel follows the same rule (no photos, drawn scenes)
+if ((JSON.parse(fs.readFileSync(path.join(ROOT, "factory", "settings.json"), "utf8")).visuals ?? "mixed") === "motion-graphics") {
+  delete spec0.images;
+  spec0.scenes.forEach((s) => {
+    const p = (s.params ??= {});
+    if (s.plate === "reveal" || s.plate === "gallery") {
+      const a = p.at ?? {};
+      s.plate = "statement";
+      s.params = { chapter: p.chapter, kicker: p.chip ?? "", lines: [{ text: p.word1 ?? "SAFE", at: a.word1 }, { text: p.word2 ?? "", at: a.word2, accent: true }].filter((l) => l.text) };
+    }
+    s.params.bg = "none";
+    for (const side of [s.params.left, s.params.right]) if (side) delete side.photo;
+    for (const k of ["photo", "card"]) if (s.params[k]) s.params[k] = "none";
+  });
+}
 fs.writeFileSync(path.join(DIR, "spec.json"), JSON.stringify(spec0, null, 1));
 fs.writeFileSync(path.join(DIR, "meta.json"), JSON.stringify({ id: ID, title: "Facts test", status: "draft" }));
 const writeAlign = () => { // the alignment must match the edited script word for word

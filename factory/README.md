@@ -189,6 +189,132 @@ Every template also takes `chapter` and `bg` (photo path or {src, dark, z0, z1, 
   and drop their Hinglish default text; Gujarati text is drawn without letter spacing. A Linux VPS needs a Gujarati font
   (Noto Sans Gujarati); Windows uses Nirmala UI.
 
+## Motion graphics only (2026-12-04)
+- `settings.json` → `"visuals": "motion-graphics"` (and `images.enabled: false`): reels show NO photos and NO AI images.
+  The owner saw AI pictures with broken faces and the same folder photos in every reel.
+- What changes: the brief drops the photo list and the AI-image section and explains the drawn templates; the variety
+  planner swaps `reveal` / `gallery` (photo templates) for drawn ones; `validate` stops any `tg/` or `gen/` picture,
+  `spec.images`, `reveal`, `gallery` and cards without `draw`; the `images` stage does nothing; the engine copy of the
+  spec is cleaned (`bg: "none"` everywhere, `photo: "none"` on blueprint / lines / rope, no card photos, thumbs or
+  compare photos), so no template can fall back to a default photo.
+- Engine: `blueprint`, `lines` and `rope` accept `"photo": "none"` (rope then draws a twisted steel cable close-up).
+- Back to photos later: set `"visuals": "mixed"` (and `images.enabled: true` for AI images).
+
+## Google Flow reels + the owner's own recordings first (2026-12-05)
+**Your recordings first.** 11 of the 46 Gujarati recordings in `factory/voiceovers/gujarati/` say only confirmed
+facts (`useAudio` on in topics.json). The topic picker (`scripts/variety.mjs`) now takes an unused one of those
+first, so the reel uses the owner's own voice and ElevenLabs makes no voice (only the cheap word timing). The other
+35 say ચારસો કિલો, સો ટકા, a 10-year warranty, નાયલોન or "cut in 10 seconds", so they stay off.
+**Flow reels.** Google Flow (labs.google/flow, Veo) has no API and its credits only work on the Flow website, so:
+`node factory/run.mjs flow-plan [--topic id] [--shots N]` (dashboard → Reels → **Flow reel**) picks a topic with a
+clean recording, copies the recording in as `voice.mp3` + `script.md`, and writes `flow-prompts.md` / `flow.json`:
+one Veo prompt per voice line (`factory/flow.mjs`: 9:16, 8 s, no close-up faces, no text, the invisible grill
+described as thin cables; shots before Top Grills is named show an open balcony). The owner makes the clips in Flow,
+uploads them on the reel page (**Upload Flow clips** → **Done**), and the clip-edit pipeline (CLIPS.md) cuts the reel to
+the recording. The reel is a clip reel with `meta.flow: true`; its credits say "AI video made with Google Flow (Veo)".
+Motion reels stay motion-graphics only; Flow clips are the one place AI video is used, checked clip by clip.
+**Automatic clips (Gemini key).** Veo left the Gemini API on 22 Oct 2026; its replacement there is **Gemini Omni Flash**
+(`gemini-omni-1.2-flash`, Interactions API). With `GEMINI_API_KEY` saved (same key as the AI images, billing on), the
+Flow panel's **Generate clips** button runs `node factory/run.mjs flow-auto <reel>` (`factory/omni.mjs`): one 9:16, 6 s,
+720p clip per shot into `clips/NN-omni.mp4`, about $0.07/s (~$3 a reel), capped by `settings.flowAuto.maxDollarsPerReel`
+(5). Shots that already have a clip are skipped, so hand-made Flow clips and Omni clips mix. Billing/quota errors stop
+the run (shown on the panel); Google's last odd reply is kept in `omni-last-error.json`. When every shot has a clip the
+reel turns `clips-uploaded` and Claude edits it (Omni clips have AI sound: muted). Mock test: `node factory/tests/omni.test.mjs`.
+**Concept shots (since 5 Dec 2026, owner: "no child with a balloon … make a conceptual and realistic script").** The
+word-matched prompts missed the story, so `flow-plan` now stops at **needs-flow-prompts** and Claude writes the shots
+as a film (`factory/FLOW.md`): a concept, one fixed cast, one place, one shot per story beat with subject / action /
+camera / light / grill. `node factory/run.mjs flow-check <reel>` checks them (every voice line covered, no grill before
+Top Grills is named, no close-up faces or text, no net/cage, banned claims), builds the prompts (cast looks word for
+word in every prompt, so Flow keeps the same family) and writes `flow-prompts.md` → **uploading**. The dashboard starts
+Claude right after **Flow reel**. Test: `node factory/tests/flow-plan.test.mjs`.
+
+## Topic mix: buyer topics at least every other reel (2026-12-05)
+Owner: "why are all scripts for festivals only? there should be more topics for customer attraction". The picker
+(`scripts/variety.mjs` suggest) puts every topic in a group: **story** (Gujarati home life, festivals), **child**
+(child & pet safety) or **buyer** (price, proof, myths, quality, comparisons, how it works). After a story/child reel the
+next one is a buyer topic, and story + child take at most 2 of the last 4 reels (all reel kinds count, by creation
+time). Inside a group: least-used category first, then the owner's clean recordings, then the language's own topics.
+Festival topics have `season: ["MM-DD","MM-DD"]` in topics.json (Holi Feb 10–Mar 31, Diwali Oct 1–Nov 20, Uttarayan
+Dec 20–Jan 16, monsoon Jun–Sep …) and are only picked then; `flow-plan` follows the season too. New category
+**Buyer Questions & Proof** (9 topics): exact price for your balcony, comment your size, cost per year over the 20-year
+life, 80 sq ft minimum, windows (khidki), 8 places it fits, why we refuse SS 304, the truth about a cheap quote, iron
+vs invisible grill.
+
+## The owner's recordings are final (2026-12-05)
+Owner: "there are so many voices and scripts in the folder, I want to use them one by one for Flow videos", then later
+the same day: "don't cut anything from my audio or script, I finalised all of them". So every one of the 46 Gujarati
+recordings is used **exactly as recorded** (`voiceover.final: true` in topics.json): never cut, shortened or reworded,
+even where it says something the brand rules ban (ચારસો કિલો, સો ટકા …). Brand rules and banned words still apply to every
+text Claude adds on screen, and `validate` skips only the recorded voice (`ownerVoice` in run.mjs).
+`scripts/clean_recordings.mjs` and the cut copies in `factory/voiceovers/gujarati/clean/` are kept but no longer used.
+`flow-plan` takes them one by one (in season, unused) following the topic mix; `group: "buyer"` on a topic marks a
+recording that answers an objection or shows the process.
+
+## Story reels: a cartoon family drawn in code (2026-12-05)
+`node factory/run.mjs new --story [--topic id]` starts a STORY reel: a narrator tells a short family story and the
+picture changes with every phrase (2–4 s each), title bar on top, captions below (like the cartoon story reels on
+Instagram). No API, no AI images: the engine draws everything (`scenes/tg-story.ts`, people in `_people.ts`, rooms
+in `_sets.ts`). The cast is fixed so every reel looks the same: dad (teal shirt), mom (pink saree), child (yellow tee),
+grandpa (white kurta), grandma (maroon saree). 12 poses, 9 faces, blinking, talking mouths, walking.
+Scene params: `set` (balcony, living, building, city, kitchen), `time` (day, sunset, night), `grill` (none, iron =
+rusty cage, invisible = steel cables), `cast[{ who, x, pose, face, flip, talk, hold, scale, at, enter, changes, walkTo }]`,
+`props`, `bubble{ who, kind, icons | text, at }` (icons from the icon library), `fx` (fire, rain, hearts, sparkle,
+shock), `camera` (push, pull, pan, none). spec.json: `"mode": "story"`, `"story": { "title", "accent" }`.
+The check validates every name, cue word and bubble icon, warns when a picture holds over 6.5 s, and skips the
+grade / transition / icons-scene warnings that don't apply to stories. Story pictures hide the facts ticker and
+embers. First reel: `2026-12-05-high-rise-kids` (Gujarati, Ravi Bhai). Story reels are made on request only (not in
+the nightly mix yet).
+Caption fix with it: the orange marker / tile behind the live word now grows to fit the word's real glyph height,
+so Gujarati and Hindi marks above the line (ી, ે, ં) no longer vanish dark-on-black.
+
+## Scenes follow the script + animated icons (2026-12-04)
+The variety planner's scene list is only a starting idea: the brief ("Scenes follow the script") tells Claude to write
+the voice first and give every beat the scene that shows its words. New template `icons`
+(`motion-as-code/app/src/scenes/tg-icons.ts`, icon library `_icons.ts`, 30 icons): 1–4 line-drawn objects draw
+themselves with the pen + spark on their cue words, then keep moving (flap, sway, buzz, tick, pulse, shimmer); tick /
+cross marks, arrow / plus / VS between two. Params: `title, kicker, link, items[{ icon, label, at, mark }]`.
+The check (`validate`) errors on an unknown icon and warns on: an icon without a cue word, a stats / gauge / price
+scene with no spoken number, a compare scene with no comparison word, a 5+ scene reel with no icons scene.
+Add an icon: one entry in `_icons.ts` (polylines in a 100x100 box, `lines` + `accent` + `motion`); the check reads
+the list from the engine. Preview: `factory/templates/previews/icons.jpg`.
+
+## 3D hero words, 3D cables, modern captions (2026-12-04)
+The 3D engine draws the important words as real 3D letters (canvas-shaped text stacked in depth, so Gujarati and
+Hindi work): hook title, seal big, gauge slam, reveal words, one statement line, rope big, outro brand
+(`display(..., { hero: true })`, code in `motion-as-code/app/src/scenes/tg-3d.ts`). Other titles and all captions stay
+flat with a blur-into-focus entrance and a gradient. The `rope` scene shows a real 3D steel wire rope (6 strands × 7
+wires, chrome) and a 3D close-up in the lens. Per scene: `params.titles3d: false`, `params.rope3d: false`.
+New reels rotate only through modern caption styles (keyword-stack most often) and pick a style pack on most reels,
+the Top Grills website packs (site-reel-1, site-reel-5) twice as often (`scripts/variety.mjs`).
+
+## Second engine: HyperFrames (2026-12-04)
+- `engines/hyperframes/` holds HyperFrames (heygen-com/hyperframes, **Apache-2.0**) installed from npm, plus GSAP. Not copied
+  into our code: update with `npm install hyperframes@latest` in that folder. Telemetry and update checks are switched off.
+- `scripts/hf_build.mjs <reel dir>` turns the same `spec.json` (all 19 templates, `at` words, cues, themes, style packs,
+  grades, transitions, karaoke caption styles, ticker) into a HyperFrames page `<reel>/hf/index.html`, renders it with
+  headless Chrome and puts the factory's own `mix.wav` on it. Flat 2D motion graphics: no 3D rope, bloom or motion blur.
+- Use it per reel with `"engine": "hyperframes"` in spec.json (or recipe.json), or for every reel with
+  `"engine": "hyperframes"` in settings.json. Default stays `motion-as-code`. The runner's stills and render stages switch;
+  every other stage (voice, align, mix, export, logo, post.md) is the same.
+- Why: a render takes minutes instead of 1–2 hours, so it suits quick topical reels, redo requests and slower machines
+  (client installs). Remotion was not added (its licence forbids reselling a copy, and it needs a company licence above
+  3 people); Motion Canvas was not added (no headless render, no stable release since Dec 2024).
+
+## Fresh pictures: AI images + drawn infographics (2026-12-04)
+- The owner saw the same 13 photos in every reel. Now each reel uses **at most 2–3 real photos** (product proof), and
+  validate refuses a photo used in 2 of the last 4 reels.
+- **AI images per script**: spec.json `"images": { "<name>": "<prompt>" }`, used as `gen/<reel>/<name>.jpg`. New stage
+  `images` (after validate) runs `scripts/gen_image.mjs`: Google Gemini when GEMINI_API_KEY is set (dashboard → API
+  keys, with a free Test button), else the free Pollinations service (no key; lower resolution, 1 image per 45 s, its
+  corner mark is cropped), else a least-used real photo. Settings `images`: enabled, provider (auto | gemini |
+  pollinations | off), model, maxPerReel (6). Files in motion-as-code/app/public/gen/ (not in git). Calls are logged
+  on the Usage page.
+- **Drawn infographic backgrounds**: any template with `"bg": "none"` draws a theme gradient, a drifting light and
+  glinting vertical cables instead of a photo (engine tg-kit `drawnBackdrop`).
+- Render fix: on Windows the engine's browser uses ANGLE d3d11 (the default fallback lost the GPU on video readback:
+  "readFinish: fence wait failed"). Renders started outside the dashboard now show live frames / time left on the
+  Overview and the reel page.
+
 ## Tests
 - `node factory/tests/facts-flow.test.mjs [--render]`: checks that every brand fact reaches the reel (contact, name,
   website / spoken closing line, product facts, missing facts, rules, banned words on voice and screen, Gujarat allowed,

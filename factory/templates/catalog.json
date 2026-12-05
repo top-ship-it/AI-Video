@@ -524,6 +524,32 @@
       }
     },
     {
+      "id": "icons",
+      "name": "Icons (animated line art)",
+      "use": "SHOW what the voice names: 1-4 line-drawn objects draw themselves with the pen on their cue words, then keep moving (pigeon flaps, kite sways, drill buzzes, clock ticks). Optional tick / cross marks and an arrow / plus / VS between two. Icons: building, balcony, window, grill (invisible grill), child, family, pigeon, kite, drill, anchor, shield, rust, spanner, home, plant, sun, rain, clock, rupee, phone, check, cross, cat, clothes, cable, measure, badge, lock, wind, stairs",
+      "params": "title, kicker, link ('arrow'|'plus'|'vs'|'none'), items[{icon, label, at, mark?: 'yes'|'no'}] (1-4), at{title}",
+      "preview": "factory/templates/previews/icons.jpg",
+      "example": {
+        "bg": "none",
+        "title": "SAFETY PEHLE",
+        "link": "vs",
+        "items": [
+          {
+            "icon": "pigeon",
+            "label": "KABOOTAR",
+            "at": "kabootar",
+            "mark": "no"
+          },
+          {
+            "icon": "child",
+            "label": "BACHCHE",
+            "at": "bachche",
+            "mark": "yes"
+          }
+        ]
+      }
+    },
+    {
       "id": "outro",
       "name": "Outro (always last)",
       "use": "Logo, tagline, glowing line, phone / Instagram / website (from brand facts)",

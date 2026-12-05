@@ -10,6 +10,9 @@
 !/src/
 !/scripts/
 !/factory/
+!/engines/
+/engines/*
+!/engines/hyperframes/
 !/.claude/
 /.claude/*
 !/.claude/skills/
@@ -38,3 +41,4 @@ out/
 
 # owner voiceover audio (large); the scripts are kept
 /factory/voiceovers/*/audio/
+/factory/voiceovers/*/clean/audio/

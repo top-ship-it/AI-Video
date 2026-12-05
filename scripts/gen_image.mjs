@@ -9,9 +9,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import dotenv from "dotenv";
+import { fileURLToPath } from "node:url";
 import { logUsage } from "./usage_log.mjs";
 
-const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)) /* a space in the folder name stayed %20 */, "..");
 dotenv.config({ path: path.join(ROOT, ".env.local"), quiet: true });
 const arg = (k) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : undefined; };
 const prompt = arg("prompt"), out = arg("out"), reel = arg("reel");
@@ -20,7 +21,8 @@ if (!prompt || !out) { console.error('Usage: node scripts/gen_image.mjs --prompt
 let settings = {};
 try { settings = JSON.parse(fs.readFileSync(path.join(ROOT, "factory", "settings.json"), "utf8")); } catch {}
 const S = settings.images ?? {};
-const geminiKey = process.env.GEMINI_API_KEY && !process.env.GEMINI_API_KEY.includes("paste") ? process.env.GEMINI_API_KEY : null;
+const geminiRaw = process.env.GEMINI_API_KEY || process.env.GOOGLE_GEMINI_API_KEY;
+const geminiKey = geminiRaw && !geminiRaw.includes("paste") ? geminiRaw : null;
 const want = S.provider || "auto";
 const provider = want === "auto" ? (geminiKey ? "gemini" : "pollinations") : want;
 if (provider === "off") { console.error("AI images are off (settings images.provider)"); process.exit(2); }

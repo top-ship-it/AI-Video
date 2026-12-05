@@ -31,8 +31,19 @@ You already start in the project folder: run commands directly (e.g. `node facto
      is recorded by hand).
    - Clip edits (`edit-clips`, the owner's own footage): follow the skill's section 7 and factory/CLIPS.md. Look at
      every contact sheet before choosing moments; never use a moment with the red-kurta presenter.
+   - Pictures: while settings `visuals` is `motion-graphics` (owner, 4 Dec 2026) a reel has NO photos and NO AI images,
+     only drawn motion graphics (skill: "Motion graphics only"). Never add one to get past a check.
+   - Look (owner, 4 Dec 2026): faceless motion graphics with effects like the Top Grills website reels; only the hero
+     words in 3D (the engine does it), cables as the 3D `rope` scene, modern captions (skill: "The look").
+   - Story reels (`"mode": "story"`): one `story` scene per phrase with the fixed cartoon family; follow the
+     brief's story shape. Only when the owner asks for a story reel.
+   - Flow reels waiting for shots (`write-flow-prompts`): follow factory/FLOW.md exactly (concept, cast, place, one
+     shot per beat that shows what the words say), then `node factory/run.mjs flow-check <reel>` until no errors.
+   - Scenes follow the script: pick each scene by what its words say; show named things with the animated `icons`
+     scene (skill: "Scenes follow the script"). Fix every scene-match warning before approving.
    - Before approving a render, open EVERY image in `factory/reels/<reel>/stills/` and check for cut-off, overlapping or
-     unreadable text, empty frames and wrong numbers, captions readable on every background (contrast), colour that
+     unreadable text, empty frames and wrong numbers, important text inside Instagram's safe zone (not in the top
+     ~180 px, bottom ~280 px or right ~120 px of 1080x1920), captions readable on every background (contrast), colour that
      changes with the story (not one look everywhere), and a first frame that already grabs attention. Fix the spec and re-run
      `continue <reel> --from data --pause-after-stills` until clean.
 

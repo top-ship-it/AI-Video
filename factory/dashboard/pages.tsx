@@ -193,6 +193,8 @@ export function ReelPage({ id, go }: { id: string; go: Go }) {
             : <Empty title="No video yet" />}
         </div>
         <div className="span2 stack" style={{ gap: 18 }}>
+          {r.flow && r.status === 'needs-flow-prompts' && <div className="card"><h3><I.film /> Claude is writing the Flow shots</h3><p className="dim" style={{ fontSize: 13, margin: 0 }}>One concept, one family, one shot per line of your voice, so Flow shows exactly the story ({(r.flow?.lines ?? []).length} voice lines). The prompts appear here when they are ready.</p></div>}
+          {r.flow && r.status === 'uploading' && <FlowStep r={r} onDone={reload} />}
           {r.status === 'needs-voice' && <VoiceStep r={r} onDone={reload} />}
           {['rendering', 'render-queued'].includes(r.status) && <ReelRender id={id} r={r} />}
           {(['failed', 'invalid'].includes(r.status) && (r.error || r.problems?.length)) && <div className="card" style={{ borderColor: 'rgba(248,113,113,0.45)' }}>
@@ -289,6 +291,7 @@ export function Library({ go }: { go: Go }) {
   return (
     <>
       <Head title="All reels" sub="Everything the factory has made, newest first." right={<div className="row" style={{ gap: 8 }}>
+        <FlowReelButton go={go} />
         <ClipEditButton go={go} />
         <select className="select" style={{ width: 200 }} value={f} onChange={(e) => setF(e.target.value)}>
           <option value="all">All statuses ({data.length})</option>{statuses.map((s) => <option key={s} value={s}>{statusLabel(s)} ({data.filter((r) => r.status === s).length})</option>)}
@@ -891,6 +894,94 @@ function Kpi({ v, l, ico }: { v: React.ReactNode; l: string; ico: React.ReactNod
   return <div className="card kpi"><div className="ico">{ico}</div><div className="v">{v}</div><div className="l">{l}</div></div>;
 }
 function Loading() { return <div className="row" style={{ padding: 40 }}><Spinner /> <span className="muted">Loading…</span></div>; }
+/** "Flow reel": the factory writes Google Flow prompts (one per voice line, your own recording first); you make the clips in Flow. */
+export function FlowReelButton({ go }: { go: Go }) {
+  const toast = useToast(); const [busy, setBusy] = useState(false);
+  const start = async () => {
+    setBusy(true);
+    try { const r = await api<any>('/flow/new', { body: {} }); toast(`Flow reel made: ${r.lines} voice lines${r.recording ? ' (your own recording)' : ''}. ${r.started ? 'Claude is writing the shots now.' : `Claude writes the shots on the next run${r.note ? ` (${r.note})` : ''}.`}`); go(`reel/${r.reel}`); }
+    catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(false); }
+  };
+  return <button className="btn" disabled={busy} onClick={start} title="Claude writes the prompts, you make the clips in Google Flow with your Flow credits">{busy ? <Spinner /> : <I.film />} Flow reel</button>;
+}
+/** On a Flow reel waiting for clips: the prompts to paste into Flow, then the upload. */
+function FlowStep({ r, onDone }: { r: any; onDone: () => void }) {
+  const toast = useToast(); const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
+  const shots: any[] = r.flow?.shots ?? [];
+  const auto = r.flow?.auto, plan = r.flow?.autoPlan;
+  const running = auto?.state === 'running';
+  useEffect(() => { if (!running) return; const t = setInterval(onDone, 8000); return () => clearInterval(t); }, [running]);
+  const generate = async () => {
+    if (!confirm(`Make ${plan.left} clips with Gemini Omni Flash (${plan.resolution}, ${plan.seconds} s each)? About US$${plan.estimate}, billed to your Google key.`)) return;
+    setBusy(true);
+    try { await api(`/reels/${r.id}/flow/auto`, { method: 'POST' }); toast('Making the clips with Gemini. Claude starts editing when they are done.'); onDone(); }
+    catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(false); }
+  };
+  const upload = async (list: FileList | null) => {
+    const files = [...(list ?? [])].filter((f) => /\.(mov|mp4|m4v|mkv|webm)$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    if (!files.length) return;
+    setBusy(true);
+    try {
+      for (let i = 0; i < files.length; i++) {
+        setMsg(`Uploading ${i + 1}/${files.length}…`);
+        const fd = new FormData(); fd.append('file', files[i]!);
+        const res = await fetch(`/api/reels/${r.id}/clips`, { method: 'POST', body: fd, credentials: 'include' });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `upload failed (${res.status})`);
+      }
+      setMsg(''); toast(`${files.length} clips uploaded`); onDone();
+    } catch (e) { toast((e as Error).message, 'err'); setMsg(''); } finally { setBusy(false); }
+  };
+  const done = async () => {
+    setBusy(true);
+    try { const d = await api<any>(`/reels/${r.id}/clips/done`, { method: 'POST' }); toast(d.started ? 'Claude is editing your Flow clips now.' : `Claude edits them on the next run${d.note ? ` (${d.note})` : ''}.`); onDone(); }
+    catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(false); }
+  };
+  return (
+    <div className="card">
+      <h3><I.film /> Make the clips in Google Flow <small>{shots.length} shots{r.flow?.recording ? ' · voice: your own recording' : ''}</small></h3>
+      <ol className="dim" style={{ fontSize: 13, margin: '0 0 12px', paddingLeft: 18 }}>
+        <li>Open <a href="https://labs.google/flow" target="_blank" rel="noreferrer">labs.google/flow</a>, new project, <b>Text to Video</b>, frame <b>9:16</b>.</li>
+        <li>Copy each prompt, generate, download the best take as <b>01.mp4, 02.mp4…</b> in this order.</li>
+        <li>Upload them below, then press <b>Done</b>. Claude checks every clip and edits them to the voice.</li>
+      </ol>
+      {plan && <div className="card" style={{ padding: 12, marginBottom: 12 }}>
+        <div className="row between" style={{ gap: 8 }}>
+          <div>
+            <b>Or let Gemini make them</b>
+            <div className="dim" style={{ fontSize: 12.5 }}>
+              {running ? `Making clips… ${auto.done ?? 0} of ${auto.total} done${auto.note ? ` · ${auto.note}` : ''}`
+                : !plan.key ? 'Add your Gemini API key in Settings → API keys first (billing must be on for video).'
+                : plan.left ? `${plan.left} clips · ${plan.model} · ${plan.resolution} · about US$${plan.estimate} (cap US$${plan.cap})` : 'Every shot has a clip.'}
+            </div>
+            {!running && auto?.error && <div style={{ fontSize: 12.5, color: 'var(--err, #e5484d)' }}>Stopped: {auto.error}</div>}
+            {!running && auto?.failed?.length > 0 && <div className="dim" style={{ fontSize: 12.5 }}>Failed shots: {auto.failed.map((x: any) => x.n).join(', ')}. Make those in Flow, or try again.</div>}
+          </div>
+          <button className="btn primary" disabled={busy || running || !plan.key || !plan.left} onClick={generate}><I.film /> {running ? 'Working…' : 'Generate clips'}</button>
+        </div>
+      </div>}
+      <div className="stack" style={{ gap: 10 }}>{shots.map((s) => (
+        <div key={s.n} className="card" style={{ padding: 12 }}>
+          <div className="row between" style={{ gap: 8 }}>
+            <b>{String(s.n).padStart(2, '0')} · {s.theme}{s.seconds ? <span className="dim" style={{ fontWeight: 400 }}> · about {s.seconds} s</span> : null}</b>
+            <button className="btn sm" onClick={() => copy(s.prompt, toast, `Prompt ${s.n} copied`)}><I.copy /> Copy prompt</button>
+          </div>
+          <div className="dim" style={{ fontSize: 12.5, margin: '6px 0' }}>Voice: {s.line}</div>
+          <div className="script" style={{ fontSize: 12 }}>{s.prompt}</div>
+        </div>))}
+      </div>
+      <div className="row between" style={{ marginTop: 12, gap: 8 }}>
+        <span className="dim" style={{ fontSize: 12.5 }}>{r.clipCount ?? 0} of {shots.length} clips uploaded{msg ? ` · ${msg}` : ''}</span>
+        <div className="row" style={{ gap: 8 }}>
+          <input ref={ref} type="file" accept="video/*,.mp4,.mov" multiple hidden onChange={(e) => { upload(e.target.files); e.target.value = ''; }} />
+          <button className="btn" disabled={busy} onClick={() => ref.current?.click()}><I.upload /> Upload Flow clips</button>
+          <button className="btn primary" disabled={busy || (r.clipCount ?? 0) < 2} onClick={done}>Done</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** "Edit my clips": upload 2–40 video clips with a note; Claude cuts them into a trending reel. */
 export function ClipEditButton({ go }: { go: Go }) {
   const [open, setOpen] = useState(false);

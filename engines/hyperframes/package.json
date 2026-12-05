@@ -1,0 +1,10 @@
+{
+  "name": "reel-factory-hyperframes-engine",
+  "private": true,
+  "description": "HyperFrames (Apache-2.0, heygen-com/hyperframes) installed from npm for the reel factory's fast engine. Used by scripts/hf_build.mjs. Update: npm install hyperframes@latest",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "gsap": "^3.15.1",
+    "hyperframes": "^0.10.14"
+  }
+}

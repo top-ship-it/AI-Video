@@ -50,26 +50,71 @@ Look at `factory/templates/catalog.json` for every template's params and a worki
   payoff → "કોમેન્ટમાં <KEYWORD> લખો…"), numbers as Gujarati words, put `"language": "gujarati"` in spec.json.
 - **Recorded voiceover topics** (`gu-*`, recipe `voiceover`): the owner's MP3 is already `voice.mp3`. Copy its script
   into `## Voice` word for word (only add *stars* and split lines at sentence ends), never write a new voice.
+  Check it for dead air first: `ffmpeg -i voice.mp3 -af silencedetect=noise=-38dB:d=1.0 -f null -` (look at the
+  `silence_duration` lines). Never cut the owner's audio yourself: list every gap over 1 s (with its time) in the
+  report so the owner can re-record or approve a trim; short "..." pauses are wanted and stay.
+- `## Caption` for search and AI answers: line 1 = hook + the main search phrase (e.g. "invisible grill Ahmedabad");
+  add ONE short question a buyer would type with a one-line answer from facts.json (e.g. "Bachche safe rahenge? Haan,
+  430 kgf har line."); one call to action only (the reel's CTA), never "DM for link". Still 2–6 lines.
 - script.md also needs `## YouTube title` (≤70 chars, ends with #shorts), `## YouTube tags` (8–12, comma-separated) and
   `## Alt text` (one plain sentence); they go into post.md.
 - Copy the recipe's look into spec.json: either `"style": "<pack>"`, or `"fontPair": "<id>", "look": "<id>"` (ids in
   scripts/variety.mjs FONT_PAIRS / LOOKS). Wide fonts (unbounded-caps, syne-inter, bricolage-inter) need shorter
   lines: check the stills for text that runs off the screen and shorten it, or switch to fontPair "base".
-- **Fresh pictures every reel** (owner, 4 Dec 2026: "not the same images again and again"): at most 2–3 real photos,
-  none used in 2 of the last 4 reels (validate stops it). Infographic scenes get `"bg": "none"` (drawn background).
-  Story/mood scenes get AI images: `"images": {"<name>": "<English prompt>"}` in spec.json, used as
-  `gen/<reel-id>/<name>.jpg`; the `images` stage makes them (Gemini with GEMINI_API_KEY, else the free Pollinations
-  service, else a real photo). Prompts: one clear moment, people seen from behind or hands (free models draw faces
-  badly), never the product or an installation (proof stays real photos / infographics), no text or logos.
-  Look at the AI images in the stills; regenerate a bad one (delete the file, change the prompt, `continue --from images`).
+- **Motion graphics only, NO pictures** (owner, 4 Dec 2026: the AI images had broken faces and the same folder photos
+  kept coming back; settings `visuals: "motion-graphics"`, AI images off). No `tg/...` photos, no `gen/...` AI images,
+  no `"images"` in spec.json; every scene `"bg": "none"`; `blueprint` / `lines` / `rope` with `"photo": "none"` (drawn
+  opening, drawn cables, drawn steel-cable close-up); `cards` with `"draw"` on every card; `steps` without `thumb`;
+  `compare` sides without `photo`; never `reveal` or `gallery`. People, homes and festivals live in the voice and on
+  screen as words, numbers and drawings. Validate stops a reel with any picture; the runner also strips pictures from
+  the engine copy. Only when settings `visuals` is `"mixed"` do the older photo / AI-image rules apply again.
+- **Owner's recordings first, Google Flow clips** (owner, 5 Dec 2026: "use all the audio files so ElevenLabs is used
+  less"; "I have Flow credit"). The picker takes an unused recording first (all 46). The owner finalised every
+  recording and script: never cut, shorten or change them, even words the brand rules ban (those rules apply only to
+  text added on screen; `validate` skips the recorded voice). `flow-plan` writes Flow prompts per voice line; the owner makes the clips in Flow and
+  uploads them; edit them like any clip reel, keep the recording's words exactly, drop any clip with a close-up face,
+  broken hands, text, or a cage / net instead of thin cables.
+  (Or the dashboard's **Generate clips** runs `flow-auto <reel>`: Gemini Omni Flash makes `clips/NN-omni.mp4` with the
+  owner's GEMINI_API_KEY, paid, capped at settings.flowAuto.maxDollarsPerReel. Mute the clips' own AI sound.)
+  **Writing Flow shots (`write-flow-prompts`, reel status needs-flow-prompts): follow factory/FLOW.md.** Concept first,
+  one cast + one place, one shot per beat showing exactly what the words say (ફુગ્ગા = water balloons, રેલિંગ પર ઝૂકે = the
+  child leaning over the railing). Then `flow-check <reel>` until clean.
+- **Story reels** (owner, 5 Dec 2026: "this type of animated reel", no image API): `new --story` makes a cartoon
+  story with the code-drawn Top Grills family (dad, mom, child, grandpa, grandma; never anyone else). One `story`
+  scene per phrase (2–4 s), `"mode": "story"` + `"story": { title, accent }` in spec.json; the brief lists every
+  set, pose, face, prop and fx. Show exactly what each phrase says; worry (open balcony / iron cage) → turn (invisible
+  grill, confirmed facts only) → payoff (child plays, grandparents' tea, open view). On request only for now.
+- **Scenes follow the script** (owner, 4 Dec 2026: "motion graphics or animation suited to the script"). Write the
+  voice first, split it into beats, and give every beat the scene that SHOWS those words; the recipe's scene list is
+  only a starting idea. A thing / person / animal / situation named → `icons` (animated line art that draws itself on
+  the word that names it and keeps moving: building, balcony, window, grill, child, family, pigeon, kite, drill,
+  anchor, shield, rust, spanner, home, plant, sun, rain, clock, rupee, phone, check, cross, cat, clothes, cable,
+  measure, badge, lock, wind, stairs; `mark` yes / no, `link` arrow / plus / vs). A number → stats / gauge, a price →
+  price, two things → compare, a myth → myth, a list → checklist, how → steps, the cable → rope, time → timeline.
+  At least one `icons` scene in every reel with 5+ scenes. The check warns when a counter has no spoken number, a
+  compare scene compares nothing, or an icon has no cue word. New icons: one entry in `scenes/_icons.ts`.
+- **The look: faceless motion graphics with effects, like the Top Grills website reels** (owner, 4 Dec 2026; style
+  packs `site-reel-1` / `site-reel-5` learned from the topgrills.in reels, picked for most reels by the variety
+  planner). One idea per scene, the key word as the hero, short text, something moving all the time.
+  **3D only for important words**: the engine turns the hero words into real 3D letters by itself (hook title, seal
+  big, gauge slam, reveal words, one statement line = the `accent` line or else the first, rope `big`, outro brand).
+  Put the single most important word of the scene there; headings, list items, chips, stamps and captions stay flat
+  with the modern finish (blur into focus, gradient, soft shadow). Cables: the `rope` scene (`"photo": "none"`) shows
+  a real 3D steel wire rope plus a 3D close-up; use it whenever the voice talks about the cable. Captions: modern
+  styles only for new reels (`keyword-stack` most often, then glow, cascade, highlight, bold-stroke, giant); with
+  keyword-stack star 1 word in every 3–5 words. A scene can switch the 3D off with `params.titles3d: false` /
+  `params.rope3d: false` (only if a still shows a problem).
 - **Edit plan first** (`## Edit plan` in script.md, one numbered line per scene): purpose · grade · transition ·
   sound moment · why. Then build the spec from it. Grades per scene with `params.grade` (natural, vivid, warm, golden,
   cool, muted, cinematic, fresh, dramatic, sunset, mono, noir, "style"); colour is the default. A style pack's black-and-white look is an ACCENT for at
   most a third of the scenes (myth, "before", flashback), never the whole reel; the outro is always in colour.
 - **Still review like an editor** (before approve-render), for EVERY still: text cut off / overlapping / unreadable?
   numbers and contact right? Does the scene look the way the edit plan says (grade, mood)? Is there colour variety
-  across the reel, not one flat look? Does each scene read in 1 second? If anything fails: fix the spec and re-run
-  stills; do not approve a reel you would not post yourself.
+  across the reel, not one flat look? Does each scene read in 1 second? Is all important text inside Instagram's
+  **safe zone** (1080x1920: top ~180 px, bottom ~280 px and the right ~120 px are covered by the username, caption
+  and like/share buttons; the outro's phone / Instagram / website must be clear of them)? Is the hook readable on
+  screen within the first 2 s? If anything fails: fix the spec and re-run stills; do not approve a reel you would
+  not post yourself.
 - Only facts from facts.json (use the brief's list). Numbers as words in the reel's language (Hinglish: chaar sau tees,
   do point paanch, saat saal; Gujarati: ચારસો ત્રીસ, બે પોઈન્ટ પાંચ, સાત વર્ષ), each in spec.json `numbers`.
 - Key words in *stars* (5–10): they get a camera punch-in, an accent sound and the accent colour in captions.
@@ -87,12 +132,17 @@ Look at `factory/templates/catalog.json` for every template's params and a worki
 - Product facts: only the confirmed ones (owner, 4 Dec 2026): 430 kgf per line, 7-year warranty, 2-inch gap between
   cables, and the rest of brand facts. Never 400 kg, a 10-year warranty, "cut in 10 seconds", nylon or "100%" (banned words).
 
+**Engine**: `"engine": "hyperframes"` in spec.json renders the same spec as flat 2D motion graphics in minutes
+(factory/README.md → "Second engine"). The owner prefers the cinematic 3D engine (4 Dec 2026): leave `engine` out
+for every reel, also for redos and nightly runs. Use HyperFrames ONLY when the owner explicitly asks for it (or the
+recipe already has it); never pick it yourself to save render time. There the 3D `rope` look becomes a flat lens.
+
 **spec.json**: copy the recipe fields (`theme`, `captionStyle`, `transitions`, `music`, `format`, `hook`, `topic`, `title`).
 `scenes[]` from the plan; you may swap scenes that don't suit the topic (keep variety: don't fall back to the first
 reel's plan). Rules the validator enforces:
 - scene 1 has no `cue`; every later scene has `cue` = the first words of the line where it starts (in order).
 - every `at` word (and every list item's `at`) must be spoken **inside that scene**; prefer distinctive words.
-- real photos only from the catalog's `photos` (AI images from spec.images); last scene = `outro` (contact block is filled from brand facts).
+- no photos or AI images while settings `visuals` is `motion-graphics` (see above); last scene = `outro` (contact block is filled from brand facts).
 - A scene should last ≥ 2.5 s; the outro needs ≥ 2 lines of voice (logo, tagline, phone, Instagram, website).
 - Something must land on the scene's **first** spoken words: give the first item / title an `at` word from the cue
   line's first 2–3 words (lesson from reel 2026-11-26: "Aam taur par do grade milte hain" showed an empty frame for

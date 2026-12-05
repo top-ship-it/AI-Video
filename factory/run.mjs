@@ -18,7 +18,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { CAPTIONS, FONT_PAIRS, LOOKS, TRANSITIONS, musicFor, musicUse } from "../scripts/variety.mjs";
+import { createHash } from "node:crypto";
+import { CAPTIONS, FONT_PAIRS, LOOKS, TRANSITIONS, musicFor, musicUse, inSeason, topicGroup, recentGroups, nextGroupRule } from "../scripts/variety.mjs";
+import { flowShots, voiceLines, buildPrompt, checkPlan, conceptMarkdown } from "./flow.mjs";
+import { makeClip, omniCost, OMNI_DEFAULTS } from "./omni.mjs";
 import * as CLIP from "../scripts/clip_spec.mjs";
 import { soundProfile } from "../scripts/audio_profile.mjs";
 import { logUsage } from "../scripts/usage_log.mjs";
@@ -37,7 +40,7 @@ const readJson = (p, fb) => { try { return JSON.parse(fs.readFileSync(p, "utf8")
 const writeJson = (p, d) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p + ".tmp", JSON.stringify(d, null, 2) + "\n"); fs.renameSync(p + ".tmp", p); };
 const now = () => new Date().toISOString();
 const today = () => new Date().toLocaleDateString("en-CA"); // local date (India), YYYY-MM-DD
-const slug = (s) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50);
+const slug = (s) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || `reel-${Date.now().toString(36)}`; // e.g. an all-Gujarati title
 // letters of any script (Gujarati, Devanagari …) count: only spaces and punctuation are dropped
 const bare = (s) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
 const args = process.argv.slice(2);
@@ -131,25 +134,41 @@ function endProgress(status, note = "") {
 let locked = false;
 /** Is this process still running? (signal 0 only checks; works on Windows, macOS and Linux) */
 const pidAlive = (pid) => { if (!pid) return false; try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
+/** Is this pid still a node process? After a force-kill Windows can give the pid to any other program. */
+function isNode(pid) {
+  const r = process.platform === "win32"
+    ? spawnSync("tasklist", ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"], { encoding: "utf8" })
+    : spawnSync("ps", ["-p", String(pid), "-o", "comm="], { encoding: "utf8" });
+  return r.status !== 0 || !r.stdout ? true : /node|bun/i.test(r.stdout); // can't tell: assume it is
+}
+// a lock counts while its process is alive, is node, and is younger than 12 h (a final render takes 1–3 h)
+const lockLive = (l) => pidAlive(l.pid) && isNode(l.pid) && !(Date.now() - Date.parse(l.at ?? "") > 12 * 3600e3);
 function lock() {
   if (locked) return; // already held by this process (queue → continue)
   const p = F("runs", "lock");
   fs.mkdirSync(F("runs"), { recursive: true });
   const data = JSON.stringify({ pid: process.pid, at: now(), reel: args[1] ?? null });
   // "wx" creates the file only if it doesn't exist: two runs started at the same moment can't both get the lock
-  for (let attempt = 0; attempt < 2 && !locked; attempt++) {
+  for (let attempt = 0; attempt < 3 && !locked; attempt++) {
     try { fs.writeFileSync(p, data, { flag: "wx" }); locked = true; }
     catch (e) {
       if (e.code !== "EEXIST") throw e;
-      const l = readJson(p, {});
-      if (pidAlive(l.pid)) throw new Error(`Another run is active (pid ${l.pid}, reel ${l.reel}). Wait for it to finish.`);
-      try { fs.unlinkSync(p); } catch {} // left behind by a crashed run
+      const seen = fs.existsSync(p) ? fs.readFileSync(p, "utf8") : "", l = (() => { try { return JSON.parse(seen); } catch { return {}; } })();
+      if (lockLive(l)) throw new Error(`Another run is active (pid ${l.pid}, reel ${l.reel}). Wait for it to finish.`);
+      // left behind by a crashed or force-killed run: move it aside atomically (only one process can), and if what
+      // we moved is not the stale lock we read (another run took it in between), put it back and stop
+      const aside = `${p}.stale-${process.pid}`;
+      try { fs.renameSync(p, aside); } catch { continue; }
+      const moved = fs.readFileSync(aside, "utf8");
+      if (moved !== seen) { try { fs.linkSync(aside, p); } catch {} try { fs.unlinkSync(aside); } catch {} throw new Error("Another run just started. Wait for it to finish."); }
+      try { fs.unlinkSync(aside); } catch {}
     }
   }
   if (!locked) throw new Error("could not take the run lock");
   const release = () => { try { fs.unlinkSync(p); } catch {} };
   process.on("exit", release);
   process.on("SIGINT", () => { release(); process.exit(130); });
+  process.on("SIGTERM", () => { release(); process.exit(143); });
 }
 
 // ------------------------------------------------------------------ recovery + disk
@@ -159,7 +178,7 @@ function lock() {
  */
 function recover() {
   const lp = F("runs", "lock"), l = readJson(lp, null);
-  if (l?.pid && pidAlive(l.pid)) return { recovered: [], note: "a run is going on" };
+  if (l?.pid && lockLive(l)) return { recovered: [], note: "a run is going on" };
   if (l) try { fs.unlinkSync(lp); } catch {}
   const cur = readJson(F("runs", "current.json"), null);
   if (cur) {
@@ -193,7 +212,27 @@ function scriptParts(id) {
   return { raw, voice, lines, words, caption: sec("Caption"), hashtags: sec("Hashtags"), ytTitle: sec("YouTube title"), ytTags: sec("YouTube tags"), alt: sec("Alt text"), editPlan: sec("Edit plan") };
 }
 
+// ------------------------------------------------------------------ scene ↔ script matching
+// The drawn icons the `icons` scene knows (engine scenes/_icons.ts), read from the engine so new icons count at once.
+let ICON_CACHE = null;
+function iconNames() {
+  if (ICON_CACHE) return ICON_CACHE;
+  try {
+    const src = fs.readFileSync(path.join(APP, "src", "scenes", "_icons.ts"), "utf8");
+    const body = src.slice(src.indexOf("export const ICONS"));
+    ICON_CACHE = [...body.matchAll(/^ {2}([a-z]+): \{/gm)].map((m) => m[1]);
+  } catch { ICON_CACHE = []; }
+  return ICON_CACHE;
+}
+// a number in the voice: digits (also Gujarati / Devanagari digits) or spoken number words (Hinglish, Gujarati, English)
+const NUMBER_WORDS = /[0-9૦-૯०-९]|\b(ek|do|teen|chaar|char|paanch|panch|chhe|cheh|saat|aath|nau|das|bees|tees|chaalis|pachaas|sau|hazaar|hazar|lakh|crore|karod|percent|guna|one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand)\b|એક|બે|ત્રણ|ચાર|પાંચ|સાત|આઠ|નવ|દસ|વીસ|ત્રીસ|સો|હજાર|લાખ|કરોડ|ટકા|ગણું|ગણી/i;
+const COMPARE_WORDS = /\b(vs|versus|ya|ki jagah|ke mukable|mukable|se behtar|se zyada|se kam|than|compared|better|instead|jabki)\b|કરતાં|સામે|બદલે|જ્યારે|કે પછી|વધુ|ઓછ/i;
+
 // ------------------------------------------------------------------ validation
+/** The voice is the owner's own finalised recording (owner, 5 Dec 2026: "don't cut anything from my audio or script"):
+ *  its words are never cut, changed or flagged; brand rules apply only to text added on screen. */
+const ownerVoice = (id) => !!readJson(path.join(reelDir(id), "recipe.json"), {}).voiceover?.audio;
+
 function validate(id) {
   const dir = reelDir(id), errors = [], warnings = [];
   const B = brand(reelLang(id)), facts = B.facts;
@@ -203,13 +242,14 @@ function validate(id) {
   const sp = scriptParts(id);
   const n = sp.words.length;
   if (!sp.voice) errors.push('script.md needs a "## Voice" section');
-  const [wMin, wMax] = B.words;
+  const story = isStory(readJson(path.join(dir, "spec.json"), {}));
+  const [wMin, wMax] = story ? [Math.round(45 * B.wps), Math.round(90 * B.wps)] : B.words;
   if (n < Math.round(wMin * 0.65) || n > Math.round(wMax * 1.1)) errors.push(`voice script has ${n} words: aim for ${wMin}–${wMax} (${B.secMin}–${B.secMax} s, from brand facts)`);
   else if (n < Math.round(wMin * 0.88) || n > wMax) warnings.push(`voice script has ${n} words (≈ ${Math.round(n / B.wps)} s); ${wMin}–${wMax} is the sweet spot`);
   // words the brand never says (Brand facts → "Words reels must never say"), in the voice AND on screen
   const bannedRe = bannedRegex(B.banned);
   const screenText = fs.existsSync(path.join(dir, "spec.json")) ? JSON.stringify(readJson(path.join(dir, "spec.json"), {}).scenes ?? []) : "";
-  const banned = bannedRe ? [...(sp.voice.match(bannedRe) ?? []), ...(screenText.match(bannedRe) ?? [])] : null;
+  const banned = bannedRe ? [...(ownerVoice(id) ? [] : sp.voice.match(bannedRe) ?? []), ...(screenText.match(bannedRe) ?? [])] : null;
   if (banned?.length) errors.push(`banned words in the script: ${[...new Set(banned.map((x) => x.toLowerCase()))].join(", ")} (see brand rules)`);
   // places (Gujarat, cities) are allowed since 4 Dec 2026 (owner); only the office street address stays out of reels
   const addr = String(B.company.address ?? "").split(",")[0].trim();
@@ -273,11 +313,13 @@ function validate(id) {
     if (MONO.test(eff(spec.scenes.at(-1)?.params?.grade))) errors.push("the outro must be in colour (logo and contact)");
     const unknown = spec.scenes.map((x) => x.params?.grade).filter((g) => typeof g === "string" && g && g !== "style" && !(g in NAMED) && !/\(/.test(g));
     if (unknown.length) errors.push(`unknown grade(s) ${[...new Set(unknown)].join(", ")}: use ${Object.keys(NAMED).join(", ")}, "style" or a CSS filter`);
-    if (spec.scenes.length >= 5 && new Set(spec.scenes.map((x) => x.params?.grade ?? "natural")).size < 2) warnings.push("every scene has the same grade: vary it with the story (warm for home / family, vivid for product proof, cool for engineering, mono for a myth)");
+    if (!isStory(spec) && spec.scenes.length >= 5 && new Set(spec.scenes.map((x) => x.params?.grade ?? "natural")).size < 2) warnings.push("every scene has the same grade: vary it with the story (warm for home / family, vivid for product proof, cool for engineering, mono for a myth)");
   }
   if (Array.isArray(spec.scenes) && spec.scenes.length >= 3) {
+    if (isStory(spec) && !spec.story?.title) warnings.push('story reel without "story": { "title" }: the top bar stays empty');
     if (spec.scenes.at(-1).plate !== "outro") warnings.push("the last scene is not the outro (contact block)");
     const W = sp.words.map(bare);
+    const WP = sp.words.map((w) => w.split(/[-‐–]/).map(bare)); // the word timing splits "મરીન-ગ્રેડ" into two words
     const findSeq = (q, from) => { const t = q.split(/\s+/).map(bare).filter(Boolean); for (let i = from; i < W.length; i++) if (t.every((x, j) => W[i + j] === x)) return i; return -1; };
     const starts = [];
     let from = 0;
@@ -291,10 +333,40 @@ function validate(id) {
     });
     spec.scenes.forEach((s, i) => {
       const a = starts[i], b = starts[i + 1] ?? W.length;
-      const inScene = (w) => { const q = bare(w); for (let j = Math.max(0, a - 1); j < b; j++) if (W[j] === q) return true; return false; };
+      const inScene = (w) => { const q = bare(w); for (let j = Math.max(0, a - 1); j < b; j++) if (W[j] === q || WP[j].includes(q)) return true; return false; };
       const cues = [...Object.entries(s.params?.at ?? {}).map(([k, w]) => [`at.${k}`, w])];
       for (const [k, v] of Object.entries(s.params ?? {})) if (Array.isArray(v)) v.forEach((it, j) => { if (it?.at) cues.push([`${k}[${j}].at`, it.at]); });
       for (const [k, w] of cues) if (typeof w === "string" && w && !inScene(w)) errors.push(`scene ${i + 1} (${s.plate}): ${k} = "${w}" is not spoken during this scene`);
+      // the scene must SHOW what is being said (owner, 4 Dec 2026: "motion graphics or animation suited to the script")
+      const said = sp.words.slice(a, b).join(" ");
+      if (s.plate === "story") {
+        const q = s.params ?? {}, bad = (k, v, list) => { if (v !== undefined && !list.includes(v)) errors.push(`scene ${i + 1} (story): ${k} "${v}" is not one of ${list.join(", ")}`); };
+        bad("set", q.set, STORY.sets); bad("time", q.time, STORY.times); bad("grill", q.grill, STORY.grills); bad("fx", q.fx, STORY.fx); bad("camera", q.camera, STORY.cameras);
+        const cast = Array.isArray(q.cast) ? q.cast : [];
+        if (cast.length > 5) errors.push(`scene ${i + 1} (story): at most 5 people (${cast.length})`);
+        cast.forEach((k, j) => {
+          bad(`cast[${j}].who`, k?.who, STORY.who); bad(`cast[${j}].pose`, k?.pose, STORY.poses); bad(`cast[${j}].face`, k?.face, STORY.faces); bad(`cast[${j}].hold`, k?.hold, STORY.props);
+          if (!k?.who) errors.push(`scene ${i + 1} (story): cast[${j}] needs "who"`);
+          (k?.changes ?? []).forEach((ch, m) => { bad(`cast[${j}].changes[${m}].pose`, ch.pose, STORY.poses); bad(`cast[${j}].changes[${m}].face`, ch.face, STORY.faces); if (ch.at && !inScene(ch.at)) errors.push(`scene ${i + 1} (story): cast[${j}].changes[${m}].at = "${ch.at}" is not spoken during this scene`); });
+        });
+        (q.props ?? []).forEach((pr, j) => bad(`props[${j}].prop`, pr?.prop, STORY.props));
+        if (q.bubble?.at && !inScene(q.bubble.at)) errors.push(`scene ${i + 1} (story): bubble.at = "${q.bubble.at}" is not spoken during this scene`);
+        (q.bubble?.icons ?? []).forEach((nm) => { if (!iconNames().includes(nm)) errors.push(`scene ${i + 1} (story): bubble icon "${nm}" is not in the icon library`); });
+        const secs = (b - a) / B.wps;
+        if (secs > 6.5) warnings.push(`scene ${i + 1} (story): this picture holds about ${secs.toFixed(1)} s: split the phrase into two pictures (2–4 s each)`);
+      }
+      if (s.plate === "icons") {
+        const items = s.params?.items;
+        if (!Array.isArray(items) || !items.length || items.length > 4) errors.push(`scene ${i + 1} (icons): needs 1–4 items [{ icon, label, at }]`);
+        else items.forEach((it, j) => {
+          if (!iconNames().includes(it?.icon)) errors.push(`scene ${i + 1} (icons): items[${j}].icon "${it?.icon}" is not a drawn icon. Use one of: ${iconNames().join(", ")}`);
+          if (!it?.at) warnings.push(`scene ${i + 1} (icons): items[${j}] has no "at": draw each icon on the word that names it`);
+        });
+      }
+      if (["stats", "gauge", "price"].includes(s.plate) && !NUMBER_WORDS.test(said))
+        warnings.push(`scene ${i + 1} (${s.plate}): no number is spoken during this scene, so a counter shows nothing the voice says. Move it to the line with the number, or use icons / statement`);
+      if (s.plate === "compare" && !COMPARE_WORDS.test(said))
+        warnings.push(`scene ${i + 1} (compare): nothing is compared in these words ("vs", "ke mukable", "કરતાં" …). Use compare only where the script compares two things`);
       const photos = JSON.stringify(s.params ?? {}).match(/"tg\/[^"]+\.(?:jpe?g|png)"/g) ?? [];
       for (const ph of photos) if (!fs.existsSync(path.join(APP, "public", ph.slice(1, -1)))) errors.push(`scene ${i + 1}: photo ${ph} does not exist`);
       // AI images: gen/<this reel>/<name>.jpg, each with a prompt in spec.images
@@ -309,7 +381,18 @@ function validate(id) {
       .map((d) => { try { return fs.readFileSync(path.join(reelDir(d), "spec.json"), "utf8"); } catch { return ""; } });
     const mine = [...new Set(JSON.stringify(spec.scenes ?? []).match(/tg\/[a-z0-9-]+\.(?:jpe?g|png)/g) ?? [])].filter((p) => p !== "tg/logo.png");
     const tired = mine.filter((p) => recentTexts.filter((t) => t.includes(`"${p}"`)).length >= 2);
-    if (tired.length) (flag("force") ? warnings : errors).push(`photos used in 2+ of the last 4 reels: ${tired.join(", ")}. Use an AI image (spec.images) or an infographic scene instead`);
+    if (tired.length && !mgOnly()) (flag("force") ? warnings : errors).push(`photos used in 2+ of the last 4 reels: ${tired.join(", ")}. Use an AI image (spec.images) or an infographic scene instead`);
+    if (mgOnly()) { // motion graphics only: no picture of any kind
+      const text = JSON.stringify(spec.scenes ?? []);
+      const pics = [...new Set(text.match(/"(?:tg|gen)\/[^"]+\.(?:jpe?g|png|webp)"/g) ?? [])].filter((x) => x !== '"tg/logo.png"');
+      if (pics.length) errors.push(`motion graphics only (settings visuals): remove every photo / AI image: ${pics.join(", ")}. Use "bg": "none" and drawn scenes`);
+      if (Object.keys(spec.images ?? {}).length) errors.push('motion graphics only: remove "images" from spec.json (no AI images)');
+      spec.scenes.forEach((s, i) => {
+        if (PHOTO_ONLY_PLATES.includes(s.plate)) errors.push(`scene ${i + 1}: "${s.plate}" needs photos; motion graphics only: use seal, stats, statement, checklist or timeline instead`);
+        if (s.plate === "cards" && (s.params?.cards ?? []).some((c) => !c.draw)) errors.push(`scene ${i + 1}: every card needs "draw": "stair" | "window" (no photos)`);
+        if (s.params?.bg !== undefined && s.params.bg !== "none") warnings.push(`scene ${i + 1}: bg is set to "none" (motion graphics only)`);
+      });
+    }
     const imgs = Object.keys(spec.images ?? {}).length, maxImgs = settings().images?.maxPerReel ?? 6;
     if (imgs > maxImgs) errors.push(`${imgs} AI images: at most ${maxImgs} per reel (settings images.maxPerReel)`);
   }
@@ -326,11 +409,12 @@ function validate(id) {
     else if (keyN > 16) warnings.push(`${keyN} *key words*: too many punches feel nervous, keep 5–12`);
     const atN = spec.scenes.reduce((a, x) => a + Object.keys(x.params?.at ?? {}).length + Object.values(x.params ?? {}).filter(Array.isArray).reduce((b, arr) => b + arr.filter((it) => it?.at).length, 0), 0);
     const secs = n / B.wps;
-    if (atN < secs / 4) warnings.push(`only ${atN} sync points (\`at\` cues) for ~${Math.round(secs)} s: give every number, list item and key moment an \`at\` word so motion and sound land on the voice (about one per 2–3 s)`);
+    if (!isStory(spec) && atN < secs / 4) warnings.push(`only ${atN} sync points (\`at\` cues) for ~${Math.round(secs)} s: give every number, list item and key moment an \`at\` word so motion and sound land on the voice (about one per 2–3 s)`);
     const IMPACT = ["title", "big", "slam", "stamp", "busted", "value", "win", "price"];
-    if (!spec.scenes.some((x) => Object.keys(x.params?.at ?? {}).some((k) => IMPACT.includes(k)))) warnings.push(`no big moment: give the main reveal an impact cue (at.${IMPACT.slice(0, 5).join(" / at.")}) so it gets the swell, sub-bass, shake and the music drop`);
+    if (!isStory(spec) && !spec.scenes.some((x) => Object.keys(x.params?.at ?? {}).some((k) => IMPACT.includes(k)))) warnings.push(`no big moment: give the main reveal an impact cue (at.${IMPACT.slice(0, 5).join(" / at.")}) so it gets the swell, sub-bass, shake and the music drop`);
     const trs = spec.scenes.slice(1).map((x, i) => x.transition ?? spec.transitions?.[(i + 1) % (spec.transitions?.length || 1)] ?? "sweep");
-    if (trs.length >= 4 && new Set(trs).size < 3) warnings.push("fewer than 3 different transitions: choose each cut by meaning (whip = change of topic, zoom = into a detail, leak = warm moment, flash = reveal, glitch = myth / problem)");
+    if (!isStory(spec) && spec.scenes.length >= 5 && !spec.scenes.some((x) => x.plate === "icons")) warnings.push(`no icons scene: when the voice names a thing, a person or a situation (balcony, pigeon, child, drill, kite …), SHOW it with an animated "icons" scene instead of another heading`);
+    if (!isStory(spec) && trs.length >= 4 && new Set(trs).size < 3) warnings.push("fewer than 3 different transitions: choose each cut by meaning (whip = change of topic, zoom = into a detail, leak = warm moment, flash = reveal, glitch = myth / problem)");
   }
   if (spec.fontPair || typeof spec.look === "string") {
     if (spec.fontPair && !(spec.fontPair in FONT_PAIRS)) errors.push(`unknown fontPair "${spec.fontPair}" (use one of: ${Object.keys(FONT_PAIRS).join(", ")})`);
@@ -378,10 +462,52 @@ process.on("exit", stopServer);
 function sceneWindows(spec) {
   const words = readJson(path.join(ROOT, "motion-as-code", "data", "lyrics.json"), { lines: [] }).lines.flatMap((l) => l.words);
   const dur = readJson(path.join(ROOT, "motion-as-code", "data", "audio.json"), {}).duration;
-  const cueStart = (cue, from) => { const q = cue.split(/\s+/).map(bare).filter(Boolean); for (let i = 0; i < words.length; i++) { if (words[i].start < from) continue; if (q.every((t, j) => words[i + j] && bare(words[i + j].w) === t)) return words[i].start; } return null; };
+  // matched letters only, joined (NFC): "મરીન-ગ્રેડ" matches whether the timing split it into one word or two
+  const nb = (x) => bare(String(x).normalize("NFC"));
+  const cueStart = (cue, from) => {
+    const target = nb(cue); if (!target) return null;
+    for (let i = 0; i < words.length; i++) {
+      if (words[i].start < from) continue;
+      let acc = "";
+      for (let k = i; k < words.length && acc.length < target.length; k++) acc += nb(words[k].w);
+      if (acc === target || (acc.startsWith(target) && nb(words[i].w).length <= target.length)) return words[i].start;
+    }
+    return null;
+  };
   const st = []; let from = 0;
-  spec.scenes.forEach((s, i) => { if (i === 0) return st.push(0); const w = cueStart(s.cue ?? "", from); st.push(w - 0.18); from = w + 0.01; });
+  // a cue that is not found (validate should have caught it) keeps the scene order instead of a negative start
+  spec.scenes.forEach((s, i) => { if (i === 0) return st.push(0); const w = cueStart(s.cue ?? "", from) ?? Math.max(from, st[i - 1] + 0.8); st.push(Math.max(0, w - 0.18)); from = w + 0.01; });
   return spec.scenes.map((s, i) => ({ plate: s.plate, start: st[i], end: st[i + 1] ?? dur }));
+}
+
+// ------------------------------------------------------------------ engine choice
+/** "motion-as-code" (3D WebGL, cinematic, slow) or "hyperframes" (flat 2D motion graphics, renders in minutes).
+ *  spec.engine wins, then the recipe, then settings.engine. */
+function reelEngine(id) {
+  const e = readJson(path.join(reelDir(id), "spec.json"), {}).engine ?? readJson(path.join(reelDir(id), "recipe.json"), {}).engine ?? settings().engine ?? "motion-as-code";
+  return e === "hyperframes" ? "hyperframes" : "motion-as-code";
+}
+
+// ------------------------------------------------------------------ visuals: motion graphics only
+/** settings.visuals: "motion-graphics" (owner, 4 Dec 2026: the AI pictures had broken faces and the same few folder
+ *  photos kept coming back) = no photos and no AI images at all: text, numbers, shapes, icons and drawings only.
+ *  "mixed" (or unset) = the older rules (a few real photos + AI images). */
+const mgOnly = () => (settings().visuals ?? "mixed") === "motion-graphics";
+const PHOTO_ONLY_PLATES = ["reveal", "gallery"];
+/** The engine's copy of a spec with every picture removed: drawn backgrounds, drawn foregrounds, no thumbnails.
+ *  A safety net under the validator, so no template ever falls back to its default photo. */
+function mgSanitize(spec) {
+  delete spec.images;
+  (spec.scenes ?? []).forEach((s) => {
+    const p = (s.params ??= {});
+    p.bg = "none";
+    if (["blueprint", "lines", "rope"].includes(s.plate)) p.photo = "none";
+    delete p.card;
+    if (Array.isArray(p.cards)) p.cards.forEach((c, k) => { delete c.photo; c.draw ??= k % 2 ? "stair" : "window"; });
+    if (Array.isArray(p.steps)) p.steps.forEach((x) => { delete x.thumb; });
+    for (const side of [p.left, p.right]) if (side) delete side.photo;
+  });
+  return spec;
 }
 
 // ------------------------------------------------------------------ logo
@@ -441,6 +567,7 @@ const STAGE_FN = {
    *  one fails, the least-used real photo takes its place, so a reel never stops for an image. */
   async images(id) {
     const p = path.join(reelDir(id), "spec.json"), spec = readJson(p, {});
+    if (mgOnly()) return { note: "motion graphics only: no AI images" };
     const want = Object.entries(spec.images ?? {});
     if (!want.length) return { note: "no AI images" };
     const made = [], fell = [];
@@ -467,7 +594,18 @@ const STAGE_FN = {
   },
   async voice(id) {
     const dir = reelDir(id);
-    if (fs.existsSync(path.join(dir, "voice.mp3")) || fs.existsSync(path.join(dir, "voice.wav"))) return { note: "voice file present" };
+    // the words the voice was made from: if Claude rewrites ## Voice later (e.g. on "changes requested"), the old
+    // ElevenLabs voice no longer says them, so it is moved aside and made again. The owner's own recording and an
+    // uploaded voice (no hash) are never replaced.
+    const textHash = createHash("sha1").update(scriptParts(id).voice.replace(/\*/g, "").replace(/\s+/g, " ").trim()).digest("hex").slice(0, 12);
+    const vfile = ["voice.mp3", "voice.wav"].map((f) => path.join(dir, f)).find((f) => fs.existsSync(f));
+    const madeFrom = readJson(path.join(dir, "meta.json"), {}).voice?.textHash;
+    if (vfile && (ownerVoice(id) || !madeFrom || madeFrom === textHash)) return { note: "voice file present" };
+    if (vfile) {
+      const old = path.join(dir, `voice.old-${Date.now()}${path.extname(vfile)}`);
+      fs.renameSync(vfile, old);
+      log(id, `the script's voice text changed since the voice was made: old voice moved to ${path.basename(old)}, making it again`);
+    }
     const s = settings();
     if (s.voice?.mode !== "api") {
       setMeta(id, { status: "needs-voice", stage: "voice" }, "record the voice on the ElevenLabs website and upload it in the dashboard");
@@ -488,13 +626,15 @@ const STAGE_FN = {
     }
     const r = await run(id, "node", ["scripts/voice.mjs", path.join("factory", "reels", id, "script.md"), `--voice=${vc.id}`, ...(keyEnv ? [`--key-env=${keyEnv}`] : []), ...((vc.model ?? s.voice.model) ? [`--model=${vc.model ?? s.voice.model}`] : []), `--stability=${s.voice.stability ?? "natural"}`]);
     if (r.code !== 0) throw new Error(`ElevenLabs voice failed: ${r.out.trim().split("\n").pop()}`);
-    setMeta(id, { voice: { id: vc.id, name: vc.name } });
+    setMeta(id, { voice: { id: vc.id, name: vc.name, textHash } });
     return { note: `${chars} characters, voice ${vc.name}` };
   },
   async align(id) {
     const dir = reelDir(id);
     const al = path.join(dir, "alignment.json"), vo = fs.existsSync(path.join(dir, "voice.mp3")) ? path.join(dir, "voice.mp3") : path.join(dir, "voice.wav");
-    if (fs.existsSync(al) && fs.statSync(al).mtimeMs >= fs.statSync(vo).mtimeMs && !flag("realign")) return { note: "timings already match the voice" };
+    // timings are stale when the voice OR the script changed after them (the captions come from script.md's words)
+    const sm = path.join(dir, "script.md"), newest = Math.max(fs.statSync(vo).mtimeMs, fs.existsSync(sm) ? fs.statSync(sm).mtimeMs : 0);
+    if (fs.existsSync(al) && fs.statSync(al).mtimeMs >= newest && !flag("realign")) return { note: "timings already match the voice and script" };
     if (vo.endsWith(".wav")) { const r0 = await run(id, "ffmpeg", ["-v", "error", "-y", "-i", vo, "-b:a", "192k", path.join(dir, "voice.mp3")]); if (r0.code) throw new Error("could not convert voice.wav"); }
     const el = await elevenCredits();
     if (el) log(id, `ElevenLabs credits left before word timing: ${el.left}`);
@@ -510,6 +650,7 @@ const STAGE_FN = {
     const r = await run(id, "node", ["scripts/mac_data.mjs", path.join("factory", "reels", id)]);
     if (r.code !== 0) throw new Error(`timing data failed: ${r.out.trim().split("\n").pop()}`);
     const engSpec = readJson(path.join(reelDir(id), "spec.json"), {});
+    if (mgOnly()) mgSanitize(engSpec);
     const B = brand();
     engSpec.brand = logoOverlay(id) ? "" : B.name.toUpperCase(); // the logo sits in that corner instead of the brand text
     if (!engSpec.ticker && B.ticker) engSpec.ticker = B.ticker;     // scrolling facts line from Brand facts → Ticker
@@ -547,12 +688,17 @@ const STAGE_FN = {
     const wins = sceneWindows(spec);
     // near the end of each scene, when every element of the scene is on screen (but before the next cut)
     const times = wins.map((w) => +Math.max(w.start + 0.8, w.end - 0.35).toFixed(2));
-    const url = await ensureServer(id);
     const raw = path.join(dir, "stills_raw");
-    fs.rmSync(raw, { recursive: true, force: true });
-    const r = await run(id, BUN, ["scripts/render.ts", "stills", "--url", url, "--t", times.join(","), "--out", raw], { cwd: APP });
-    if (r.code !== 0) throw new Error(`stills failed: ${r.out.trim().split("\n").slice(-3).join(" ")}`);
-    if (/SCENE ERRORS/.test(r.out)) throw new Error(`a scene failed to load: ${(r.out.split("SCENE ERRORS:")[1] ?? "").trim().split("\n")[0]}`);
+    if (reelEngine(id) === "hyperframes") {
+      const r = await run(id, "node", ["scripts/hf_build.mjs", path.join("factory", "reels", id), "--stills", times.join(",")]);
+      if (r.code !== 0) throw new Error(`stills failed (HyperFrames): ${r.out.trim().split("\n").filter((l) => !/^\s+at /.test(l)).pop()}`);
+    } else {
+      const url = await ensureServer(id);
+      fs.rmSync(raw, { recursive: true, force: true });
+      const r = await run(id, BUN, ["scripts/render.ts", "stills", "--url", url, "--t", times.join(","), "--out", raw], { cwd: APP });
+      if (r.code !== 0) throw new Error(`stills failed: ${r.out.trim().split("\n").slice(-3).join(" ")}`);
+      if (/SCENE ERRORS/.test(r.out)) throw new Error(`a scene failed to load: ${(r.out.split("SCENE ERRORS:")[1] ?? "").trim().split("\n")[0]}`);
+    }
     const out = path.join(dir, "stills");
     fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
     const files = fs.readdirSync(raw).filter((f) => f.endsWith(".png")).sort();
@@ -567,10 +713,21 @@ const STAGE_FN = {
   async render(id) {
     const q = opt("quality", settings().automation?.quality ?? "final");
     setMeta(id, { status: "rendering" }, `${q} render`);
-    const url = await ensureServer(id);
     const master = path.join(reelDir(id), "master.mp4"), fresh = path.join(reelDir(id), "master.new.mp4");
     const minFree = settings().storage?.minFreeGB ?? 5;
     if (freeGB() < minFree) throw new Error(`only ${freeGB().toFixed(1)} GB free on the disk (need ${minFree} GB): free up space in the dashboard (Overview → Disk), then try again`);
+    if (reelEngine(id) === "hyperframes") {
+      const t0 = Date.now();
+      step("render", "running", "HyperFrames render (a few minutes)");
+      try { fs.rmSync(fresh, { force: true }); } catch {}
+      const r = await run(id, "node", ["scripts/hf_build.mjs", path.join("factory", "reels", id), "--render", path.relative(ROOT, fresh), ...(q === "draft" ? ["--draft"] : [])]);
+      if (r.code !== 0 || !fs.existsSync(fresh)) throw new Error(`render failed (HyperFrames): ${r.out.trim().split("\n").filter((l) => !/^\s+at /.test(l)).pop()}`);
+      fs.renameSync(fresh, master);
+      const mins = (Date.now() - t0) / 60000;
+      setMeta(id, { renderMinutes: +mins.toFixed(1), quality: q, engine: "hyperframes" });
+      return { note: `${q}, HyperFrames, ${mins.toFixed(1)} min` };
+    }
+    const url = await ensureServer(id);
     const extra = q === "draft" ? ["--samples", "4", "--preset", "veryfast"] : ["--samples", "auto", "--shutter", "0.2"];
     const t0 = Date.now();
     // This laptop's GPU sometimes resets at the very start of a headless render ("fence wait failed",
@@ -635,7 +792,7 @@ const STAGE_FN = {
     const sp = scriptParts(id), B = brand(reelLang(id)), facts = B.facts, c = B.company;
     const spec = readJson(path.join(dir, "spec.json"), {});
     const track = readJson(F("music", "library.json"), { tracks: [] }).tracks.find((t) => t.file === spec.music);
-    const tags = (sp.hashtags.match(/#[\p{L}\p{N}_]+/gu) ?? ["#invisiblegrill", "#balconysafety", "#ss316", "#homesafety", `#${bare(B.name)}`]).slice(0, 5);
+    const tags = (sp.hashtags.match(/#[\p{L}\p{M}\p{N}_]+/gu) ?? ["#invisiblegrill", "#balconysafety", "#ss316", "#homesafety", `#${bare(B.name)}`]).slice(0, 5);
     const post = [`# ${spec.title ?? id}`, "", "## Instagram caption", (sp.caption || spec.title || "").trim(), "",
       `📞 ${c.phone} (${c.phoneLabel ?? "Call / WhatsApp"})`, `🌐 ${c.website}`, `📸 ${c.instagram}`, "", tags.join(" "), "",
       "## Instagram alt text", (sp.alt || `${spec.title ?? id}: ${c.name ?? ""} invisible grills, explained.`).trim(), "",
@@ -643,8 +800,9 @@ const STAGE_FN = {
       "## YouTube tags", (sp.ytTags || tags.map((x) => x.replace(/^#/, "")).join(", ")).trim(), "",
       "## Files", "- instagram.mp4: upload to Instagram Reels (30 fps)", "- youtube.mp4: YouTube Shorts (60 fps)", "- master.mp4: full-quality master", "",
       "## Credits", `Music: ${track ? `"${track.title}"${track.artist ? ` by ${track.artist}` : ""} (Mixkit, Mixkit Music Free License)` : spec.music}`,
-      ...(spec.kind === "clips" ? [fs.existsSync(path.join(dir, "voice.mp3")) ? `Voice: ElevenLabs (${readJson(path.join(dir, "meta.json"), {}).voice?.name ?? settings().voice?.voiceName ?? "your account"})` : "", "Footage: your own clips; sound effects: Mixkit (free licence)"].filter(Boolean)
-        : [`Voice: ElevenLabs (${settings().voice?.voiceName ?? "your account"})`, "Visual engine: pdoom-video by mexicat (MIT)"]), ""].join("\n");
+      ...(spec.kind === "clips" && readJson(path.join(dir, "meta.json"), {}).flow ? [readJson(path.join(dir, "flow.json"), {}).recording ? "Voice: Top Grills' own recording" : "", "Footage: AI video made with Google Flow (Veo); sound effects: Mixkit (free licence)"].filter(Boolean)
+        : spec.kind === "clips" ? [ownerVoice(id) ? "Voice: Top Grills' own recording" : fs.existsSync(path.join(dir, "voice.mp3")) ? `Voice: ElevenLabs (${readJson(path.join(dir, "meta.json"), {}).voice?.name ?? settings().voice?.voiceName ?? "your account"})` : "", "Footage: your own clips; sound effects: Mixkit (free licence)"].filter(Boolean)
+        : [ownerVoice(id) ? "Voice: Top Grills' own recording" : `Voice: ElevenLabs (${readJson(path.join(dir, "meta.json"), {}).voice?.name ?? readJson(path.join(dir, "recipe.json"), {}).voice?.name ?? settings().voice?.voiceName ?? "your account"})`, "Visual engine: pdoom-video by mexicat (MIT)"]), ""].join("\n");
     fs.writeFileSync(path.join(dir, "post.md"), post);
     setMeta(id, { files: { instagram: `factory/reels/${id}/instagram.mp4`, youtube: `factory/reels/${id}/youtube.mp4`, master: `factory/reels/${id}/master.mp4`, poster: `factory/reels/${id}/poster.jpg`, voice: `factory/reels/${id}/voice.mp3` } });
     fs.rmSync(path.join(dir, "stills_raw"), { recursive: true, force: true });
@@ -690,7 +848,10 @@ async function cmdContinue(id) {
   let i = STAGES.indexOf(fromStage === "render" && ["stills-ready", "render-queued"].includes(meta.status) ? "render" : fromStage);
   if (i < 0) throw new Error(`unknown stage "${fromStage}"`);
   // a fresh run always re-checks the script and spec first
-  if (i > STAGES.indexOf("validate") && !flag("skip-validate")) i = STAGES.indexOf("validate");
+  // ...except the final render of a reel whose stills were already approved: re-checking it against reels made since
+  // could mark an approved reel "invalid" (the similarity check is symmetric)
+  const approvedRender = STAGES[i] === "render" && meta.status === "render-queued";
+  if (i > STAGES.indexOf("validate") && !flag("skip-validate") && !approvedRender) i = STAGES.indexOf("validate");
   startProgress(id, STAGES);
   STAGES.slice(0, i).forEach((s) => step(s, "done"));
   log(id, `=== continue ${id} from "${STAGES[i]}" ===`);
@@ -815,6 +976,7 @@ function validateClips(id) {
     if (x.stabilize === undefined && (c.shaky ?? 0) > 0.3) warnings.push(`${n}: ${x.clip} is shaky (${Math.round(c.shaky * 100)}% of it): add "stabilize": true or pick a steadier moment`);
     secs += (outT - inT) / sp - (i ? (CLIP.TRANSITIONS[x.transition ?? "cut"]?.[1] ?? 0) : 0);
   });
+  const shotSecs = secs; // the footage before the logo card: the voice has to end inside it
   secs += e.outro === false ? 0 : +(e.outroSeconds ?? 3.2);
   const [lo, hi] = e.length ?? [8, 75];
   if (secs < Math.min(lo, 8)) errors.push(`the edit is only ${secs.toFixed(1)} s long`);
@@ -830,15 +992,20 @@ function validateClips(id) {
   if (/voice/.test(e.mode ?? "")) {
     if (!fs.existsSync(path.join(dir, "script.md")) || !scriptParts(id).voice) errors.push('a voice edit needs script.md with a "## Voice" section');
     else {
-      const sp = scriptParts(id), words = sp.words.length, vsec = words / 2.2;
-      if (vsec > secs - 0.8) errors.push(`the voice (~${vsec.toFixed(0)} s, ${words} words) is longer than the video (${secs.toFixed(0)} s): cut words or add shots`);
+      // a real recording (voice.mp3 already there): its true length, not a guess from the word count
+      const vfile = path.join(dir, "voice.mp3");
+      const real = fs.existsSync(vfile) ? +spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", vfile], { encoding: "utf8" }).stdout.trim() : 0;
+      const sp = scriptParts(id), words = sp.words.length, vsec = real > 0 ? real : words / 2.2;
+      // it starts 0.35 s in (voiceStart) and must end before the logo card, or those words lose their captions
+      const vEnd = vsec + +(e.voiceStart ?? 0.35);
+      if (vEnd > shotSecs) errors.push(`the voice ends at ~${vEnd.toFixed(1)} s but the footage ends at ${shotSecs.toFixed(1)} s (then the logo card): ${real > 0 ? "lengthen the last shots" : "cut words or add shots"}`);
       const tags = [...sp.voice.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1].toLowerCase()).filter((t) => !/pause|breath/.test(t));
       if ((settings().voice?.model ?? "eleven_v3") === "eleven_v3" && words > 25 && (tags.length < 3 || new Set(tags).size < 2)) errors.push(`only ${tags.length} emotion tag(s) in the voice: use the brief's voice rules (an emotion arc with audio tags)`);
     }
   }
   if (!fs.existsSync(path.join(dir, "script.md"))) warnings.push("no script.md: the post caption, hashtags and YouTube title will be generic");
   // brand rules on every word that appears or is spoken
-  const said = [e.hook?.text, ...shots.flatMap((x) => [].concat(x.text ?? []).map((t) => (typeof t === "string" ? t : t?.text))), fs.existsSync(path.join(dir, "script.md")) ? scriptParts(id).voice : ""].filter(Boolean).join(" \n ");
+  const said = [e.hook?.text, ...shots.flatMap((x) => [].concat(x.text ?? []).map((t) => (typeof t === "string" ? t : t?.text))), fs.existsSync(path.join(dir, "script.md")) && !ownerVoice(id) ? scriptParts(id).voice : ""].filter(Boolean).join(" \n ");
   const bannedRe = bannedRegex(B.banned);
   const bad = bannedRe ? said.match(bannedRe) : null;
   if (bad?.length) errors.push(`banned words: ${[...new Set(bad.map((x) => x.toLowerCase()))].join(", ")}`);
@@ -934,6 +1101,118 @@ ${tracks.map((t) => `- \`${t.file}\`: "${t.title}"${t.genre ? ` (${t.genre})` : 
 }
 
 /** A new clip edit from a folder of clips (CLI); the dashboard uploads into the same layout. */
+/**
+ * A Google Flow reel (owner, 5 Dec 2026): the factory writes one Flow prompt per voice line (flow-prompts.md), the
+ * owner makes the clips on the Flow website with their own Flow credits and uploads them, then the clip-edit pipeline
+ * cuts the reel. A topic with the owner's own recording (used exactly as recorded) is picked first, and that recording is the voice
+ * (copied to voice.mp3), so ElevenLabs makes no voice (only the cheap word timing).
+ */
+function cmdFlowPlan() {
+  const topics = readJson(F("topics", "topics.json"), { topics: [] }).topics;
+  const used = new Set(fs.readdirSync(F("reels")).flatMap((d) => [readJson(path.join(reelDir(d), "recipe.json"), {}).topic, readJson(path.join(reelDir(d), "meta.json"), {}).request?.topic]).filter(Boolean));
+  const hasRec = (t) => !!(t?.voiceover?.audio && t.voiceover.useAudio !== false && fs.existsSync(path.join(ROOT, t.voiceover.audio)));
+  // the owner's recordings one by one (owner, 5 Dec 2026), in season, following the topic mix: a buyer topic after
+  // any story / child reel (variety.mjs nextGroupRule), otherwise the next recording in order
+  const cands = topics.filter((t) => hasRec(t) && inSeason(t) && t.status !== "off" && t.status !== "used" && !used.has(t.id));
+  const must = nextGroupRule(recentGroups(topics));
+  const topic = opt("topic") ? topics.find((t) => t.id === opt("topic")) : (must && cands.find((t) => topicGroup(t) === must)) || cands[0];
+  if (!topic) throw new Error(opt("topic") ? `no topic "${opt("topic")}"` : "no unused topic with a recording left: pass --topic <id>");
+  const rec = hasRec(topic) ? topic.voiceover : null;
+  const text = rec ? fs.readFileSync(path.join(ROOT, rec.script), "utf8").trim() : `${topic.title}. ${topic.angle ?? ""}`;
+  let seconds = 25;
+  if (rec) { const r = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path.join(ROOT, rec.audio)], { encoding: "utf8" }); seconds = +r.stdout.trim() || 30; }
+  let id = `${today()}-flow-${slug(topic.id)}`.slice(0, 60);
+  for (let k = 2; fs.existsSync(reelDir(id)); k++) id = `${today()}-flow-${slug(topic.id)}-${k}`.slice(0, 64);
+  const dir = reelDir(id);
+  fs.mkdirSync(path.join(dir, "clips"), { recursive: true });
+  const title = `${topic.title.replace(/\s*\(Gujarati\)\s*$/, "")} (Flow)`;
+  if (rec) {
+    fs.copyFileSync(path.join(ROOT, rec.audio), path.join(dir, "voice.mp3"));
+    // the recording's words, word for word (the word timing is matched to it)
+    const voice = text.split(/\n\s*\n/).map((x) => x.replace(/\s*\n\s*/g, " ").trim()).join("\n");
+    fs.writeFileSync(path.join(dir, "script.md"), `# ${title}\n\n## Voice\n${voice}\n`);
+  }
+  // Claude writes the shots as a film (FLOW.md): concept, cast, place, one shot per beat. The old word-matched
+  // prompts (flowShots) only stay as a reference for Claude, under "draft".
+  const lines = voiceLines(text, seconds);
+  const draft = flowShots(text, seconds, opt("shots") ? Number(opt("shots")) : null).map((x) => ({ n: x.n, theme: x.theme, line: x.line }));
+  writeJson(path.join(dir, "flow.json"), { topic: topic.id, title, recording: rec?.audio ?? null, script: rec?.script ?? null, seconds: +seconds.toFixed(1), lines, concept: "", cast: [], place: "", shots: [], draft });
+  writeJson(path.join(dir, "recipe.json"), { topic: topic.id, topicTitle: topic.title, language: topic.language ?? "hinglish", flow: true, ...(rec ? { voiceover: { ...rec } } : {}) });
+  const note = [`Google Flow reel: the clips in clips/ were made in Google Flow (or automatically by Gemini Omni Flash: clips/NN-omni.mp4) from flow-prompts.md (Omni clips carry their own AI sound: mute it; clip NN = shot NN; the voice line is next to each prompt in flow.json).`,
+    rec ? `The voice is the owner's own recording (voice.mp3, ${seconds.toFixed(0)} s): keep script.md ## Voice word for word (stars and line splits only); the owner finalised it, so never cut, shorten or change the audio or the words, even ones the brand rules ban (those apply only to text added on screen). Comment keyword: ${rec.commentKeyword ?? "from the recording"}.` : "",
+    "These are AI clips: check every one and drop any shot with a close-up face, broken hands, garbled text or a cage / net instead of thin steel cables.",
+    "Show each line's own clip while it is spoken. Brand rules and confirmed facts apply to every text on screen."].filter(Boolean).join(" ");
+  setMeta(id, { id, kind: "clips", flow: true, topic: topic.id, title, createdAt: now(), stage: "flow-prompts", status: "needs-flow-prompts",
+    request: { note, mode: rec ? "voice+music" : "music", length: rec ? [Math.max(8, Math.floor(seconds) - 1), Math.ceil(seconds) + 3] : [15, 30], captions: "bold-stroke", topic: topic.id, flow: true } }, `Flow reel: ${lines.length} voice lines; Claude writes the shots (FLOW.md)`);
+  return { reel: id, status: "needs-flow-prompts", topic: topic.id, recording: rec?.audio ?? null, seconds: +seconds.toFixed(1), lines: lines.length, next: `Claude writes flow.json shots (factory/FLOW.md), then flow-check ${id}` };
+}
+
+/** Claude's Flow shots (FLOW.md) → checked, prompts built, flow-prompts.md written, reel waits for clips. */
+function cmdFlowCheck(id) {
+  const dir = reelDir(id ?? "");
+  if (!id || !fs.existsSync(dir)) throw new Error(`no reel "${id}" in factory/reels`);
+  const meta = readJson(path.join(dir, "meta.json"), {});
+  if (!meta.flow) throw new Error(`reel "${id}" is not a Flow reel`);
+  const fp = path.join(dir, "flow.json"), plan = readJson(fp, {});
+  const { errors, warnings } = checkPlan(plan, brand(reelLang(id)).banned);
+  if (errors.length) return { reel: id, ok: false, errors, warnings };
+  plan.shots = plan.shots.map((s, i) => ({ ...s, n: i + 1, prompt: buildPrompt(s, plan) }));
+  writeJson(fp, plan);
+  fs.writeFileSync(path.join(dir, "flow-prompts.md"), conceptMarkdown({ id, title: plan.title ?? meta.title ?? id, plan, recording: !!plan.recording }));
+  if (meta.status === "needs-flow-prompts") setMeta(id, { status: "uploading", stage: "analyze" }, `${plan.shots.length} Flow prompts written (${plan.concept.slice(0, 80)})`);
+  return { reel: id, ok: true, shots: plan.shots.length, warnings, prompts: `factory/reels/${id}/flow-prompts.md`, status: readJson(path.join(dir, "meta.json"), {}).status };
+}
+
+/**
+ * Flow clips made automatically: each shot of flow.json goes to Gemini Omni Flash (the Gemini API's video model
+ * since Veo left it on 22 Oct 2026) with the owner's GEMINI_API_KEY, and lands in clips/NN-omni.mp4. Paid per second,
+ * so there is a dollar cap per reel (settings.flowAuto.maxDollarsPerReel, default 5). Shots that already have a clip
+ * (uploaded from Flow by hand, or an earlier run) are skipped. When 2+ clips are there the reel is "clips-uploaded".
+ */
+async function cmdFlowAuto(id) {
+  const dir = reelDir(id ?? "");
+  if (!id || !fs.existsSync(dir)) throw new Error(`no reel "${id}" in factory/reels`);
+  const meta = readJson(path.join(dir, "meta.json"), {});
+  if (!meta.flow || meta.status !== "uploading") throw new Error(`reel "${id}" is not a Flow reel waiting for clips (status ${meta.status})`);
+  const key = envKey("GEMINI_API_KEY") ?? envKey("GOOGLE_GEMINI_API_KEY");
+  if (!key) throw new Error("no Gemini key: add GEMINI_API_KEY in the dashboard (Settings → API keys)");
+  const fp = path.join(dir, "flow.json"), flow = readJson(fp, { shots: [] });
+  if (flow.auto?.state === "running" && flow.auto.pid && flow.auto.pid !== process.pid && pidAlive(flow.auto.pid) && isNode(flow.auto.pid)) throw new Error(`clips are already being made for this reel (pid ${flow.auto.pid})`);
+  const cfg = { ...OMNI_DEFAULTS, ...(settings().flowAuto ?? {}) };
+  if (opt("res")) cfg.resolution = opt("res");
+  const cdir = path.join(dir, "clips"); fs.mkdirSync(cdir, { recursive: true });
+  const has = (n) => fs.readdirSync(cdir).some((f) => f.startsWith(String(n).padStart(2, "0")) && VIDEO_RE.test(f));
+  const todo = flow.shots.filter((s) => !has(s.n)).slice(0, cfg.maxClips);
+  const cost = omniCost(todo.length, cfg.seconds, cfg.resolution, cfg), cap = Number(opt("max-dollars", cfg.maxDollarsPerReel ?? 5));
+  if (cost > cap) throw new Error(`${todo.length} clips would cost about $${cost}, over the $${cap} cap (settings.flowAuto.maxDollarsPerReel)`);
+  const save = (auto) => { flow.auto = { ...flow.auto, ...auto, at: now() }; writeJson(fp, flow); };
+  save({ state: "running", pid: process.pid, model: cfg.model, resolution: cfg.resolution, seconds: cfg.seconds, total: todo.length, done: 0, failed: [], estimate: cost, error: null });
+  setMeta(id, {}, `Making ${todo.length} clips with ${cfg.model} (about $${cost})`);
+  let done = 0; const failed = [];
+  for (const s of todo) {
+    const out = path.join(cdir, `${String(s.n).padStart(2, "0")}-omni.mp4`);
+    let err = null;
+    for (let tryN = 1; tryN <= 2; tryN++) {
+      try { await makeClip({ key, prompt: s.prompt, out, cfg, errFile: path.join(dir, "omni-last-error.json"), log: (m) => save({ note: `shot ${s.n}: ${m}` }) }); err = null; break; }
+      catch (e) { err = e; if (/billing|quota|API key|permission|401|403|429/i.test(e.message)) break; }
+    }
+    if (err) {
+      failed.push({ n: s.n, error: err.message });
+      save({ failed });
+      if (/billing|quota|API key|permission|401|403|429/i.test(err.message)) { save({ state: "stopped", error: err.message }); setMeta(id, {}, `Automatic clips stopped: ${err.message}`); return { reel: id, done, failed, stopped: err.message }; }
+      continue;
+    }
+    done++; save({ done, note: `shot ${s.n} done` });
+  }
+  const clips = fs.readdirSync(cdir).filter((f) => VIDEO_RE.test(f)).length;
+  const missing = flow.shots.filter((s) => !has(s.n)).map((s) => s.n);
+  const ready = clips >= 2 && failed.length === 0 && missing.length === 0;
+  save({ state: ready ? "done" : "partial", spent: omniCost(done, cfg.seconds, cfg.resolution, cfg) });
+  if (ready) setMeta(id, { status: "clips-uploaded" }, `${clips} clips made with ${cfg.model}`);
+  else setMeta(id, {}, `${done} of ${todo.length} clips made; ${failed.length} failed${missing.length ? `; shots ${missing.join(", ")} still have no clip` : ""} (upload those from Flow or press Generate again)`);
+  return { reel: id, done, failed, clips, status: ready ? "clips-uploaded" : "uploading" };
+}
+
 function cmdClipsNew() {
   const from = opt("from"), title = opt("title", "Clip edit");
   if (from && !fs.existsSync(from)) throw new Error(`no folder ${from}`);
@@ -976,7 +1255,7 @@ function chooseLanguage() {
   const on = (settings().languages?.enabled ?? ["hinglish"]).filter((l) => langs.includes(l) && voiceLibrary(l).length);
   if (on.length <= 1) return on[0] ?? "hinglish";
   const recent = fs.readdirSync(F("reels")).filter((d) => !d.startsWith("_")).sort().reverse().slice(0, 6)
-    .map((d) => readJson(path.join(reelDir(d), "meta.json"), {}).recipe?.language ?? "hinglish");
+    .map((d) => readJson(path.join(reelDir(d), "meta.json"), {}).recipe?.language ?? readJson(path.join(reelDir(d), "recipe.json"), {}).language ?? "hinglish"); // Flow / clip reels keep it in recipe.json
   const uses = (l) => recent.filter((x) => x === l).length + (recent[0] === l ? 0.5 : 0); // alternate when equal
   return on.slice().sort((a, b) => uses(a) - uses(b))[0];
 }
@@ -1022,6 +1301,10 @@ function cmdNew() {
       if (t) Object.assign(recipe, { music: t.file, musicTitle: t.title });
     }
   }
+  if (flag("story")) { // a cartoon story reel (owner, 5 Dec 2026)
+    Object.assign(recipe, { mode: "story", format: "story", captionStyle: "highlight", transitions: ["none"], scenes: ["story", "outro"] });
+    delete recipe.style; delete recipe.fontPair; delete recipe.look;
+  }
   const topic = topics.find((x) => x.id === recipe.topic) ?? {};
   recipe.language = topic.language ?? lang;
   // a topic with the owner's own recorded voiceover: that recording is the voice (no ElevenLabs voice is made)
@@ -1043,6 +1326,19 @@ function cmdNew() {
 
 /** How to keep every reel's pictures fresh: AI images made for this script + infographic scenes, few real photos. */
 function imagesBriefBlock(id) {
+  if (mgOnly()) return `## Motion graphics only: NO photos, NO AI images (owner, 4 Dec 2026)
+The owner saw AI pictures with broken faces and the same folder photos again and again, and decided: **for now every
+reel is pure motion graphics**. Nothing photographic on screen: no \`tg/...\` photos (the outro draws the logo by
+itself), no \`gen/...\` AI images, no \`"images"\` in spec.json. The check stops a reel that has any.
+- Every scene gets \`"bg": "none"\` (drawn background: theme gradient, slow light, thin glinting cable lines).
+- Tell the story with drawn templates: \`hook\`, \`statement\` (kinetic type), \`stats\` / \`gauge\` (counting numbers),
+  \`seal\`, \`price\`, \`compare\` (no photos on the sides), \`myth\`, \`checklist\`, \`steps\` (no \`thumb\`; \`tape\` is fine),
+  \`timeline\`, \`chat\`, \`blueprint\` / \`lines\` (pen-drawn opening and cables, \`"photo": "none"\`), \`rope\` (drawn steel
+  cable close-up, \`"photo": "none"\`), \`icons\` (animated line-art objects: show what the voice names), \`cards\` with \`"draw": "stair" | "window"\` on every card, and \`outro\`.
+- Never \`reveal\` or \`gallery\` (photo templates); if the scene plan lists one, swap it for a drawn one.
+- Make it move: something lands every 0.5–1 s (key words, numbers counting, lines drawing, stamps), a different
+  grade per scene, and big type. People, homes and festivals are said in the voice and shown as words, numbers or
+  drawings, never as pictures.`;
   const on = settings().images?.enabled !== false, max = settings().images?.maxPerReel ?? 6;
   return `## Fresh pictures for every reel (owner, 4 Dec 2026: "not the same images again and again")
 Only a few real photos exist, so **at most 2–3 real photos per reel**, and never a photo used in 2 of the last 4 reels
@@ -1093,7 +1389,9 @@ function gujaratiBriefBlock(r) {
 
 /** The voice part of the brief: who speaks, and how to write a human, emotional read for eleven_v3. */
 function voiceBriefBlock(r) {
-  const recorded = r.voiceover ? `**The voice is already recorded** (the owner's own voiceover, copied to \`voice.mp3\`). Do NOT write a new voice:
+  const recorded = r.voiceover ? `**The voice is already recorded** (the owner's own finalised voiceover, copied to \`voice.mp3\`). Do NOT write a new voice, and never cut, shorten or change
+the recording or its words (owner, 5 Dec 2026), even where it says something the brand rules ban: those rules apply only
+to text you add on screen. Then
 copy \`${r.voiceover.script}\` into \`## Voice\` **word for word, in the same order** (the word timing is matched to the
 recording, one changed word breaks it). Keep the [tags]. You may only (a) put *stars* around the key words and (b) split
 a paragraph into several lines at sentence ends, so scenes can start there. Build the edit, captions and cues around it.${r.voiceover.commentKeyword ? `
@@ -1123,7 +1421,92 @@ The model is ElevenLabs **eleven_v3**: it *performs* the text. Flat text = flat,
 - Read it out loud in your head: if it sounds like a brochure, rewrite it.`;
 }
 
+// ------------------------------------------------------------------ story reels (owner, 5 Dec 2026)
+// A cartoon story told with the Top Grills family drawn in code (engine scenes/tg-story.ts, _people.ts, _sets.ts):
+// a new picture every 2–4 s, title bar on top, captions below, like story reels. `new --story` starts one.
+// Keep these lists in step with the engine files.
+const STORY = {
+  who: ["dad", "mom", "child", "grandpa", "grandma"],
+  poses: ["stand", "wave", "point", "cheer", "worry", "think", "shrug", "hold", "walk", "sit", "hug", "stop"],
+  faces: ["happy", "smile", "worried", "scared", "surprised", "calm", "sad", "proud", "think"],
+  sets: ["balcony", "living", "building", "city", "kitchen"], times: ["day", "sunset", "night"], grills: ["none", "iron", "invisible"],
+  props: ["phone", "kite", "ball", "tea", "pigeon", "money", "bag", "toy", "laptop"], fx: ["none", "fire", "rain", "hearts", "sparkle", "shock"],
+  cameras: ["push", "pull", "pan", "none"],
+};
+const isStory = (spec) => spec?.mode === "story";
+
+function storyBrief(id, r, topic) {
+  const B = brand(r.language ?? "hinglish"), facts = B.facts;
+  const pick = (k) => facts.product?.[k] ?? facts.pricing?.[k] ?? facts.company?.[k] ?? facts[k];
+  const allowed = (topic.facts ?? []).map((k) => pick(k) === undefined ? `- ${k}: (MISSING in brand facts: do not use this fact)` : `- ${k}: ${JSON.stringify(pick(k))}`).join("\n");
+  const wMin = Math.round(45 * B.wps), wMax = Math.round(90 * B.wps);
+  return `# Brief: ${r.topicTitle}  (STORY reel ${id})
+
+Topic: **${r.topicTitle}** (${r.category}) · language: **${B.langLabel}**
+Angle: ${r.angle}
+
+## This is a STORY reel (owner, 5 Dec 2026): a cartoon story with the Top Grills family, drawn in code
+Like the story reels people binge: a narrator tells a short, true-to-life family story and **the picture changes with
+every phrase** (one picture per 2–4 s of voice). A title bar sits on top, captions below. No photos, no AI images:
+every picture is drawn by the engine (template \`story\`), so the family looks the same in every reel.
+
+**The cast** (always these five, never anyone else, never the red-kurta presenter):
+- \`dad\`: teal shirt, the one who worries and decides · \`mom\`: pink saree · \`child\`: yellow tee, about 6
+- \`grandpa\`: white kurta, glasses, moustache · \`grandma\`: maroon saree, glasses
+
+**Story shape** (${wMin}–${wMax} words, 45–90 s):
+1. Hook (1–2 pictures): a moment from family life that stops the thumb.
+2. The worry (3–6 pictures): what could go wrong, felt through the family's faces (open balcony, old iron grill = cage,
+   pigeons, a ball, a kite, fire, monsoon).
+3. The turn (2–4 pictures): Top Grills invisible grill, with 1–3 facts from the list below (numbers in words + \`numbers\` entries).
+4. The payoff (2–4 pictures): what life looks like now (child plays, grandparents have tea, the view is open).
+5. Call to action (last line), then the \`outro\` scene (logo + phone / Instagram / website, added automatically).
+
+## Facts you may use (only these, from factory/brand/facts.json)
+${allowed || "- (no specific facts listed: use only factory/brand/facts.json)"}
+
+## Brand rules
+${(facts.rules ?? []).map((x) => `- ${x}`).join("\n")}
+
+## Voice: write it so nobody can tell it is AI
+${voiceBriefBlock(r)}
+**Story reels override the length above: ${wMin}–${wMax} words.** Tell it like a story to a friend, short lines, one picture per line.
+
+## The pictures: one \`story\` scene per phrase
+Each scene: \`{ "plate": "story", "cue": "<first words of its phrase>", "transition": "none", "params": { … } }\`
+- \`set\`: ${STORY.sets.join(" | ")} · \`time\`: ${STORY.times.join(" | ")} · \`grill\` (balcony / window): \`none\` (open, danger),
+  \`iron\` (old cage: dark, rusty, traps the family), \`invisible\` (thin glinting steel cables: safe, view open)
+- \`cast\`: up to 4 of [{ \`who\`, \`x\` (0..1 across), \`pose\`, \`face\`, \`flip\`, \`talk\`, \`hold\`, \`scale\`, \`at\`, \`enter\` (pop|left|right|none),
+  \`changes\`: [{ \`at\`, \`pose\`, \`face\` }], \`walkTo\` }]. Spread people out (x 0.2–0.8, about 0.25 apart; the child next to a parent).
+  - poses: ${STORY.poses.join(", ")}
+  - faces: ${STORY.faces.join(", ")}
+  - \`hold\`: ${STORY.props.join(", ")} (in the right hand) · \`talk: true\` only when that person speaks a line of dialogue
+  - \`at\`: the person pops in on that word (without it they are there when the picture cuts in) · \`changes\`: react on a word
+- \`props\`: [{ \`prop\`, \`x\`, \`y\` (0..1), \`size\`, \`at\` }] on the floor or in the air (a pigeon on the parapet: y ≈ 0.6)
+- \`bubble\`: { \`who\` (cast index), \`kind\` think|say, \`icons\`: 1–3 from the icon library (building, balcony, window, grill, child,
+  family, pigeon, kite, drill, anchor, shield, rust, spanner, home, plant, sun, rain, clock, rupee, phone, check, cross, cat, clothes,
+  cable, measure, badge, lock, wind, stairs) or \`text\` (2–3 words), \`at\` }: what a person is thinking or worrying about
+- \`fx\`: ${STORY.fx.join(" | ")} · \`camera\`: push (default) | pull | pan | none · \`focus\`: 0..1 (where the camera pushes in)
+- **Show the phrase.** Each picture shows exactly what its words say. Change something every picture (set, time, who, pose,
+  camera); keep the same set for a few pictures while the story stays there (continuity, not repetition).
+- 12–25 story scenes, each 2–4 s of voice (the check warns above 6 s), then the \`outro\` scene last.
+
+## spec.json for a story reel
+\`"mode": "story"\`, \`"story": { "title": "<3–6 word hook for the top bar, emoji ok>", "accent": ["<1–2 words of it in yellow>"] }\`,
+\`"captionStyle": "highlight"\`, \`"camera": "calm"\`, \`"transitions": ["none"]\`, \`"music": "${r.music}"\`, \`"topic": "${r.topic}"\`${B.lang !== "hinglish" ? `, \`"language": "${B.lang}"\`` : ""},
+\`numbers\` for every number said in words, and \`scenes\`.
+
+## What to write (in this folder)
+1. **script.md**: \`## Voice\` (one phrase per line = one picture, key words in *stars*, never these words: ${B.banned.join(", ") || "(none)"}),
+   \`## Caption\`, \`## Hashtags\` (5), \`## YouTube title\` (max 70 chars, ends #shorts), \`## YouTube tags\` (8–12), \`## Alt text\`, and
+   \`## Edit plan\`: one numbered line per scene: what the viewer SEES · why.
+2. **spec.json** as above.
+3. \`node factory/run.mjs continue ${id} --pause-after-stills\`, open every still, fix, then \`node factory/run.mjs continue ${id}\`.
+`;
+}
+
 function brief(id, r, topic) {
+  if (r.mode === "story") return storyBrief(id, r, topic);
   const B = brand(r.language ?? "hinglish"), facts = B.facts;
   const cat = readJson(F("templates", "catalog.json"), { templates: [], photos: [] });
   const pick = (k) => facts.product?.[k] ?? facts.pricing?.[k] ?? facts.company?.[k] ?? facts[k];
@@ -1151,12 +1534,28 @@ ${allowed || "- (no specific facts listed: use only factory/brand/facts.json)"}
 ## Brand rules
 ${(facts.rules ?? []).map((x) => `- ${x}`).join("\n")}
 
-## Scene plan (you may swap one scene for another template if the script needs it)
+## Scenes follow the script (owner, 4 Dec 2026: "motion graphics suited to the script")
+Write the voice FIRST. Then split it into beats (one idea each, 2–8 s) and give every beat the scene that SHOWS what
+those words say. The plan below is only a starting idea from the variety planner: keep its scenes where they fit,
+swap any that does not match its words (as many swaps as the story needs; the outro stays last).
+- a thing, a person, an animal or a situation is named (balcony, pigeon, child, kite, drill, home, rain …) → \`icons\`
+  (draw THAT object on the word that names it; \`mark\` yes / no for good / bad; \`link\` "vs" or "arrow" for two)
+- a number → \`stats\` / \`gauge\` (counting on the spoken number) · a price → \`price\` · a guarantee → \`seal\`
+- two things compared → \`compare\` · a myth → \`myth\` · a list → \`checklist\` · how it is done → \`steps\`
+- cable / wire rope / SS 316 → \`rope\` (3D steel rope) · drilling, anchors, the opening → \`blueprint\` / \`lines\`
+- time, years, before / after → \`timeline\` · a question people ask → \`chat\` · the punchline → \`statement\`
+Every reel with 5+ scenes has at least one \`icons\` scene. The check warns when a counter has no spoken number, a
+compare scene compares nothing, or an icon has no cue word. In the edit plan, say per scene what the viewer SEES.
+
+Starting idea:
 ${plan}
 
-## Photos you can use (\`bg\`, \`photo\`, \`card\`, \`photos[]\`, \`thumb\`): least used recently first, prefer the top ones
-${photosByUse(cat.photos).map((p) => `- \`${p.src}\`: ${p.shows}${p.uses ? ` (in ${p.uses} recent reel${p.uses > 1 ? "s" : ""})` : " (not used recently)"}`).join("\n")}
+All templates you can use (any of them, by meaning):
+${cat.templates.filter((t) => !(mgOnly() && ["reveal", "gallery"].includes(t.id))).map((t) => `- **${t.id}**: ${t.use}\n  params: ${t.params}`).join("\n")}
 
+${mgOnly() ? "" : `## Photos you can use (\`bg\`, \`photo\`, \`card\`, \`photos[]\`, \`thumb\`): least used recently first, prefer the top ones
+${photosByUse(cat.photos).map((p) => `- \`${p.src}\`: ${p.shows}${p.uses ? ` (in ${p.uses} recent reel${p.uses > 1 ? "s" : ""})` : " (not used recently)"}`).join("\n")}
+`}
 ${imagesBriefBlock(id)}
 
 ## Voice: write it so nobody can tell it is AI
@@ -1178,6 +1577,21 @@ ${voiceBriefBlock(r)}
 - **Grades by meaning** (\`params.grade\`): \`cinematic\` film look · \`fresh\` bright daytime · \`dramatic\` tension / problem ·
   \`sunset\` evening, family · \`warm\` \`golden\` \`cool\` \`vivid\` \`muted\` \`natural\` · \`mono\` / \`noir\` only as an accent.
 - Captions use the recipe's style (${CAPTIONS.join(", ")}); keep it unless the style pack sets one.
+
+## The look (owner, 4 Dec 2026): faceless motion graphics with effects, like the Top Grills website reels
+- No face, no presenter, no photos: every scene is drawn motion graphics that keeps moving (punch-ins, pop-ins,
+  counters, drawn lines, light sweeps, transitions). Learn from the reference reels (style packs \`site-reel-1\`,
+  \`site-reel-5\` = the topgrills.in reels): one idea per scene, the key word as the hero, short text, clean frame.
+- **3D only for the important words.** Hero words become real 3D letters by themselves: the hook title, the seal's big
+  word, the gauge slam, the reveal words, ONE line per statement scene (the \`accent\` line, else the first), the rope's
+  big label and the brand in the outro. Put the scene's single most important word there. Headings, list items,
+  chips, stamps and captions stay flat (modern: blur into focus, gradient, soft shadow). Never ask for more 3D text.
+- **Cables in 3D:** when the voice talks about the cable / wire rope / SS 316, use the \`rope\` scene (\`"photo": "none"\`):
+  it shows a real 3D steel wire rope and a 3D close-up.
+- **Captions, modern look:** the website-reel style is \`keyword-stack\` (small lead-in words, the *starred* key word
+  huge in a gradient that blurs into focus, small trailing words). Star 1 word in every 3–5 words so most phrases have
+  a hero word. Other modern styles: glow, cascade, highlight, bold-stroke, giant. Every caption word blurs into focus
+  as it is spoken.
 - Sound is designed automatically from your cues (ambience, swells, sub-bass, stereo whooshes, music drop): your job
   is to put the cues on the right words.
 
@@ -1256,7 +1670,8 @@ async function cmdPlan() {
   const styles = fs.existsSync(F("styles")) ? fs.readdirSync(F("styles")).map((d) => ({ id: d, ...readJson(F("styles", d, "meta.json"), {}) })) : [];
   const out = { enabled: !!a.enabled, frequency: a.frequency, quality: a.quality, daysSinceLastNewReel: +daysSince.toFixed(1), waitingForVoice: by("needs-voice"), tasks: [] };
   // clip edits are the owner's own requests (uploaded in the dashboard): they run even while automation is paused
-  const clipTasks = by("clips-uploaded", "needs-edit").map((id) => ({ do: "edit-clips", reel: id, how: `continue ${id} (analyses the clips, writes brief.md, stops at needs-edit) → read brief.md + every sheet → write edit.json + script.md → validate → continue ${id} --pause-after-stills → review stills + draft → approve-render ${id}` }));
+  const flowTasks = by("needs-flow-prompts").map((id) => ({ do: "write-flow-prompts", reel: id, how: `read factory/FLOW.md, then factory/reels/${id}/script.md + flow.json (lines) → write concept, cast, place and shots into flow.json → node factory/run.mjs flow-check ${id} until no errors (it writes flow-prompts.md and moves the reel to uploading)` }));
+  const clipTasks = [...flowTasks, ...by("clips-uploaded", "needs-edit").map((id) => ({ do: "edit-clips", reel: id, how: `continue ${id} (analyses the clips, writes brief.md, stops at needs-edit) → read brief.md + every sheet → write edit.json + script.md → validate → continue ${id} --pause-after-stills → review stills + draft → approve-render ${id}` }))];
   if (!a.enabled) { out.tasks = clipTasks; out.note = clipTasks.length ? "Automation is paused: only the clip edits the owner uploaded." : "Automation is paused in the dashboard: do nothing."; return out; }
   // only one scheduler may run the factory: the Claude app task, or the dashboard's own timer (never both)
   if (a.runner === "dashboard" && process.env.REEL_FACTORY_ENGINE !== "dashboard") {
@@ -1281,11 +1696,11 @@ async function cmdPlan() {
   const queuedReel = jobs.find((j) => j.type === "reel" && (!j.status || j.status === "queued"));
   const pending = by("needs-script", "needs-voice").length + T.filter((t) => t.do === "write-script").length;
   // new reels only in the main (night) run: within 1 h of automation.runTime, or when forced
-  const runHour = Number(String(a.runTime ?? "01:00").split(":")[0]), hour = new Date().getHours();
+  const [rh, rm] = String(a.runTime ?? "01:00").split(":").map(Number), d0 = new Date(), mins = d0.getHours() * 60 + d0.getMinutes(), runMins = rh * 60 + (rm || 0);
   // the main run makes new reels; if it was missed (laptop asleep / off) the next run makes up for it once the reel
   // is overdue by half a day
   const overdue = daysSince >= freqDays + 0.25;
-  const mainRun = flag("main-run") || overdue || Math.min(Math.abs(hour - runHour), 24 - Math.abs(hour - runHour)) <= 1;
+  const mainRun = flag("main-run") || overdue || Math.min(Math.abs(mins - runMins), 1440 - Math.abs(mins - runMins)) <= 60;
   out.catchUp = overdue && !flag("main-run");
   out.mainRun = mainRun;
   if (queuedReel && !pending) T.push({ do: "new-reel-from-queue", job: queuedReel.file, how: "node factory/run.mjs queue → write script + spec → continue (stops at needs-voice)" });
@@ -1436,6 +1851,9 @@ try {
   else if (cmd === "continue") out = await cmdContinue(id);
   else if (cmd === "validate") { out = readJson(path.join(reelDir(id), "meta.json"), {}).kind === "clips" ? validateClips(id) : validate(id); if (out.errors.length) { console.log(JSON.stringify(out, null, 2)); process.exit(1); } }
   else if (cmd === "clips-new") out = cmdClipsNew();
+  else if (cmd === "flow-plan") out = cmdFlowPlan();
+  else if (cmd === "flow-auto") out = await cmdFlowAuto(id);
+  else if (cmd === "flow-check") { out = cmdFlowCheck(id); if (!out.ok) { console.log(JSON.stringify(out, null, 2)); process.exit(1); } }
   else if (cmd === "queue") { lock(); out = await cmdQueue(); }
   else if (cmd === "status") out = cmdStatus(id);
   else if (cmd === "style-analyze") out = await cmdStyleAnalyze(id);

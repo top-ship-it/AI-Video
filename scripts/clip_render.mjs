@@ -112,6 +112,7 @@ shots.forEach((s, i) => {
     const trf = `stab_${i + 1}.trf`;
     const r = spawnSync("ffmpeg", ["-hide_banner", "-v", "error", "-y", "-hwaccel", "auto", "-ss", String(s.in), "-t", String(srcDur), "-i", path.resolve(src), "-an", "-vf", `${pre},vidstabdetect=shakiness=6:accuracy=9:result=${trf}`, "-f", "null", "-"], { cwd: SHOTS, encoding: "utf8" });
     if (r.status === 0) stab = `,vidstabtransform=input=${trf}:smoothing=18:zoom=3:optzoom=0`;
+    else log(`shot ${i + 1}: stabilising failed, using the clip as it is (${(r.stderr || "").trim().split("\n").pop()})`);
   }
   const grade = GRADES[s.grade ?? E.grade ?? "natural"] ?? GRADES.natural;
   const vf = `${pre}${stab},setpts=(PTS-STARTPTS)/${s.speed},fps=${FPS}${moveFilter(s)},${grade},unsharp=5:5:0.4,format=yuv420p,trim=duration=${s.dur.toFixed(3)},setpts=PTS-STARTPTS`;
@@ -126,6 +127,7 @@ shots.forEach((s, i) => {
     const wav = out.replace(/\.mp4$/, ".wav");
     const ar = spawnSync("ffmpeg", ["-hide_banner", "-v", "error", "-y", "-ss", String(s.in), "-t", String(srcDur), "-i", path.resolve(src), "-vn", "-af", `${tempo.join(",")},atrim=0:${s.dur.toFixed(3)},afade=t=in:d=0.04,afade=t=out:st=${Math.max(0, s.dur - 0.08).toFixed(3)}:d=0.08`, "-ar", "48000", "-ac", "2", path.resolve(wav)], { encoding: "utf8" });
     if (ar.status === 0) s.wav = wav;
+    else log(`shot ${i + 1}: the clip's own sound could not be read, left out (${(ar.stderr || "").trim().split("\n").pop()})`);
   }
   log(`shot ${i + 1}/${shots.length}: ${s.clip} ${s.in.toFixed(2)}–${s.out.toFixed(2)}s ×${s.speed} → ${s.dur.toFixed(2)}s ${s.move ?? "none"} ${s.grade ?? E.grade ?? "natural"}${s.stabilize ? " stabilised" : ""}`);
 });
@@ -166,7 +168,9 @@ const voiceFile = ["voice.mp3", "voice.wav"].map((f) => path.join(dir, f)).find(
 const VOICE_AT = +(E.voiceStart ?? 0.35);
 if (voiceFile && fs.existsSync(path.join(dir, "alignment.json"))) {
   const al = readJson(path.join(dir, "alignment.json"), {});
-  const keys = new Set((al.key_words ?? []).map((k) => k.toLowerCase().replace(/[^a-z0-9]/g, "")));
+  // letters of any script (Gujarati, Hindi too): stripping to a-z made every Indian word "" and match everything
+  const norm = (t) => String(t).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+  const keys = new Set((al.key_words ?? []).map(norm).filter(Boolean));
   let cur = "", s0 = 0, e0 = 0, tag = false;
   (al.characters ?? []).forEach((ch, i) => {
     if (ch === "[") { tag = true; return; } if (tag) { if (ch === "]") tag = false; return; }
@@ -175,12 +179,12 @@ if (voiceFile && fs.existsSync(path.join(dir, "alignment.json"))) {
     cur += ch; e0 = al.character_end_times_seconds[i];
   });
   if (cur) words.push({ w: cur, start: s0, end: e0 });
-  words.forEach((w) => { w.start += VOICE_AT; w.end += VOICE_AT; w.key = keys.has(w.w.toLowerCase().replace(/[^a-z0-9]/g, "")); });
+  words.forEach((w) => { w.start += VOICE_AT; w.end += VOICE_AT; w.key = keys.has(norm(w.w)); });
   // spoken numbers → digits (edit.numbers: [{ say: "baarah", show: "12" }])
   for (const n of E.numbers ?? []) {
     const q = String(n.say).toLowerCase().split(/\s+/);
     for (let i = 0; i + q.length <= words.length; i++) {
-      if (q.every((x, j) => words[i + j].w.toLowerCase().replace(/[^a-z0-9]/g, "") === x.replace(/[^a-z0-9]/g, ""))) {
+      if (q.every((x, j) => norm(x) && norm(words[i + j].w) === norm(x))) {
         const tail = words[i + q.length - 1].w.match(/[.,?!…:]+$/)?.[0] ?? "";
         words.splice(i, q.length, { w: n.show + tail, start: words[i].start, end: words[i + q.length - 1].end, key: words.slice(i, i + q.length).some((x) => x.key) });
       }
@@ -210,10 +214,11 @@ const pop = "{\\fad(70,110)\\fscx70\\fscy70\\t(0,170,\\fscx100\\fscy100)}";
 if (capStyle !== "none" && words.length) {
   const maxN = capStyle === "bold-stroke" ? 3 : 4, chunks = [];
   let c = [];
-  for (const w of words) { c.push(w); if (c.length >= maxN || /[.,?!…:]$/.test(w.w)) { chunks.push(c); c = []; } }
+  for (const w of words) { c.push(w); if (c.length >= maxN || /[.,?!…:।—]$/.test(w.w)) { chunks.push(c); c = []; } }
   if (c.length) chunks.push(c);
   chunks.forEach((ch, ci) => {
-    const end = Math.min(ch.at(-1).end + 0.25, chunks[ci + 1]?.[0].start ?? 1e9, outroStart ?? 1e9);
+    // the next chunk appears 0.05 s before its first word (below): end this one there, so two lines never overlap
+    const end = Math.min(ch.at(-1).end + 0.25, (chunks[ci + 1]?.[0].start ?? 1e9) - 0.05, outroStart ?? 1e9);
     if (capStyle === "giant") {
       ch.forEach((w, k) => ev.push(`Dialogue: 1,${ts(w.start)},${ts(Math.min(ch[k + 1]?.start ?? end, end))},CapGiant,,0,0,0,,{\\fscx75\\fscy75\\t(0,120,\\fscx100\\fscy100)}${w.key ? `{\\c${accent}}` : ""}${clean(w.w.replace(/[.,?!…:]+$/, "").toUpperCase())}`));
       return;
@@ -229,23 +234,33 @@ if (capStyle !== "none" && words.length) {
   });
 }
 // hook + on-screen texts
-if (E.hook?.text) ev.push(`Dialogue: 2,${ts(0.05)},${ts(E.hook.until ?? Math.min(2.4, shots[0].dur + 0.3))},Hook,,0,0,0,,${pop}${clean(String(E.hook.text).toUpperCase())}`);
+// Indian scripts (Gujarati, Devanagari …) break apart with letter spacing: libass then can't join the letters
+const INDIC_FONT = process.env.REEL_INDIC_FONT || "Nirmala UI"; // Gujarati + Devanagari, ships with Windows 10/11
+const ind = (t) => (/[ऀ-෿]/.test(t) ? "{\\fsp0}" : "");
+if (E.hook?.text) ev.push(`Dialogue: 2,${ts(0.05)},${ts(E.hook.until ?? Math.min(2.4, shots[0].dur + 0.3))},Hook,,0,0,0,,${pop}${ind(String(E.hook.text))}${clean(String(E.hook.text).toUpperCase())}`);
 shots.forEach((s) => {
   for (const tx of [].concat(s.text ?? [])) {
     if (!tx) continue;
     const o = typeof tx === "string" ? { text: tx } : tx, st = o.style ?? "title";
     const a = s.start + (o.at ?? 0.08), b = Math.min(s.start + (o.until ?? s.dur), TOTAL);
     const style = st === "label" ? "Label" : st === "number" ? "Number" : "Title";
-    ev.push(`Dialogue: 2,${ts(a)},${ts(b)},${style},,0,0,0,,${pop}${clean(st === "label" ? o.text : String(o.text).toUpperCase())}`);
+    ev.push(`Dialogue: 2,${ts(a)},${ts(b)},${style},,0,0,0,,${pop}${ind(String(o.text))}${clean(st === "label" ? o.text : String(o.text).toUpperCase())}`);
   }
 });
 // outro text
 if (outroStart !== null) {
   const a = outroStart + 0.35, b = TOTAL;
   const lines = [[company.name ?? facts.name ?? "", "OutroBig", 0.5], [company.tagline ?? E.tagline ?? "", "OutroText", 0.6], [company.phone ? `📞 ${company.phone}` : "", "OutroText", 0.7], [company.instagram ?? "", "OutroText", 0.77], [company.website ?? "", "OutroText", 0.84]];
-  lines.filter(([t]) => t).forEach(([t, st, y], k) => ev.push(`Dialogue: 3,${ts(a + k * 0.12)},${ts(b)},${st},,0,0,0,,{\\an5\\pos(${W / 2},${Math.round(H * y)})\\fad(180,0)}${clean(t.replace(/📞\s*/, ""))}`));
+  lines.filter(([t]) => t).forEach(([t, st, y], k) => ev.push(`Dialogue: 3,${ts(a + k * 0.12)},${ts(b)},${st},,0,0,0,,{\\an5\\pos(${W / 2},${Math.round(H * y)})\\fad(180,0)}${ind(t) ? `{\\fsp0\\fn${INDIC_FONT}\\b1}` : ""}${clean(t.replace(/📞\s*/, ""))}`));
 }
 const assFile = path.join(SHOTS, "texts.ass");
+// Poppins / Anton have no Gujarati or Devanagari letters: libass then fell back to a random system font whose spaces
+// almost vanish ("ફક્ત2ઇંચનો"). Indian-script reels use Nirmala UI (bold), which ships with Windows 10/11 and has both.
+if (/[ऀ-෿]/.test(ev.join(" "))) styles.forEach((s, i) => {
+  const f = s.split(",");
+  if (/^Style: Outro/.test(f[0])) return; // the outro card is English (phone, handle, website)
+  f[1] = INDIC_FONT; f[7] = "-1"; styles[i] = f.join(",");
+});
 fs.writeFileSync(assFile, `[Script Info]\nScriptType: v4.00+\nPlayResX: ${W}\nPlayResY: ${H}\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n${styles.join("\n")}\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n${ev.join("\n")}\n`);
 graph += `;[${prev}]ass=filename='${esc(assFile)}':fontsdir='${esc(FONTS)}'[vout]`;
 
@@ -286,6 +301,8 @@ if (voiceFile) {
   mixLabels.push("[vo]");
 }
 if (musicFile) {
+  const needs = musicStart + TOTAL + 0.5, mlen = probeDur(musicFile);
+  if (mlen > 0 && mlen < needs) { ins.push("-stream_loop", "-1"); log(`music is ${mlen.toFixed(1)} s, the reel needs ${needs.toFixed(1)} s: looping it`); }
   ins.push("-i", musicFile); const m = idx++;
   const mdb = E.musicDb ?? (voiceFile ? settings.audio?.musicDb ?? -21 : -9);
   fx.push(`[${m}:a]aresample=48000,atrim=${musicStart}:${(musicStart + TOTAL + 0.5).toFixed(3)},asetpts=PTS-STARTPTS,volume=${mdb}dB,afade=t=in:d=0.3,afade=t=out:st=${Math.max(0, TOTAL - 1.8).toFixed(3)}:d=1.8${voiceFile ? "[m0];[m0][vkey]sidechaincompress=threshold=0.04:ratio=4:attack=20:release=400[mu]" : "[mu]"}`);

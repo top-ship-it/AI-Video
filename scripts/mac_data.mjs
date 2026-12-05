@@ -63,8 +63,12 @@ if (k !== words.length) throw new Error(`script has ${k} words but alignment has
 
 // ---- soundtrack + envelope
 const track = process.argv[3] ?? path.join(dir, "voice.mp3");
-fs.mkdirSync(path.join(MAC, "audio"), { recursive: true });
-fs.copyFileSync(track, path.join(MAC, "audio", "track.mp3"));
+// MAC_DATA_OUT=<folder> (HyperFrames engine): write lyrics/audio.json there and leave the shared engine copies alone
+const OUT = process.env.MAC_DATA_OUT ? path.resolve(process.env.MAC_DATA_OUT) : path.join(MAC, "data");
+if (!process.env.MAC_DATA_OUT) {
+  fs.mkdirSync(path.join(MAC, "audio"), { recursive: true });
+  fs.copyFileSync(track, path.join(MAC, "audio", "track.mp3"));
+}
 
 const voice = path.join(dir, "voice.mp3");
 const pcm = spawnSync("ffmpeg", ["-v", "error", "-i", voice, "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1"], { maxBuffer: 1 << 28 }).stdout;
@@ -92,7 +96,7 @@ const audio = {
   features: { rms: sm, vocal: sm, low: zeros, mid: sm, high: zeros, drums: zeros, bass: zeros, other: zeros },
   onsets: { vocal: words.map((w) => [w.start, 1]), kick: [], snare: [], hat: [] },
 };
-fs.mkdirSync(path.join(MAC, "data"), { recursive: true });
-fs.writeFileSync(path.join(MAC, "data", "lyrics.json"), JSON.stringify({ lines }, null, 1));
-fs.writeFileSync(path.join(MAC, "data", "audio.json"), JSON.stringify(audio));
+fs.mkdirSync(OUT, { recursive: true });
+fs.writeFileSync(path.join(OUT, "lyrics.json"), JSON.stringify({ lines }, null, 1));
+fs.writeFileSync(path.join(OUT, "audio.json"), JSON.stringify(audio));
 console.log(`${lines.length} lines, ${words.length} words, ${duration} s → ${MAC}/data/{lyrics,audio}.json + audio/track.mp3`);
