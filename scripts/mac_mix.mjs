@@ -29,7 +29,8 @@ const MUSIC = spec.music ?? "audio/mixkit/doc/curiosity.mp3";
 const readJsonSafe = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
 const PROFILE = spec.style ? readJsonSafe(path.join("factory", "styles", spec.style, "sound.json")) : null;
 const DESIGN = { voicePolish: true, ambience: true, subs: true, swells: true, musicDrop: true, stereo: true, foley: true, minPerTen: 4, ambienceDb: -17, ...(settings.audio?.design ?? {}) };
-const MUSIC_DB = PROFILE ? Math.max(-24, Math.min(-14, PROFILE.musicLevelDb ?? -21)) : settings.audio?.musicDb ?? -21;
+const MUSIC_DB = Number.isFinite(spec.musicDb) ? spec.musicDb : // spec.musicDb: e.g. -60 when the voice recording already carries its own music
+  PROFILE ? Math.max(-24, Math.min(-14, PROFILE.musicLevelDb ?? -21)) : settings.audio?.musicDb ?? -21;
 // The sound for each role is picked from factory/sfx/library.json (all packs), least used in recent reels first,
 // so every reel sounds different; each file is levelled to the role's peak. LEGACY = what older reels used.
 const LEGACY = {

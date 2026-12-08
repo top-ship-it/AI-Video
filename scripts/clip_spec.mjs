@@ -20,7 +20,7 @@ export const TRANSITIONS = {
   zoom: ["zoomin", 0.28, "whoosh"], fade: ["fade", 0.4, "swoosh"], dissolve: ["dissolve", 0.35, null], slide: ["slideup", 0.25, "swoosh"],
   glitch: ["pixelize", 0.2, "glitch"], iris: ["circleopen", 0.3, "swoosh"], blur: ["hblur", 0.25, "whoosh"], dip: ["fadeblack", 0.3, null],
 };
-export const CAPTION_STYLES = ["bold-stroke", "clean", "boxed", "giant", "none"];
+export const CAPTION_STYLES = ["bold-stroke", "clean", "boxed", "giant", "word", "none"];
 export const SFX_ROLES = ["impact", "hit", "sub", "reverse", "riser", "whoosh", "swoosh", "pop", "click", "shutter", "metal", "tool", "kaching", "shine", "glitch", "tick"];
 export const TEXT_STYLES = ["title", "label", "number"];
 export const RAMPS = ["slow-end", "slow-start"];

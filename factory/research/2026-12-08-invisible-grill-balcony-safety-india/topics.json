@@ -1,0 +1,11 @@
+[
+  { "title": "Neeche ke floor pe bhi zaroori?", "angle": "Buyers on floors 1 to 10 think a grill is only for high-rises: why a fall from any balcony or window matters, and where it is used",
+    "category": "Child & Pet Safety", "hook": "question", "group": "child", "facts": ["uses", "breakingLoadKgfPerLine"],
+    "evidence": [{ "url": "https://www.youtube.com/watch?v=4iIeD9Sv7gU", "said": "Industry podcast (Nov 2026): buyers on floors 1 to 10 do not buy invisible grills, only high floors do" }] },
+  { "title": "Cutter se kat jaayegi?", "angle": "The cutter worry, answered honestly: what an invisible grill is built to stop (falls of kids and pets) and how strong each cable is",
+    "category": "Buyer Questions & Proof", "hook": "myth", "group": "buyer", "facts": ["breakingLoadKgfPerLine", "cableDiameterMm", "material"],
+    "evidence": [{ "url": "https://www.renotalk.com/forum/topic/87946-how-safe-are-invisible-grilles-actually/", "said": "Owner forum: a reader cut a leftover piece with a cutter and asked how safe the grille really is" }] },
+  { "title": "Grill ke baad khidki khulegi?", "angle": "Owners worry a grill makes windows hard to open and clean: how the track and cable gap sit, and what to check before a window install",
+    "category": "Unobstructed Views & Architectural Living", "hook": "question", "group": "buyer", "facts": ["track", "cableGapInches"],
+    "evidence": [{ "url": "http://mylittlecasa.blogspot.com/2011/09/invisible-grille-review.html", "said": "Owner review: not suitable for the corridor window; windows became hard to open and close" }] }
+]

@@ -262,7 +262,8 @@ function validate(id) {
   if (!sp.ytTitle) warnings.push('no "## YouTube title" section (YouTube Shorts title)');
   if (!sp.alt) warnings.push('no "## Alt text" section (Instagram accessibility text)');
   // ---- delivery: emotion tags, questions, pauses (eleven_v3 / v4 perform the [tags]; without them it reads flat)
-  if (/^eleven_v[34]/.test(voiceModel(id)) && sp.voice) {
+  // (not for a real recording: tags only steer an AI voice, and a recording is used exactly as it is)
+  if (!ownerVoice(id) && /^eleven_v[34]/.test(voiceModel(id)) && sp.voice) {
     const vLines = sp.voice.split(/\r?\n/).filter((l) => l.trim() && !l.startsWith("#"));
     const tags = [...sp.voice.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1].trim().toLowerCase());
     const emo = tags.filter((t) => !/pause|breath|inhale|exhale/.test(t));
@@ -1635,6 +1636,11 @@ async function cmdQueue() {
     }
     if (job.type === "continue") { fs.unlinkSync(p); return { job: f, ...(await cmdContinue(job.reel)) }; }
     if (job.type === "fix") { writeJson(p, { ...job, status: "needs-claude" }); setMeta(job.reel, { status: "changes-requested" }, job.note); return { job: f, type: "fix", reel: job.reel, note: job.note, status: "needs-claude" }; }
+    if (job.type === "research") {
+      const res = cmdResearch(job.query || undefined);
+      writeJson(p, { ...job, status: "needs-claude", research: res.research, startedAt: now() });
+      return { job: f, type: "research", ...res };
+    }
     if (job.type === "style-clone") {
       const res = await cmdStyleAnalyze(job.style);
       writeJson(p, { ...job, status: res.status, startedAt: now() });
@@ -1693,6 +1699,12 @@ async function cmdPlan() {
   for (const j of jobs.filter((j) => j.type === "style-clone" && (!j.status || j.status === "queued"))) T.push({ do: "analyse-style", style: j.style, how: "node factory/run.mjs queue" });
   for (const st of styles.filter((x) => x.status === "needs-claude")) T.push({ do: "write-style-pack", style: st.id });
   for (const id of by("needs-script")) T.push({ do: "write-script", reel: id });
+  // topic research (last30days): queued from the dashboard, or every research.everyDays days in the main run
+  const rc = researchCfg(), rlog = researchLog(), lastR = Math.max(0, ...rlog.runs.map((r) => Date.parse(r.at) || 0));
+  const openR = fs.existsSync(F("research")) ? fs.readdirSync(F("research")).filter((d) => readJson(F("research", d, "request.json"), {}).status === "needs-claude") : [];
+  for (const d of openR) T.push({ do: "research-topics", research: d, how: "reel-factory skill section 8: last30days brief → brief.md + topics.json → research-add " + d });
+  const queuedResearch = jobs.find((j) => j.type === "research" && (!j.status || j.status === "queued"));
+  if (!openR.length && queuedResearch) T.push({ do: "research-topics", job: queuedResearch.file, how: "node factory/run.mjs queue → reel-factory skill section 8" });
   const queuedReel = jobs.find((j) => j.type === "reel" && (!j.status || j.status === "queued"));
   const pending = by("needs-script", "needs-voice").length + T.filter((t) => t.do === "write-script").length;
   // new reels only in the main (night) run: within 1 h of automation.runTime, or when forced
@@ -1703,6 +1715,7 @@ async function cmdPlan() {
   const mainRun = flag("main-run") || overdue || Math.min(Math.abs(mins - runMins), 1440 - Math.abs(mins - runMins)) <= 60;
   out.catchUp = overdue && !flag("main-run");
   out.mainRun = mainRun;
+  if (!openR.length && !queuedResearch && rc.enabled && mainRun && (Date.now() - lastR) / 864e5 >= rc.everyDays) T.push({ do: "research-topics", how: "node factory/run.mjs research → reel-factory skill section 8" });
   if (queuedReel && !pending) T.push({ do: "new-reel-from-queue", job: queuedReel.file, how: "node factory/run.mjs queue → write script + spec → continue (stops at needs-voice)" });
   else if (!pending && mainRun && daysSince >= freqDays - 0.25) T.push({ do: "new-reel", how: "node factory/run.mjs new → write script + spec → continue (stops at needs-voice)" });
   if (s.voice?.mode === "api") { const el = await elevenCredits(); out.elevenCreditsLeft = el?.left ?? null; }
@@ -1843,6 +1856,84 @@ function cmdStatus(id) {
   return { current: readJson(F("runs", "current.json"), null), recent: runs };
 }
 
+// ------------------------------------------------------------------ topic research (last30days skill)
+// Claude runs the last30days skill (installed as a Claude Code plugin) on a buyer search, then drafts new topics from
+// what real people asked and complained about. They go into the topic bank switched OFF: the owner reads them in the
+// dashboard (Topic bank, "research" chip) and switches on the good ones. Facts in scripts still come only from facts.json.
+const RESEARCH_DEFAULTS = {
+  enabled: true, everyDays: 7, maxTopics: 5,
+  queries: [
+    "invisible grill balcony safety India", "invisible grill problems rust and cost India", "balcony safety for kids high rise flats India",
+    "pigeon problem balcony solution India", "safety net vs invisible grill balcony", "SS 316 vs SS 304 grill rust monsoon",
+    "balcony grill design Ahmedabad flats", "window safety grill for high rise apartments India",
+  ],
+};
+const researchCfg = () => ({ ...RESEARCH_DEFAULTS, ...(settings().research ?? {}) });
+const researchLog = () => readJson(F("research", "log.json"), { runs: [] });
+
+/** Start a research job: pick the search (the least recently searched one, or --query) and make its folder. */
+function cmdResearch(q0) {
+  const cfg = researchCfg(), log = researchLog();
+  const last = (q) => Math.max(0, ...log.runs.filter((r) => r.query === q).map((r) => Date.parse(r.at) || 0));
+  const query = (q0 ?? opt("query") ?? [...cfg.queries].sort((a, b) => last(a) - last(b))[0] ?? "").trim();
+  if (!query) throw new Error("no search: pass --query \"...\" or add research.queries in factory/settings.json");
+  const folder = `${today()}-${slug(query)}`, dir = F("research", folder);
+  writeJson(path.join(dir, "request.json"), { query, maxTopics: cfg.maxTopics, createdAt: now(), status: "needs-claude" });
+  return {
+    research: folder, query, status: "needs-claude",
+    how: [
+      `Run the last30days skill on "${query}" (normal depth, --register creator, never read browser cookies, skip any setup questions).`,
+      `Save its brief as factory/research/${folder}/brief.md.`,
+      `Draft up to ${cfg.maxTopics} new buyer topics into factory/research/${folder}/topics.json (format: reel-factory skill, section 8).`,
+      `node factory/run.mjs research-add ${folder}`,
+    ],
+  };
+}
+
+/** Check Claude's drafted topics and add the good ones to the topic bank, switched off for the owner to review. */
+function cmdResearchAdd(folder) {
+  const dir = F("research", folder ?? "");
+  if (!folder || !fs.existsSync(path.join(dir, "request.json"))) throw new Error(`no research "${folder}" in factory/research (run: research)`);
+  if (!fs.existsSync(path.join(dir, "brief.md"))) throw new Error(`factory/research/${folder}/brief.md is missing: save the last30days brief first`);
+  const req = readJson(path.join(dir, "request.json"), {}), drafts = readJson(path.join(dir, "topics.json"), null);
+  const list = Array.isArray(drafts) ? drafts : drafts?.topics;
+  if (!Array.isArray(list)) throw new Error(`factory/research/${folder}/topics.json must be a list of topics (or { "topics": [...] })`);
+  const tp = F("topics", "topics.json"), doc = readJson(tp, { topics: [] }), facts = brandFacts();
+  const pick = (k) => facts.product?.[k] ?? facts.pricing?.[k] ?? facts.company?.[k] ?? facts[k];
+  const cats = new Set(doc.topics.map((t) => t.category)), hooks = new Set(doc.topics.map((t) => t.hook));
+  const banned = (facts.bannedWords ?? []).map((w) => String(w).toLowerCase());
+  const seen = new Set(doc.topics.map((t) => bare(t.title)));
+  const added = [], rejected = [];
+  for (const d of list.slice(0, Math.max(1, req.maxTopics ?? 5))) {
+    const why = [];
+    const title = String(d?.title ?? "").trim(), angle = String(d?.angle ?? "").trim();
+    if (!title || !angle) why.push("needs a title and an angle");
+    if (!cats.has(d?.category)) why.push(`category must be one of the topic bank's: ${[...cats].join(" | ")}`);
+    if (!hooks.has(d?.hook)) why.push(`hook must be one of: ${[...hooks].join(" | ")}`);
+    const missing = (d?.facts ?? []).filter((k) => pick(k) === undefined);
+    if (missing.length) why.push(`facts not in brand/facts.json: ${missing.join(", ")}`);
+    const text = `${title} ${angle}`.toLowerCase(), hit = banned.find((w) => w && text.includes(w));
+    if (hit) why.push(`uses a banned word: "${hit}"`);
+    if (seen.has(bare(title))) why.push("the topic bank already has this title");
+    const ev = (d?.evidence ?? []).filter((e) => /^https?:\/\//.test(String(e?.url ?? "")));
+    if (!ev.length) why.push("needs at least one evidence link from the brief ({ url, said })");
+    if (why.length) { rejected.push({ title: title || "(none)", why }); continue; }
+    let tid = slug(title); while (doc.topics.some((t) => t.id === tid)) tid = `${slug(title).slice(0, 44)}-${Math.random().toString(36).slice(2, 6)}`;
+    const t = {
+      id: tid, category: d.category, title, angle, hook: d.hook, facts: d.facts ?? [], status: "off",
+      ...(["story", "child", "buyer"].includes(d.group) ? { group: d.group } : {}),
+      ...(d.language ? { language: d.language } : {}),
+      source: { tool: "last30days", query: req.query, brief: `factory/research/${folder}/brief.md`, addedOn: today(), evidence: ev.slice(0, 4).map((e) => ({ url: e.url, said: String(e.said ?? "").slice(0, 240) })) },
+    };
+    doc.topics.push(t); seen.add(bare(title)); added.push({ id: tid, title });
+  }
+  if (added.length) writeJson(tp, doc);
+  writeJson(path.join(dir, "request.json"), { ...req, status: "done", doneAt: now(), added: added.map((a) => a.id), rejected });
+  const log = researchLog(); log.runs.push({ at: now(), query: req.query, folder, added: added.length }); writeJson(F("research", "log.json"), log);
+  return { research: folder, status: rejected.length && !added.length ? "invalid" : "done", added, rejected,
+    note: added.length ? `${added.length} topic(s) added switched off: the owner switches the good ones on in the dashboard (Topic bank).` : "Nothing added: fix topics.json and run research-add again." };
+}
+
 // ------------------------------------------------------------------ main
 const [cmd, id] = args;
 try {
@@ -1871,7 +1962,9 @@ try {
   }
   else if (cmd === "style-sound") out = cmdStyleSound(id);
   else if (cmd === "cleanup") out = cmdCleanup();
-  else { console.log("Usage: node factory/run.mjs new|continue <id>|validate <id>|queue|status [<id>]|style-analyze <style>|style-preview <style> [--reel <id>]|plan|approve-render <id>|export <id>|recover|cleanup [--apply]"); process.exit(2); }
+  else if (cmd === "research") out = cmdResearch();
+  else if (cmd === "research-add") out = cmdResearchAdd(id);
+  else { console.log("Usage: node factory/run.mjs new|continue <id>|validate <id>|queue|status [<id>]|research [--query \"...\"]|research-add <folder>|style-analyze <style>|style-preview <style> [--reel <id>]|plan|approve-render <id>|export <id>|recover|cleanup [--apply]"); process.exit(2); }
   console.log(JSON.stringify(out, null, 2));
   process.exit(out?.status === "failed" || out?.status === "invalid" ? 1 : 0);
 } catch (e) {

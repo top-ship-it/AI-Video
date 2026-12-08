@@ -758,8 +758,9 @@
         "warrantyYears",
         "cableGapInches"
       ],
-      "status": "new",
-      "note": "The owner's finalised recording: used exactly as recorded, nothing cut or changed (owner, 5 Dec 2026)."
+      "status": "used",
+      "note": "The owner's finalised recording: used exactly as recorded, nothing cut or changed (owner, 5 Dec 2026).",
+      "usedOn": "2026-12-08"
     },
     {
       "id": "gu-pigeon-permanent-fix",
@@ -1893,6 +1894,105 @@
         "cableGapInches"
       ],
       "status": "new"
+    },
+    {
+      "id": "neeche-ke-floor-pe-bhi-zaroori",
+      "category": "Child & Pet Safety",
+      "title": "Neeche ke floor pe bhi zaroori?",
+      "angle": "Buyers on floors 1 to 10 think a grill is only for high-rises: why a fall from any balcony or window matters, and where it is used",
+      "hook": "question",
+      "facts": [
+        "uses",
+        "breakingLoadKgfPerLine"
+      ],
+      "status": "off",
+      "group": "child",
+      "source": {
+        "tool": "last30days",
+        "query": "invisible grill balcony safety India",
+        "brief": "factory/research/2026-12-08-invisible-grill-balcony-safety-india/brief.md",
+        "addedOn": "2026-12-08",
+        "evidence": [
+          {
+            "url": "https://www.youtube.com/watch?v=4iIeD9Sv7gU",
+            "said": "Industry podcast (Nov 2026): buyers on floors 1 to 10 do not buy invisible grills, only high floors do"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cutter-se-kat-jaayegi",
+      "category": "Buyer Questions & Proof",
+      "title": "Cutter se kat jaayegi?",
+      "angle": "The cutter worry, answered honestly: what an invisible grill is built to stop (falls of kids and pets) and how strong each cable is",
+      "hook": "myth",
+      "facts": [
+        "breakingLoadKgfPerLine",
+        "cableDiameterMm",
+        "material"
+      ],
+      "status": "off",
+      "group": "buyer",
+      "source": {
+        "tool": "last30days",
+        "query": "invisible grill balcony safety India",
+        "brief": "factory/research/2026-12-08-invisible-grill-balcony-safety-india/brief.md",
+        "addedOn": "2026-12-08",
+        "evidence": [
+          {
+            "url": "https://www.renotalk.com/forum/topic/87946-how-safe-are-invisible-grilles-actually/",
+            "said": "Owner forum: a reader cut a leftover piece with a cutter and asked how safe the grille really is"
+          }
+        ]
+      }
+    },
+    {
+      "id": "grill-ke-baad-khidki-khulegi",
+      "category": "Unobstructed Views & Architectural Living",
+      "title": "Grill ke baad khidki khulegi?",
+      "angle": "Owners worry a grill makes windows hard to open and clean: how the track and cable gap sit, and what to check before a window install",
+      "hook": "question",
+      "facts": [
+        "track",
+        "cableGapInches"
+      ],
+      "status": "off",
+      "group": "buyer",
+      "source": {
+        "tool": "last30days",
+        "query": "invisible grill balcony safety India",
+        "brief": "factory/research/2026-12-08-invisible-grill-balcony-safety-india/brief.md",
+        "addedOn": "2026-12-08",
+        "evidence": [
+          {
+            "url": "http://mylittlecasa.blogspot.com/2011/09/invisible-grille-review.html",
+            "said": "Owner review: not suitable for the corridor window; windows became hard to open and close"
+          }
+        ]
+      }
+    },
+    {
+      "id": "site-new-home-balcony",
+      "category": "Buyer Questions & Proof",
+      "title": "New home? Check balcony safety first",
+      "angle": "Naya ghar liya hai? Furniture se pehle balcony ki safety",
+      "hook": "question",
+      "language": "hinglish",
+      "voiceover": {
+        "script": "factory/voiceovers/hinglish/scripts/site_new_home_balcony.txt",
+        "audio": "factory/voiceovers/hinglish/audio/site_new_home_balcony.mp3",
+        "commentKeyword": "SAFE",
+        "useAudio": true,
+        "final": true
+      },
+      "facts": [
+        "material",
+        "breakingLoadKgfPerLine",
+        "warrantyYears"
+      ],
+      "note": "The presenter voice from posted Instagram reel 5 (topgrills.in), whole and uncut up to the end card (owner, 8 Dec 2026: use a voice from the Instagram reel, motion graphics, no person).",
+      "status": "used",
+      "usedOn": "2026-12-08"
     }
   ]
 }

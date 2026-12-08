@@ -42,3 +42,6 @@ out/
 # owner voiceover audio (large); the scripts are kept
 /factory/voiceovers/*/audio/
 /factory/voiceovers/*/clean/audio/
+
+# Python bytecode
+__pycache__/

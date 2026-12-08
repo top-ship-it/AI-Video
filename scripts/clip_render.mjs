@@ -89,7 +89,9 @@ function moveFilter(s) {
   else if (mv === "beat" && beatLen) z = `1+0.05*exp(-mod(t+${(s.beatOffset ?? 0).toFixed(3)},${beatLen.toFixed(4)})*9)`;
   else if (mv === "shake") { z = "1.06"; x = `(iw-ow)/2+${(18 * K).toFixed(1)}*sin(t*70)*exp(-t*7)`; y = `(ih-oh)/2+${(12 * K).toFixed(1)}*cos(t*55)*exp(-t*7)`; }
   if (z === "1") return "";
-  return `,scale=w='trunc(${W}*(${z})/2)*2':h=-2:eval=frame,crop=${W}:${H}:x='${x}':y='${y}'`;
+  // never below 1: the shot decodes a few frames past its end, and a "pull" there went under 1, the frame got
+  // smaller than the crop and ffmpeg crashed (segfault, empty error) on 2026-12-08-clips-bts-big-words shot 8
+  return `,scale=w='trunc(${W}*max(1,${z})/2)*2':h=-2:eval=frame,crop=${W}:${H}:x='${x}':y='${y}'`;
 }
 function fitFilter(s, ci) {
   const horizontal = ci.width && ci.height && ci.width > ci.height * 1.1;
@@ -118,8 +120,19 @@ shots.forEach((s, i) => {
   const vf = `${pre}${stab},setpts=(PTS-STARTPTS)/${s.speed},fps=${FPS}${moveFilter(s)},${grade},unsharp=5:5:0.4,format=yuv420p,trim=duration=${s.dur.toFixed(3)},setpts=PTS-STARTPTS`;
   const r = spawnSync("ffmpeg", ["-hide_banner", "-v", "error", "-y", "-hwaccel", "auto", "-ss", String(s.in), "-t", String(srcDur), "-i", path.resolve(src), "-an", "-vf", vf,
     "-c:v", "libx264", "-preset", DRAFT ? "ultrafast" : "veryfast", "-crf", DRAFT ? "24" : "14", "-r", String(FPS), path.resolve(out)], { cwd: SHOTS, encoding: "utf8" });
-  if (r.status !== 0) throw new Error(`shot ${i + 1} (${s.clip} ${s.in}-${s.out}s): ${r.stderr.trim().split("\n").slice(-2).join(" | ")}`);
+  if (r.status !== 0) throw new Error(`shot ${i + 1} (${s.clip} ${s.in}-${s.out}s): ${(r.stderr || "").trim().split("\n").slice(-2).join(" | ") || `ffmpeg crashed (exit ${r.status ?? r.signal})`}`);
   s.file = out;
+  // giant words BEHIND the person (the trending "text behind subject" edit): scripts/behind_text.py cuts the person
+  // out with a segmentation mask and puts them back in front of the word. "behind": [{text, at, until, color, cy,
+  // font, style, sub}] with at/until in seconds inside this shot as it plays in the reel.
+  if (Array.isArray(s.behind) && s.behind.length) {
+    const spec = path.join(SHOTS, `behind_${i + 1}.json`), tmp = out.replace(/\.mp4$/, "_b.mp4");
+    fs.writeFileSync(spec, JSON.stringify({ items: s.behind.map((b) => ({ until: s.dur, ...b })), dim: s.behindDim ?? 0.8, preset: DRAFT ? "ultrafast" : "veryfast", crf: DRAFT ? 24 : 14 }));
+    const py = path.resolve("tools/effects-venv/Scripts/python.exe");
+    const br = spawnSync(py, ["-I", path.resolve("scripts/behind_text.py"), path.resolve(out), path.resolve(tmp), path.resolve(spec)], { encoding: "utf8" });
+    if (br.status === 0 && fs.existsSync(tmp)) { fs.renameSync(tmp, out); log(`shot ${i + 1}: words behind the person: ${s.behind.map((b) => b.text ?? (b.lines ?? []).map((l) => l.t ?? "picture").join(" ")).join(" / ")}`); }
+    else log(`shot ${i + 1}: words-behind failed, shot kept without them (${(br.stderr || "").trim().split("\n").pop()})`);
+  }
   // the clip's own sound (natural sound: drilling, tools, voices) at the editor's level
   if ((s.keepAudio ?? E.keepAudio ?? 0) > 0 && ci.audio !== false) {
     const tempo = [];
@@ -200,6 +213,7 @@ const styles = [
   `Style: Cap,Poppins Black,${S(84)},${white},${white},${black},&H64000000,0,0,0,0,100,100,0,0,1,${S(9)},${S(3)},2,${S(60)},${S(60)},${S(430)},1`,
   `Style: CapClean,Poppins ExtraBold,${S(70)},${white},${white},${black},&H78000000,0,0,0,0,100,100,0,0,1,${S(4)},${S(3)},2,${S(70)},${S(70)},${S(440)},1`,
   `Style: CapBox,Poppins ExtraBold,${S(64)},${white},${white},&H50000000,&H50000000,0,0,0,0,100,100,0,0,3,${S(14)},0,2,${S(80)},${S(80)},${S(440)},1`,
+  `Style: CapWord,Poppins ExtraBold,${S(66)},${white},${white},${black},&H70000000,0,0,0,0,100,100,0,0,1,0,${S(3)},5,${S(40)},${S(40)},0,1`,
   `Style: CapGiant,Anton,${S(150)},${white},${white},${black},&H64000000,0,0,0,0,100,100,0,0,1,${S(8)},${S(4)},2,${S(40)},${S(40)},${S(520)},1`,
   `Style: Title,Anton,${S(150)},${white},${white},${black},&H64000000,0,0,0,0,100,100,1,0,1,${S(7)},${S(4)},8,${S(60)},${S(60)},${S(330)},1`,
   `Style: Hook,Anton,${S(170)},${white},${white},${black},&H64000000,0,0,0,0,100,100,1,0,1,${S(8)},${S(5)},8,${S(50)},${S(50)},${S(300)},1`,
@@ -209,6 +223,11 @@ const styles = [
   `Style: OutroText,Poppins ExtraBold,${S(66)},${white},${white},${black},&H64000000,0,0,0,0,100,100,0,0,1,${S(4)},${S(3)},5,${S(50)},${S(50)},0,1`,
 ];
 const ev = [];
+// windows where a word group (behind lockup) is on screen, with the words it already shows
+const normW = (t) => String(t).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+const lockWins = shots.flatMap((s) => [].concat(s.behind ?? []).filter((b) => Array.isArray(b?.lines)).map((b) => ({
+  a: s.start + (b.at ?? 0), b: s.start + (b.until ?? s.dur),
+  words: new Set(b.lines.flatMap((l) => String(l.t ?? "").split(/\s+/)).map(normW).filter(Boolean)) })));
 const pop = "{\\fad(70,110)\\fscx70\\fscy70\\t(0,170,\\fscx100\\fscy100)}";
 // captions: phrases of 2–4 words; the spoken word highlighted
 if (capStyle !== "none" && words.length) {
@@ -219,6 +238,19 @@ if (capStyle !== "none" && words.length) {
   chunks.forEach((ch, ci) => {
     // the next chunk appears 0.05 s before its first word (below): end this one there, so two lines never overlap
     const end = Math.min(ch.at(-1).end + 0.25, (chunks[ci + 1]?.[0].start ?? 1e9) - 0.05, outroStart ?? 1e9);
+    if (capStyle === "word") {
+      // the reference look: ONE white word at chest height, never over the face; quiet while a word group (lockup) is
+      // up, unless the word is not in it (then it still shows, small, under the group)
+      const y = Math.round(H * +(E.captionY ?? 0.56));
+      ch.forEach((w, k) => {
+        const a = w.start, b = Math.min(ch[k + 1]?.start ?? end, end);
+        if (b <= a) return;
+        const n = normW(w.w);
+        if (lockWins.some((L) => a < L.b && b > L.a && L.words.has(n))) return;
+        ev.push(`Dialogue: 1,${ts(a)},${ts(b)},CapWord,,0,0,0,,{\\an5\\pos(${W / 2},${y})\\fscx88\\fscy88\\t(0,90,\\fscx100\\fscy100)}${clean(w.w.replace(/[,…:]+$/, ""))}`);
+      });
+      return;
+    }
     if (capStyle === "giant") {
       ch.forEach((w, k) => ev.push(`Dialogue: 1,${ts(w.start)},${ts(Math.min(ch[k + 1]?.start ?? end, end))},CapGiant,,0,0,0,,{\\fscx75\\fscy75\\t(0,120,\\fscx100\\fscy100)}${w.key ? `{\\c${accent}}` : ""}${clean(w.w.replace(/[.,?!…:]+$/, "").toUpperCase())}`));
       return;

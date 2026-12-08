@@ -75,6 +75,7 @@ Every template also takes `chapter` and `bg` (photo path or {src, dark, z0, z1, 
 
 ## Factory runner (Phase 3, done 2026-11-26)
 `node factory/run.mjs` (or `npm run factory --`):
+- `research [--query "..."]` → starts a topic research job in `research/<date>-<query>/` (Claude runs the last30days skill, writes brief.md + topics.json); `research-add <folder>` checks the drafted topics and adds them to the bank **switched off** for the owner to review (Topic bank → "research" chip, **Find new topics** button). Settings: `settings.json` → `research`
 - `new [--topic id]` → recipe from variety.mjs, folder `reels/<date>-<topic>/` with `recipe.json` + `brief.md`, status needs-script
 - `continue <id> [--pause-after-stills] [--quality draft|final] [--from <stage>] [--force]` → validate → voice → align
   → data → mix → stills → render → export → done. Stops at needs-voice (manual voice mode) / stills-ready / invalid.

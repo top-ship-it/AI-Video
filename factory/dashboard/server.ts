@@ -617,6 +617,10 @@ async function api(req: Request, url: URL): Promise<Response> {
     const b = await body(); const job = { type: 'reel', topic: b.topic ?? null, style: b.style ?? null, note: b.note ?? '', requestedAt: nowIso(), status: 'queued' };
     const file = `${Date.now()}-reel.json`; writeJson(F('queue', file), job); return json({ file, ...job }, 201);
   }
+  if (p === '/research' && m === 'POST') { // topic research with the last30days skill: Claude runs it at the next factory run
+    const b = await body(); const job = { type: 'research', query: String(b.query ?? '').trim().slice(0, 120) || null, requestedAt: nowIso(), status: 'queued' };
+    const file = `${Date.now()}-research.json`; writeJson(F('queue', file), job); return json({ file, ...job }, 201);
+  }
   mm = p.match(/^\/queue\/([0-9a-z.-]+\.json)$/);
   if (mm && m === 'DELETE') { const f = F('queue', mm[1]!); if (fs.existsSync(f)) fs.unlinkSync(f); return json({ ok: true }); }
   if (p === '/reports' && m === 'GET') {

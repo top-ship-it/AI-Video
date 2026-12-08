@@ -324,10 +324,11 @@ export function Topics() {
   const del = async (t: any) => { if (await confirm({ title: 'Delete topic?', text: `“${t.title}” will be removed from the topic bank.`, ok: 'Delete', danger: true })) { await attempt(toast, () => api(`/topics/${t.id}`, { method: 'DELETE' }), 'Topic deleted'); reload(); } };
   const setSt = async (t: any, status: string) => { await attempt(toast, () => api(`/topics/${t.id}`, { method: 'PUT', body: { status } }), status === 'pinned' ? 'Pinned: this topic is made next' : 'Unpinned'); reload(); };
   const makeNow = (t: any) => attempt(toast, () => api('/queue', { body: { topic: t.id } }), `Queued a reel about “${t.title}”`);
+  const research = () => attempt(toast, () => api('/research', { body: {} }), 'Topic research queued: Claude searches what buyers said in the last 30 days at the next factory run. New topics arrive switched off.');
   return (
     <>
       <Head title="Topic bank" sub={`${data.topics.length} topics · ${data.topics.filter((t: any) => t.status === 'new' || t.status === 'pinned').length} still fresh. The factory never repeats a topic within ${settings?.variety?.topicCooldownDays ?? 30} days.`}
-        right={<button className="btn primary" onClick={() => setEdit({ title: '', category: CATS[0], angle: '', hook: 'question', facts: [], status: 'new' })}><I.plus /> Add topic</button>} />
+        right={<div className="row"><button className="btn" title="Claude researches what buyers said online in the last 30 days and drafts new topics (switched off until you switch them on)" onClick={research}><I.wand /> Find new topics</button><button className="btn primary" onClick={() => setEdit({ title: '', category: CATS[0], angle: '', hook: 'question', facts: [], status: 'new' })}><I.plus /> Add topic</button></div>} />
       <div className="card">
         <div className="row" style={{ marginBottom: 12 }}>
           <input className="input" style={{ maxWidth: 320 }} placeholder="Search topics…" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -338,7 +339,8 @@ export function Topics() {
             <thead><tr><th>Topic</th><th>Category</th><th>Hook</th><th>Status</th><th style={{ textAlign: 'right' }}>Actions</th></tr></thead>
             <tbody>{list.map((t: any) => (
               <tr key={t.id}>
-                <td style={{ minWidth: 260 }}><b>{t.title}</b><div className="muted" style={{ fontSize: 13, marginTop: 3 }}>{t.angle}</div></td>
+                <td style={{ minWidth: 260 }}><b>{t.title}</b>{t.source?.tool === 'last30days' && <span className="chip acc plain" style={{ marginLeft: 8 }} title={`From research: “${t.source.query}” (${t.source.addedOn})`}>research</span>}<div className="muted" style={{ fontSize: 13, marginTop: 3 }}>{t.angle}</div>
+                  {t.source?.evidence?.length > 0 && <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>Why: {t.source.evidence.slice(0, 2).map((e: any, i: number) => <span key={i}>{i > 0 && ' · '}<a href={e.url} target="_blank" rel="noreferrer" title={e.said}>{(() => { try { return new URL(e.url).hostname.replace(/^www\./, ''); } catch { return 'link'; } })()}</a></span>)}</div>}</td>
                 <td className="muted" style={{ fontSize: 13, minWidth: 140 }}>{t.category}</td>
                 <td><span className="chip plain">{t.hook}</span></td>
                 <td><Status s={t.status} />{t.usedOn && <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>used {t.usedOn}</div>}</td>
@@ -1049,7 +1051,7 @@ function ClipEditModal({ go, onClose }: { go: Go; onClose: () => void }) {
             <input ref={musicRef} type="file" accept=".mp3,.wav,.m4a,.aac,audio/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) { setOwnMusic(f); setMusic(''); } e.target.value = ''; }} />
             {ownMusic && <label className="row dim" style={{ gap: 6, fontSize: 12, marginTop: 6 }}><input type="checkbox" checked={ownRights} onChange={(e) => setOwnRights(e.target.checked)} /> I have the right to use this music</label>}
           </Field>
-          {/voice/.test(mode) && <Field label="Captions"><select className="select" value={captions} onChange={(e) => setCaptions(e.target.value)}><option value="bold-stroke">Bold with outline (trending)</option><option value="clean">Clean</option><option value="boxed">In a box</option><option value="giant">One big word at a time</option><option value="none">No captions</option></select></Field>}
+          {/voice/.test(mode) && <Field label="Captions"><select className="select" value={captions} onChange={(e) => setCaptions(e.target.value)}><option value="bold-stroke">Bold with outline (trending)</option><option value="clean">Clean</option><option value="boxed">In a box</option><option value="giant">One big word at a time</option><option value="word">One small word at chest height (pro, with word groups)</option><option value="none">No captions</option></select></Field>}
         </div>
         <Field label="What should the reel show? (Claude reads this)" hint="E.g. 'Installation day: start with the finished balcony, then the drilling and cable work, end with the happy family. Energetic.'"><textarea className="input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <div className="row between">

@@ -117,5 +117,20 @@
       "720p": 0.07,
       "1080p": 0.104
     }
+  },
+  "research": {
+    "enabled": true,
+    "everyDays": 7,
+    "maxTopics": 5,
+    "queries": [
+      "invisible grill balcony safety India",
+      "invisible grill problems rust and cost India",
+      "balcony safety for kids high rise flats India",
+      "pigeon problem balcony solution India",
+      "safety net vs invisible grill balcony",
+      "SS 316 vs SS 304 grill rust monsoon",
+      "balcony grill design Ahmedabad flats",
+      "window safety grill for high rise apartments India"
+    ]
   }
 }

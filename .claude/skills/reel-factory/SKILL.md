@@ -14,6 +14,7 @@ Everything lives in `D:\AI Video\factory` (overview: `factory/README.md`). The r
    - `finish-reel` / `review-stills-and-render`: step 3 + 4 (if a queue `job` file is named, delete it when you start).
    - `fix-reel`: step 5. `repair-reel`: read `run.log` / `meta.json` error, fix, `continue <id>`.
    - `analyse-style` / `write-style-pack`: step 6.
+   - `research-topics`: step 8 (find new buyer topics with the last30days skill; at most one per run).
    - `edit-clips`: step 7 (the owner uploaded their own clips; this runs even when automation is paused).
    - `render-reel`: Claude already approved its stills (status `render-queued`) but the dashboard isn't running:
      `node factory/run.mjs continue <id>` in the background (final render) and wait for it.
@@ -207,6 +208,34 @@ Copy the LOOK only: never their footage, logos, music, exact words or watermark 
 5. Open every still in `stills/` like a strict editor: wrong moment, the presenter, a blurry or dark frame, text
    cut off or unreadable, a boring shot? Fix edit.json and `continue <id> --from stills --pause-after-stills`.
    When it is right: `approve-render <id>` (the dashboard renders it in about a minute).
+
+## 8. Topic research (last30days skill → new topics, switched off)
+New topic ideas from what real buyers said online in the last 30 days. The `last30days` skill is a Claude Code plugin
+(`last30days@last30days-skill`). Queued from the dashboard (Topic bank → **Find new topics**), every
+`research.everyDays` days in the main run, or when the user asks. Searches live in `factory/settings.json` → `research`.
+1. `node factory/run.mjs research` (or `queue` for a dashboard job; `--query "..."` for a search the user named) →
+   `research` folder + `query`.
+2. Run the **last30days** skill on that query (Skill tool, `last30days:last30days`), normal depth, creator register.
+   Never read browser cookies and skip setup / key questions (scheduled runs have nobody to answer: take the
+   cookie-free sources). Plan the searches yourself as the skill asks (Indian words people use: jali, grill, kabutar,
+   society, flat; Reddit r/india r/mumbai r/ahmedabad r/bangalore, YouTube). If it finds almost nothing about grills,
+   say so in the brief: never fill it with unrelated results.
+3. Save the brief to `factory/research/<folder>/brief.md`: the skill's "What I learned" + the best quotes with links.
+4. Write `factory/research/<folder>/topics.json`: up to `maxTopics` topics, each from a real worry or question in the
+   brief, **buyer topics first** (price, rust, monsoon, kids, pigeons, rented flats, society rules, nets vs grills):
+   ```json
+   [{ "title": "Rent ke flat mein grill lag sakti hai?", "angle": "One sentence: what the viewer learns",
+      "category": "<an existing topic bank category>", "hook": "question|myth|number|stop-scroll|list|story",
+      "group": "buyer", "facts": ["warrantyYears"],
+      "evidence": [{ "url": "https://...", "said": "the real person's words, short" }] }]
+   ```
+   Titles in Hinglish like the bank's. `facts` = only keys that exist in `brand/facts.json`. Research gives the
+   angle and the question, never a claim: nothing from the internet goes into a script as a fact. No competitor names,
+   no people's names, nothing the bank already covers (read `topics/topics.json` first).
+5. `node factory/run.mjs research-add <folder>` → it checks every topic and adds the good ones **switched off**
+   (`status: "off"`, `source.tool: "last30days"`). Fix and rerun if it rejects some. Never switch them on yourself:
+   the owner does that in the dashboard (they show a "research" chip and the links they came from).
+6. In the report: the query, what people worried about (2–3 lines), and the topics added for the owner to review.
 
 ## Never
 - Post anything anywhere. Posting is manual (the user approves in the dashboard).
