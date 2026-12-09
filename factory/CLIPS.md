@@ -87,3 +87,57 @@ node factory/run.mjs clips-new --from <folder of clips> --title "Install day" --
 Sound is designed automatically: music (ducked under a voice), the voice with the mic polish, the clips' own sound,
 a sound on each transition (whoosh, impact on a flash …), a hit and sub on the hook, the `big` moment layers, `sfx`
 per shot, a shine on the outro; everything normalised to -14 LUFS.
+
+## The house edit: the account's own Instagram template (default for Top Grills reels)
+All 16 reels on instagram.com/topgrillsindia were studied frame by frame (2026-12-09); every effect, with sizes,
+colours and frame timings, is in `factory/IG-EFFECTS.md` and the reels themselves are in `factory/house/refs/`.
+`"captions": "house"` (or a `"house": {}` block) switches the reel to that template, drawn by
+`scripts/house_overlay.py` as one transparent layer over the cut:
+
+```json
+{
+  "captions": "house",
+  "house": {
+    "theme": "mint",                     // mint (newest reels) | cyan
+    "entry": "wipe",                     // how the big word lands: wipe (most reels) | letters | pop | slide
+    "scripts": [{ "after": "invisible", "text": "Grill" }],  // handwritten word under that hero ("INVISIBLE Grill")
+    "heroes": ["installer"],             // extra words that may be the big word (starred words always are)
+    "logo": true, "endCard": true        // lion + TOPGRILLS top-right; cream end card, address + phone typed on
+  },
+  "outroTransition": "leak",             // the end card arrives through a warm leak (default in the house edit)
+  "cards": [                             // dark glass cards, each item lands on its spoken word ("say")
+    { "kind": "stepper", "title": "Manufacturing stages", "say": "stages",
+      "items": [{ "text": "Raw material", "say": "material" }, { "text": "Fittings", "say": "fittings" }] },
+    { "kind": "checklist", "title": "Wire check", "say": "check", "x": 0.05, "y": 0.14, "w": 0.48,
+      "items": [{ "text": "Quality" }, { "text": "Price", "state": "no", "then": "mat" },   // "no" turns red + struck
+                { "text": "Ask the manufacturer", "cta": true }] },                        // cta = arrow pill
+    { "kind": "equation", "title": "Components", "at": 17.0,
+      "items": [{ "text": "Fittings" }, { "text": "Track" }, { "text": "Wire" }, { "text": "Invisible grill", "result": true }] },
+    { "kind": "status", "title": "Installation ke waqt",
+      "items": [{ "text": "Installation", "pill": "Dikhta hai" }, { "text": "Manufacturing", "pill": "Nahi dikhta", "ok": false }] }
+  ],
+  "bubbles": [{ "clip": "clips/01-talk.mp4", "shots": [5, 6, 7], "size": 0.35, "x": 0.76, "y": 0.225,
+                "crop": { "x": 0.5, "y": 0.33, "size": 0.6 }, "ring": 5 }],  // presenter in a circle over b-roll
+  "shots": [{ "transition": "leak",      // leak | leak-long | smear | smear-v | blur-cut (house cuts) or any other
+              "caption": "small",        // b-roll: one small white word at a time; "none" hides captions on this shot
+              "captionY": 0.2,           // lift the caption block (hands / product fill the lower half)
+              "entry": "letters",        // this shot's hero entry
+              "callouts": [{ "at": 0.3, "x": 0.55, "y": 0.6, "lx": 0.62, "ly": 0.45, "label": "2 MM" }] }]
+}
+```
+
+Rules taken from the 16 reels: the three-row caption on every phrase (small white lead, one big gradient hero, small
+white tail), one hero per phrase (the starred key word; ki/ka/hai never), logo always on, light leaks are the main
+transition (2–4 a reel) with smear and blur-cut for the rest, b-roll inserts as long as the spoken noun, cards build
+on the spoken words and the step tracker advances on the cut to the matching b-roll, the end card always. No hook
+title, no emoji, no grain. Cards (x/y/w are shares of the frame) sit top-left: keep them clear of the logo (top-right).
+The style check compares a house edit with `factory/house/refs/Dgrp_PhmUTo.mp4` unless `reference` names another.
+
+## Matching a reference (style check)
+Set `"style": "<style pack id>"` or `"reference": "path/to/reference.mp4"` in edit.json (motion reels: `style` in
+spec.json). After the stills, run `node factory/run.mjs style-check <reel>`: it measures our stills against the
+reference frames (brightness, saturation, dark area, warmth, main colours), checks captions / transitions against
+the pack, and writes `style-board.jpg` (reference left, ours right). Then write `style-review.json`, one entry per
+item: background, fonts, textSize, textPlacement, colours, captions, animation, transitions, effects, pacing, each
+`{ "match": true|false, "note": "..." }`, judged honestly from the board. The final render (continue, approve-render)
+waits until every measure is inside its range and every item matches. Fix the stills, never the review.

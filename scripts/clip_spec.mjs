@@ -19,8 +19,12 @@ export const TRANSITIONS = {
   cut: [null, 0, null], flash: ["fadewhite", 0.18, "impact"], whip: ["smoothleft", 0.22, "whoosh"], "whip-right": ["smoothright", 0.22, "whoosh"],
   zoom: ["zoomin", 0.28, "whoosh"], fade: ["fade", 0.4, "swoosh"], dissolve: ["dissolve", 0.35, null], slide: ["slideup", 0.25, "swoosh"],
   glitch: ["pixelize", 0.2, "glitch"], iris: ["circleopen", 0.3, "swoosh"], blur: ["hblur", 0.25, "whoosh"], dip: ["fadeblack", 0.3, null],
+  // the Top Grills house cuts (factory/IG-EFFECTS.md): hard cuts dressed by the overlay (leak = warm light-leak wash,
+  // leak-long = magenta edge, yellow from below, peach wash) or by blur on both sides of the cut (smear = directional
+  // motion blur, smear-v = vertical, blur-cut = defocus out and back in)
+  leak: [null, 0, "swoosh"], "leak-long": [null, 0, "swoosh"], smear: [null, 0, "whoosh"], "smear-v": [null, 0, "whoosh"], "blur-cut": [null, 0, "whoosh"],
 };
-export const CAPTION_STYLES = ["bold-stroke", "clean", "boxed", "giant", "word", "none"];
+export const CAPTION_STYLES = ["bold-stroke", "clean", "boxed", "giant", "word", "house", "none"];
 export const SFX_ROLES = ["impact", "hit", "sub", "reverse", "riser", "whoosh", "swoosh", "pop", "click", "shutter", "metal", "tool", "kaching", "shine", "glitch", "tick"];
 export const TEXT_STYLES = ["title", "label", "number"];
 export const RAMPS = ["slow-end", "slow-start"];

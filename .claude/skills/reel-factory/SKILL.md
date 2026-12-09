@@ -109,6 +109,8 @@ Look at `factory/templates/catalog.json` for every template's params and a worki
   sound moment · why. Then build the spec from it. Grades per scene with `params.grade` (natural, vivid, warm, golden,
   cool, muted, cinematic, fresh, dramatic, sunset, mono, noir, "style"); colour is the default. A style pack's black-and-white look is an ACCENT for at
   most a third of the scenes (myth, "before", flashback), never the whole reel; the outro is always in colour.
+- **Style check before approve-render**: `style-check <id>`, then `style-review.json` from `style-board.jpg`
+  (CLIPS.md, "Matching a reference"); the final render waits until it passes.
 - **Still review like an editor** (before approve-render), for EVERY still: text cut off / overlapping / unreadable?
   numbers and contact right? Does the scene look the way the edit plan says (grade, mood)? Is there colour variety
   across the reel, not one flat look? Does each scene read in 1 second? Is all important text inside Instagram's
@@ -208,6 +210,15 @@ Copy the LOOK only: never their footage, logos, music, exact words or watermark 
 5. Open every still in `stills/` like a strict editor: wrong moment, the presenter, a blurry or dark frame, text
    cut off or unreadable, a boring shot? Fix edit.json and `continue <id> --from stills --pause-after-stills`.
    When it is right: `approve-render <id>` (the dashboard renders it in about a minute).
+6. **Style check** (reels with a `style` or `reference`): `style-check <id>` → open `style-board.jpg` (reference left,
+   ours right) and write `style-review.json` item by item (CLIPS.md, "Matching a reference"). Judge like the team:
+   one mismatch (font, size, colour role, animation, a transition the reference never uses) is `"match": false`.
+   Fix the stills until every item matches; the final render waits for it.
+7. **Flow reels**: before step 2 comes the clip check (FLOW.md §6): `needs-qc` → `qc.json` → `flow-qc <id>`.
+8. **The house edit is the default look** for Top Grills clip reels (team, 2026-12-09: "acquire 100% the style of our
+   Instagram reels"): `"captions": "house"` with the template from CLIPS.md "The house edit": three-row captions,
+   logo, light leaks / smear / blur-cut, glass cards on the spoken words, callouts, the presenter bubble over b-roll,
+   the cream end card. Read `factory/IG-EFFECTS.md` before writing the edit. Other caption styles only on request.
 
 ## 8. Topic research (last30days skill → new topics, switched off)
 New topic ideas from what real buyers said online in the last 30 days. The `last30days` skill is a Claude Code plugin

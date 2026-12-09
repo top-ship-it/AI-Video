@@ -99,6 +99,23 @@ function fitFilter(s, ci) {
   const fx = Math.max(0, Math.min(1, s.focus ?? 0.5));
   return `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}:x='(iw-ow)*${fx}':y='(ih-oh)/2'`;
 }
+// the house cuts (smear, blur-cut): blur on the last frames of the outgoing shot and the first of the incoming one,
+// stepped frame by frame like the account's editor (factory/IG-EFFECTS.md §5)
+function cutBlur(s, i) {
+  const fr = 1 / FPS, D = s.dur, out = [];
+  const win = (a, b, f) => out.push(`${f}:enable='between(t,${Math.max(0, a).toFixed(4)},${(b - 0.001).toFixed(4)})'`);
+  const dir = (tr, steps, at) => steps.forEach(([k0, k1, r]) => win(at + k0 * fr, at + k1 * fr, tr === "blur-cut" ? `gblur=sigma=${(r * K).toFixed(1)}` : `dblur=angle=${tr === "smear-v" ? 90 : 0}:radius=${(r * K).toFixed(0)}`));
+  const inT = s.transition, outT = i + 1 < shots.length ? shots[i + 1].transition : (OUTRO_TR ?? null);
+  if (inT === "smear" || inT === "smear-v") dir(inT, [[0, 2, 70], [2, 4, 38], [4, 6, 14]], 0);
+  if (inT === "blur-cut") dir(inT, [[0, 1, 24], [1, 2, 15], [2, 3, 8], [3, 4, 3]], 0);
+  if (outT === "smear" || outT === "smear-v") dir(outT, [[-2, -1, 30], [-1, 0, 60]], D);
+  if (outT === "blur-cut") dir(outT, [[-3, -2, 6], [-2, -1, 14], [-1, 0, 24]], D);
+  return out.length ? "," + out.join(",") : "";
+}
+const HOUSE = (E.captions === "house") || !!E.house;
+const HO = typeof E.house === "object" && E.house ? E.house : {};
+const END_CARD = HOUSE && HO.endCard !== false && E.outro !== false;
+const OUTRO_TR = E.outroTransition ?? (END_CARD ? "leak" : "fade");
 let t0 = 0;
 shots.forEach((s, i) => {
   const ci = clipInfo(s.clip), src = path.join(dir, s.clip);
@@ -117,7 +134,7 @@ shots.forEach((s, i) => {
     else log(`shot ${i + 1}: stabilising failed, using the clip as it is (${(r.stderr || "").trim().split("\n").pop()})`);
   }
   const grade = GRADES[s.grade ?? E.grade ?? "natural"] ?? GRADES.natural;
-  const vf = `${pre}${stab},setpts=(PTS-STARTPTS)/${s.speed},fps=${FPS}${moveFilter(s)},${grade},unsharp=5:5:0.4,format=yuv420p,trim=duration=${s.dur.toFixed(3)},setpts=PTS-STARTPTS`;
+  const vf = `${pre}${stab},setpts=(PTS-STARTPTS)/${s.speed},fps=${FPS}${moveFilter(s)},${grade}${cutBlur(s, i)},unsharp=5:5:0.4,format=yuv420p,trim=duration=${s.dur.toFixed(3)},setpts=PTS-STARTPTS`;
   const r = spawnSync("ffmpeg", ["-hide_banner", "-v", "error", "-y", "-hwaccel", "auto", "-ss", String(s.in), "-t", String(srcDur), "-i", path.resolve(src), "-an", "-vf", vf,
     "-c:v", "libx264", "-preset", DRAFT ? "ultrafast" : "veryfast", "-crf", DRAFT ? "24" : "14", "-r", String(FPS), path.resolve(out)], { cwd: SHOTS, encoding: "utf8" });
   if (r.status !== 0) throw new Error(`shot ${i + 1} (${s.clip} ${s.in}-${s.out}s): ${(r.stderr || "").trim().split("\n").slice(-2).join(" | ") || `ffmpeg crashed (exit ${r.status ?? r.signal})`}`);
@@ -163,7 +180,7 @@ if (OUTRO) {
 }
 
 // ------------------------------------------------------------------ 2. join with transitions
-const parts = [...shots.map((s) => ({ file: s.file, dur: s.dur, transition: s.transition ?? "cut" })), ...(outro ? [{ file: outro, dur: OUTRO, transition: E.outroTransition ?? "fade" }] : [])];
+const parts = [...shots.map((s) => ({ file: s.file, dur: s.dur, transition: s.transition ?? "cut" })), ...(outro ? [{ file: outro, dur: OUTRO, transition: OUTRO_TR }] : [])];
 let graph = parts.map((p, i) => `[${i}:v]fps=${FPS},settb=1/${FPS},setpts=PTS-STARTPTS,format=yuv420p[v${i}]`).join(";");
 let prev = "v0", acc = parts[0].dur;
 const outroStart = outro ? (() => { let a = parts[0].dur; for (let i = 1; i < parts.length; i++) { const d = (TRANSITIONS[parts[i].transition] ?? TRANSITIONS.cut)[1]; if (i === parts.length - 1) return a - d; a += parts[i].dur - d; } return a; })() : null;
@@ -206,7 +223,7 @@ if (voiceFile && fs.existsSync(path.join(dir, "alignment.json"))) {
 }
 const ts = (t) => { t = Math.max(0, t); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60; return `${h}:${String(m).padStart(2, "0")}:${s.toFixed(2).padStart(5, "0")}`; };
 const clean = (s) => String(s).replace(/[{}\\]/g, "").replace(/\n/g, "\\N");
-const capStyle = E.captions ?? (words.length ? "bold-stroke" : "none");
+const capStyle = E.captions ?? (words.length ? (HOUSE ? "house" : "bold-stroke") : "none");
 const accent = assColor(ACCENT), white = "&H00FFFFFF", black = "&H00000000";
 const S = (n) => Math.round(n * K);
 const styles = [
@@ -230,7 +247,7 @@ const lockWins = shots.flatMap((s) => [].concat(s.behind ?? []).filter((b) => Ar
   words: new Set(b.lines.flatMap((l) => String(l.t ?? "").split(/\s+/)).map(normW).filter(Boolean)) })));
 const pop = "{\\fad(70,110)\\fscx70\\fscy70\\t(0,170,\\fscx100\\fscy100)}";
 // captions: phrases of 2–4 words; the spoken word highlighted
-if (capStyle !== "none" && words.length) {
+if (capStyle !== "none" && capStyle !== "house" && words.length) {
   const maxN = capStyle === "bold-stroke" ? 3 : 4, chunks = [];
   let c = [];
   for (const w of words) { c.push(w); if (c.length >= maxN || /[.,?!…:।—]$/.test(w.w)) { chunks.push(c); c = []; } }
@@ -267,7 +284,9 @@ if (capStyle !== "none" && words.length) {
 }
 // hook + on-screen texts
 // Indian scripts (Gujarati, Devanagari …) break apart with letter spacing: libass then can't join the letters
-const INDIC_FONT = process.env.REEL_INDIC_FONT || "Nirmala UI"; // Gujarati + Devanagari, ships with Windows 10/11
+// Gujarati: Hind Vadodara (fonts/extra, the Poppins captions' partner from the same foundry); Nirmala UI only when
+// the file is missing (team, 9 Dec 2026: the system font looked nothing like the reference)
+const INDIC_FONT = process.env.REEL_INDIC_FONT || E.indicFont || (fs.existsSync(path.join(FONTS, "HindVadodara-Bold.ttf")) ? "Hind Vadodara" : "Nirmala UI");
 const ind = (t) => (/[ऀ-෿]/.test(t) ? "{\\fsp0}" : "");
 if (E.hook?.text) ev.push(`Dialogue: 2,${ts(0.05)},${ts(E.hook.until ?? Math.min(2.4, shots[0].dur + 0.3))},Hook,,0,0,0,,${pop}${ind(String(E.hook.text))}${clean(String(E.hook.text).toUpperCase())}`);
 shots.forEach((s) => {
@@ -280,7 +299,7 @@ shots.forEach((s) => {
   }
 });
 // outro text
-if (outroStart !== null) {
+if (outroStart !== null && !END_CARD) {
   const a = outroStart + 0.35, b = TOTAL;
   const lines = [[company.name ?? facts.name ?? "", "OutroBig", 0.5], [company.tagline ?? E.tagline ?? "", "OutroText", 0.6], [company.phone ? `📞 ${company.phone}` : "", "OutroText", 0.7], [company.instagram ?? "", "OutroText", 0.77], [company.website ?? "", "OutroText", 0.84]];
   lines.filter(([t]) => t).forEach(([t, st, y], k) => ev.push(`Dialogue: 3,${ts(a + k * 0.12)},${ts(b)},${st},,0,0,0,,{\\an5\\pos(${W / 2},${Math.round(H * y)})\\fad(180,0)}${ind(t) ? `{\\fsp0\\fn${INDIC_FONT}\\b1}` : ""}${clean(t.replace(/📞\s*/, ""))}`));
@@ -294,7 +313,136 @@ if (/[ऀ-෿]/.test(ev.join(" "))) styles.forEach((s, i) => {
   f[1] = INDIC_FONT; f[7] = "-1"; styles[i] = f.join(",");
 });
 fs.writeFileSync(assFile, `[Script Info]\nScriptType: v4.00+\nPlayResX: ${W}\nPlayResY: ${H}\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n${styles.join("\n")}\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n${ev.join("\n")}\n`);
-graph += `;[${prev}]ass=filename='${esc(assFile)}':fontsdir='${esc(FONTS)}'[vout]`;
+// ------------------------------------------------------------------ 3b. the house edit (factory/IG-EFFECTS.md)
+// Face bubbles (the presenter talking in a circle over b-roll) are laid in here; captions, cards, callouts, the logo,
+// light leaks and the end card come from scripts/house_overlay.py as one transparent video laid over everything.
+const extraIns = []; // inputs after the shots
+const shotAt = (t) => shots.find((s) => t >= s.start - 1e-3 && t < s.start + s.dur) ?? shots.at(-1);
+const clean2 = (w) => String(w).replace(/^[“"'(]+|[”"')]+$/g, "").replace(/[,.…:;!]+$/g, "");
+// a spoken word (or phrase) → its start time in the reel, the first one at or after `after`
+function when(v, after = 0, rel = 0) {
+  if (v === undefined || v === null || v === "") return null;
+  if (typeof v === "number") return rel + v;
+  const q = String(v).split(/\s+/).map(normW).filter(Boolean);
+  for (let i = 0; i + q.length <= words.length; i++) {
+    if (words[i].start < after - 0.05) continue;
+    if (q.every((x, j) => normW(words[i + j].w) === x)) return words[i].start;
+  }
+  log(`house: "${v}" is not spoken after ${after.toFixed(2)} s: left out`);
+  return null;
+}
+const hev = [];
+let bubbleIdx = 0;
+for (const b of [].concat(E.bubbles ?? [])) {
+  const sh = Array.isArray(b.shots) && b.shots.length ? b.shots.map((n) => shots[n - 1]).filter(Boolean) : null;
+  const from = sh ? sh[0].start : when(b.from, 0), to = sh ? sh.at(-1).start + sh.at(-1).dur : when(b.to, from ?? 0);
+  const clip = b.clip && fs.existsSync(path.join(dir, b.clip)) ? b.clip : null;
+  if (from === null || to === null || !clip || to - from < 0.3) { log(`bubble ${JSON.stringify(b).slice(0, 80)}: needs clip, and shots or from/to: left out`); continue; }
+  const twin = shots.find((s) => s.clip === clip);
+  const cdur = clipInfo(clip).duration || 0;
+  let inT = Math.max(0, b.in ?? (twin ? twin.in + (from - twin.start) * twin.speed : 0));
+  if (cdur && inT + (to - from) > cdur) inT = Math.max(0, cdur - (to - from) - 0.05); // never run past the clip's end
+  const D = Math.round((W * (b.size ?? 0.35)) / 2) * 2, cx = W * (b.x ?? 0.76), cy = H * (b.y ?? 0.225);
+  const x0 = Math.round(cx - D / 2), y0 = Math.round(cy - D / 2), dur = to - from;
+  const cr = b.crop ?? {}, cs = cr.size ?? 0.62, ccx = cr.x ?? 0.5, ccy = cr.y ?? 0.33;
+  extraIns.push("-ss", inT.toFixed(3), "-t", (dur + 0.2).toFixed(3), "-i", path.resolve(dir, clip));
+  const k = parts.length + bubbleIdx++, sz = `min(iw*${cs},ih)`;
+  graph += `;[${k}:v]fps=${FPS},crop=w='${sz}':h='${sz}':x='max(0,min(iw-ow,iw*${ccx}-ow/2))':y='max(0,min(ih-oh,ih*${ccy}-oh/2))',scale=${D}:${D},${GRADES[b.grade ?? E.grade ?? "natural"] ?? GRADES.natural},format=yuva444p,` +
+    `geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='255*clip(${D / 2}-hypot(X-${D / 2},Y-${D / 2}),0,1)',fade=t=in:st=0:d=0.1:alpha=1,fade=t=out:st=${Math.max(0, dur - 0.1).toFixed(3)}:d=0.1:alpha=1,setpts=PTS-STARTPTS+${from.toFixed(3)}/TB[bb${k}]` +
+    `;[${prev}][bb${k}]overlay=x=${x0}:y=${y0}:eof_action=pass:enable='between(t,${from.toFixed(3)},${to.toFixed(3)})'[bo${k}]`;
+  prev = `bo${k}`;
+  if ((b.ring ?? 5) > 0) hev.push({ type: "ring", a: from, b: to, x: x0, y: y0, d: D, ring: b.ring ?? 5 });
+  log(`face bubble: ${clip} from ${inT.toFixed(2)} s, on screen ${from.toFixed(2)}–${to.toFixed(2)} s`);
+}
+graph += `;[${prev}]ass=filename='${esc(assFile)}':fontsdir='${esc(FONTS)}'[vass]`;
+prev = "vass";
+if (HOUSE) {
+  const capEnd = outroStart ?? TOTAL;
+  const heroes = new Set((HO.heroes ?? []).flatMap((h) => String(h).split(/\s+/)).map(normW));
+  const scripts = (HO.scripts ?? []).map((x) => ({ after: normW(x.after), text: x.text }));
+  // phrases: up to 5 words, broken at punctuation and pauses; one hero (the starred key word, else the longest word)
+  if (capStyle === "house" && words.length) {
+    // small joining words (ki, ka, hai …) are never the big word, even when the voice starred them
+    const SMALLW = new Set(["ki", "ka", "ke", "ko", "se", "me", "mein", "hai", "hain", "aur", "to", "bhi", "ek", "ya", "na", "the", "a", "an", "of", "and", "is", "in", "on", "for", "ne", "jo"]);
+    const isKey = (w) => (w.key || heroes.has(normW(w.w))) && !SMALLW.has(normW(w.w));
+    const phrases = []; let c = [];
+    words.forEach((w) => {
+      if (w.start >= capEnd - 0.05) return;
+      if (c.length && w.start - c.at(-1).end > 0.6) { phrases.push(c); c = []; }
+      // one hero per phrase: a second key word (not right after the first) starts a new phrase
+      if (c.length && isKey(w) && !isKey(c.at(-1)) && c.some(isKey)) { phrases.push(c); c = []; }
+      c.push(w);
+      if (c.length >= 5 || /[.,?!…:।—]$/.test(w.w)) { phrases.push(c); c = []; }
+    });
+    if (c.length) phrases.push(c);
+    // a leftover of 1–2 plain words ("hai?", "rahe hain") joins the phrase before it instead of becoming a hero
+    for (let i = phrases.length - 1; i > 0; i--) {
+      const ph = phrases[i], pv = phrases[i - 1];
+      if (ph.length <= 2 && !ph.some(isKey) && ph[0].start - pv.at(-1).end < 0.6 && pv.length + ph.length <= 7) { pv.push(...ph); phrases.splice(i, 1); }
+    }
+    phrases.forEach((ph, pi) => {
+      const next = phrases[pi + 1]?.[0].start ?? capEnd;
+      const quiet = next - ph.at(-1).end > 0.35;
+      const b = Math.min(quiet ? ph.at(-1).end + 0.45 : next - 0.02, next - 0.02, capEnd);
+      const a = ph[0].start - 0.03, sh = shotAt(ph[0].start);
+      if (b <= a || sh.caption === "none") return;
+      if (lockWins.some((L) => a < L.b && b > L.a)) return; // a word group behind the person is up
+      if (sh.caption === "small") {
+        ph.forEach((w, k) => hev.push({ type: "word", a: w.start - 0.02, b: Math.min(ph[k + 1]?.start ?? b, b), text: clean2(w.w).toLowerCase(), y: sh.captionY ?? 0.6 }));
+        return;
+      }
+      let h = ph.findIndex(isKey);
+      if (h < 0) h = ph.reduce((m, w, j) => (normW(w.w).length > normW(ph[m].w).length && !SMALLW.has(normW(w.w)) ? j : m), 0);
+      const h2 = ph[h + 1] && isKey(ph[h + 1]) && normW(ph[h].w).length + normW(ph[h + 1].w).length <= 14 ? h + 1 : h;
+      const heroText = ph.slice(h, h2 + 1).map((w) => clean2(w.w).replace(/[?]/g, "")).join(" ");
+      const sc = scripts.find((x) => x.after === normW(heroText.replace(/\s+/g, "")) || x.after === normW(ph[h2].w));
+      hev.push({ type: "cap", a, b, fade: quiet, y: sh.captionY ?? E.captionY ?? 0.66, entry: sh.entry ?? HO.entry ?? "wipe",
+        lead: ph.slice(0, h).map((w) => ({ w: clean2(w.w).toLowerCase(), t: w.start })),
+        hero: { text: heroText, t: ph[h].start },
+        tail: ph.slice(h2 + 1).map((w) => ({ w: clean2(w.w).toLowerCase(), t: w.start })),
+        script: sc ? { text: sc.text, t: ph[h2].end + 0.12 } : null });
+    });
+  }
+  // glass cards (reel times or spoken words): { kind: checklist|stepper|equation|status, title, at, until, items }
+  const cards = [].concat(E.cards ?? []).map((c) => ({ ...c, a: when(c.at ?? c.say, 0) })).filter((c) => c.a !== null).sort((x, y) => x.a - y.a);
+  cards.forEach((c, j) => {
+    const b = when(c.until, c.a) ?? Math.min(cards[j + 1]?.a ?? 1e9, c.a + 5, capEnd);
+    const items = (c.items ?? []).map((it) => {
+      const t = when(it.at ?? it.say ?? it.text, c.a) ?? c.a + 0.2;
+      const t2 = it.then !== undefined ? when(it.then, t) : it.state === "no" ? t : null;
+      return { text: it.text, t, t2, state: it.state ?? "done", ok: it.ok !== false, pill: it.pill, result: !!it.result, cta: !!it.cta };
+    });
+    hev.push({ type: "card", a: c.a, b, kind: c.kind ?? "checklist", title: c.title ?? "", items, ...(c.x !== undefined && { x: c.x }), ...(c.y !== undefined && { y: c.y }), ...(c.w !== undefined && { w: c.w }) });
+  });
+  // callout pills pinned to a spot in a shot: { at, until (seconds in the shot) or say, x, y (the dot), lx, ly (the pill), label }
+  shots.forEach((s) => (s.callouts ?? []).forEach((co) => {
+    const a = typeof co.at === "number" ? s.start + co.at : when(co.at ?? co.say ?? co.label, s.start) ?? s.start + 0.2;
+    const b = typeof co.until === "number" ? s.start + co.until : s.start + s.dur;
+    hev.push({ type: "callout", a, b, x: co.x ?? 0.5, y: co.y ?? 0.5, lx: co.lx, ly: co.ly, label: co.label ?? "" });
+  }));
+  shots.forEach((s, i) => { if (i && (s.transition === "leak" || s.transition === "leak-long")) hev.push({ type: "leak", t: s.start, long: s.transition === "leak-long" }); });
+  if (outroStart !== null && (OUTRO_TR === "leak" || OUTRO_TR === "leak-long")) hev.push({ type: "leak", t: outroStart, long: OUTRO_TR === "leak-long" });
+  if (HO.logo !== false) hev.push({ type: "logo", a: 0, b: capEnd });
+  if (END_CARD && outroStart !== null) {
+    const addr = HO.address ?? (() => { const p = String(company.address ?? "").toUpperCase().split(","); return p.length > 1 ? [p.slice(0, -1).join(",").trim(), p.at(-1).trim()] : [p[0]]; })();
+    const phone = HO.phone ?? String(company.phone ?? "").replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "");
+    hev.push({ type: "end", a: outroStart, b: TOTAL + 0.1, address: addr.filter(Boolean), phone });
+  }
+  if (hev.length) {
+    const hs = path.join(SHOTS, "house.json"), hm = path.join(SHOTS, "house.mov");
+    fs.writeFileSync(hs, JSON.stringify({ W, H, fps: FPS, total: TOTAL, theme: HO.theme ?? "mint", accent: HO.accent, logo: path.resolve(settings.logo?.file ?? "factory/brand/logo.png"), events: hev }));
+    const py = path.resolve("tools/effects-venv/Scripts/python.exe");
+    const r = spawnSync(py, ["-I", path.resolve("scripts/house_overlay.py"), path.resolve(hs), path.resolve(hm)], { encoding: "utf8", maxBuffer: 1 << 26 });
+    if (r.status !== 0) throw new Error(`house overlay: ${(r.stderr || "").trim().split("\n").slice(-4).join(" | ")}`);
+    const k = parts.length + bubbleIdx;
+    extraIns.push("-i", path.resolve(hm));
+    graph += `;[${prev}][${k}:v]overlay=format=auto:eof_action=pass,format=yuv420p[vh]`;
+    prev = "vh";
+    const n = (ty) => hev.filter((e) => e.type === ty).length;
+    log(`house: ${n("cap")} captions, ${n("word")} b-roll words, ${n("card")} cards, ${n("callout")} callouts, ${n("leak")} light leaks, ${n("ring")} bubbles${n("end") ? ", end card" : ""}${n("logo") ? ", logo" : ""}`);
+  }
+}
+graph += `;[${prev}]null[vout]`;
 
 // ------------------------------------------------------------------ 4. sound
 const fileUse = {};
@@ -364,7 +512,7 @@ if (mixLabels.length) {
 // ------------------------------------------------------------------ 5. picture + sound → master
 const outFile = path.join(dir, DRAFT ? "draft.mp4" : "master.mp4");
 const vIns = parts.flatMap((p) => ["-i", p.file]);
-ff([...vIns, "-i", mixWav, "-filter_complex", graph, "-map", "[vout]", "-map", `${parts.length}:a`, "-c:v", "libx264", "-preset", DRAFT ? "ultrafast" : "medium", "-crf", DRAFT ? "24" : "16",
+ff([...vIns, ...extraIns, "-i", mixWav, "-filter_complex", graph, "-map", "[vout]", "-map", `${parts.length + extraIns.filter((x) => x === "-i").length}:a`, "-c:v", "libx264", "-preset", DRAFT ? "ultrafast" : "medium", "-crf", DRAFT ? "24" : "16",
   "-pix_fmt", "yuv420p", "-r", String(FPS), "-c:a", "aac", "-b:a", "320k", "-t", TOTAL.toFixed(3), "-movflags", "+faststart", outFile], "final picture");
 const info = { at: new Date().toISOString(), draft: DRAFT, duration: +TOTAL.toFixed(2), fps: FPS, outroStart: outroStart === null ? null : +outroStart.toFixed(2), bpm, beatSynced: !!(beatLen && E.beatSync !== false),
   shots: shots.map((s) => ({ clip: s.clip, in: +s.in.toFixed(2), out: +s.out.toFixed(2), speed: s.speed, start: +s.start.toFixed(2), end: +(s.start + s.dur).toFixed(2), transition: s.transition ?? "cut", move: s.move ?? "none", grade: s.grade ?? E.grade ?? "natural" })),

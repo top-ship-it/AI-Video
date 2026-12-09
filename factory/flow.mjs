@@ -117,8 +117,12 @@ export function voiceLines(text, seconds) {
   return ls.map((line, i) => { const d = seconds * (line.length / total); const o = { n: i + 1, line, from: +t.toFixed(1), to: +(t + d).toFixed(1) }; t += d; return o; });
 }
 
-const RULES = "No text, captions, subtitles, logos or watermarks anywhere. No close-up faces: people only from behind, from the side at a distance, or as hands and feet. No dialogue and no music: natural ambient sound only.";
-const INVISIBLE = "Invisible grill on the balcony: thin vertical stainless-steel cables 2 inches apart from railing to ceiling in slim silver tracks, almost invisible against the sky (no net, no mesh, no cage, no horizontal wires, no glass)";
+// Owner + team, 9 Dec 2026: Flow clips came back with a football that changed design between clips, a hidden cut inside
+// a clip, a side close-up of the father's face, an arm reaching THROUGH the cables (the opposite of the reel's claim)
+// and cable spacing that changed from clip to clip. Each of those now has its own sentence in every prompt.
+const RULES = "One continuous take: no cuts, no scene changes, no jump in time, the same people and objects from the first to the last frame. No text, captions, subtitles, logos or watermarks anywhere. No close-up faces: people only from behind, from the side at a distance with the face turned away, or as hands and feet; a face never fills the frame. Hands have five normal fingers. No dialogue and no music: natural ambient sound only.";
+const PHYSICS = "The steel cables are fixed and stay perfectly straight and evenly spaced; hands, arms and objects stay on the room side of the cables and never pass between them";
+const INVISIBLE = "Invisible grill on the balcony: thin vertical stainless-steel cables exactly 2 inches apart (the same spacing everywhere, about 20 cables across a 1-metre width) from railing to ceiling in slim silver tracks, almost invisible against the sky (no net, no mesh, no cage, no horizontal wires, no glass)";
 const GRILL_TEXT = {
   none: "The balcony has only its low open railing and no grill above it",
   invisible: INVISIBLE,
@@ -129,13 +133,17 @@ const cap = (s) => String(s ?? "").trim().replace(/^./, (c) => c.toUpperCase()).
 /** One shot's Flow prompt: fixed opening, the shot's own fields, the cast looks word for word, place, grill, rules. */
 export function buildPrompt(shot, plan) {
   const who = (shot.cast ?? []).map((id) => plan.cast?.find((c) => c.id === id)).filter(Boolean);
+  const things = (shot.props ?? []).map((id) => plan.props?.find((c) => c.id === id)).filter(Boolean);
   const parts = [
     "Vertical 9:16 video, 8 seconds, photorealistic, natural colours, real-life documentary feel.",
     `${cap(shot.subject)}. ${cap(shot.action)}.`,
     who.length ? `${who.map((c) => `The ${c.id} is ${String(c.look ?? "").replace(/[.\s]+$/, "")}`).join(". ")}.` : "",
+    things.length ? `${things.map((c) => `The ${c.id} is ${String(c.look ?? "").replace(/[.\s]+$/, "")}, exactly the same in every frame`).join(". ")}.` : "",
     shot.details ? `${cap(shot.details)}.` : "",
     plan.place ? `Setting: ${cap(plan.place)}.` : "",
     shot.grill && GRILL_TEXT[shot.grill] ? `${GRILL_TEXT[shot.grill]}.` : "",
+    shot.grill === "invisible" ? `${PHYSICS}.` : "",
+    (shot.avoid ?? []).length ? `Avoid: ${[].concat(shot.avoid).join("; ")}.` : "",
     `Camera: ${cap(shot.camera)}.`,
     shot.light ? `Light: ${cap(shot.light)}.` : "",
     RULES,
@@ -150,7 +158,7 @@ const WRONG_GRILL = /\b(net|mesh|cage|glass|horizontal wires?)\b/i;
 // Flow refuses "harmful content related to minors" (owner's Holi shot, 5 Dec 2026): a child may never be shown in
 // danger (leaning over, climbing, on a stool at the railing, slipping, falling, at the edge)
 const CHILDISH = /\b(child|kid|boy|girl|baby|toddler|son|daughter|infant)\b|\b\d{1,2}-year-old\b/i;
-const DANGER = /\blean(s|ing)? (his |her |their )?(chest |body )?(far )?(over|out)|\bclimb|tiptoe|\b(stands?|standing) on (a|the) .{0,20}stool|slip(s|ping)?\b|\bfall(s|ing)? (off|over|down)|over the railing|steps? (up )?onto (the )?(lowest |bottom )?(bar|rail)|chest (forward |out )?over|onto (his|her|their) toes|dangl|hang(s|ing)? (over|from)/i;
+const DANGER = /\blean(s|ing)? (his |her |their )?(chest |body )?(far )?(over|out)|\bclimb|tiptoe|\b(stands?|standing) on (a|the) .{0,20}stool|slip(s|ping)?\b|\bfall(s|ing)? (off|over|down)|over the railing|\bsteps? (up )?onto (the )?(lowest |bottom )?(bar|rail)|chest (forward |out )?over|onto (his|her|their) toes|dangl|hang(s|ing)? (over|from)/i;
 
 /** flow.json written by Claude → { errors, warnings } (FLOW.md rules). `banned` = words from facts.json. */
 export function checkPlan(plan, banned = []) {
@@ -164,11 +172,32 @@ export function checkPlan(plan, banned = []) {
   const covered = new Set(shots.flatMap((s) => s.lines ?? []));
   for (const l of lines) if (!covered.has(l.n)) errors.push(`voice line ${l.n} has no shot: "${l.line.slice(0, 60)}"`);
   const turn = shots.findIndex((s) => s.beat === "turn");
+  const props = plan.props ?? [];
+  for (const c of props) if (!c.id || !c.look || c.look.split(/\s+/).length < 6) errors.push(`prop ${c.id ?? "?"}: describe it exactly (size, colours, pattern: 6+ words) so Flow draws the same one in every clip`);
+  // the topic: every starred key word of the voice must be pictured by a shot ("covers" = the voice's own words)
+  const keyWords = (plan.keyWords ?? []).map((w) => String(w).replace(/[*.,?!…:—]/g, "")).filter(Boolean);
+  const norm = (w) => String(w).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+  const coveredWords = shots.flatMap((s) => [].concat(s.covers ?? [])).map(norm);
+  for (const k of keyWords) if (!coveredWords.some((c) => c && (norm(k).includes(c) || c.includes(norm(k))))) errors.push(`key word "${k}" is not pictured by any shot: add it to a shot's "covers" and show it in that shot's action`);
   shots.forEach((s, i) => {
     const tag = `shot ${s.n ?? i + 1}`;
     for (const f of ["subject", "action", "camera"]) if (!s[f] || String(s[f]).trim().length < 12) errors.push(`${tag}: "${f}" is missing or too short`);
     if (s.action && s.action.split(/\s+/).length < 10) errors.push(`${tag}: the action needs what happens from start to end (10+ words)`);
     if (!BEATS.includes(s.beat)) errors.push(`${tag}: beat must be one of ${BEATS.join(", ")}`);
+    // "covers": the words of its voice line this shot pictures, copied from the line (proof the shot is on topic)
+    const own = (s.lines ?? []).map((n) => lines.find((l) => l.n === n)?.line ?? "").join(" ");
+    if (!Array.isArray(s.covers) || !s.covers.length) errors.push(`${tag}: "covers" is missing: list the words of its voice line that this shot shows (e.g. ["ફૂટબોલની", "માથા"])`);
+    else for (const w of s.covers) if (own && !norm(own).includes(norm(w))) errors.push(`${tag}: covers "${w}" is not in its voice line(s) ${JSON.stringify(s.lines)}`);
+    // "must": 1–3 things that have to be visible; the clip check after Flow (flow-qc) tests every clip against them
+    if (!Array.isArray(s.must) || !s.must.length || s.must.length > 4) errors.push(`${tag}: "must" needs 1–3 things that have to be visible in the clip (what the clip check looks for)`);
+    const mention = `${s.subject} ${s.action} ${s.details ?? ""}`.toLowerCase();
+    for (const c of props) if (c.id && new RegExp(`\\b${c.id}\\b`, "i").test(mention) && !(s.props ?? []).includes(c.id)) errors.push(`${tag}: it shows the ${c.id}: add "${c.id}" to its "props" so the exact look goes into the prompt`);
+    for (const id of s.props ?? []) if (!props.some((c) => c.id === id)) errors.push(`${tag}: prop "${id}" is not in the props list`);
+    const cam = String(s.camera ?? "").toLowerCase();
+    if (/\b(close|macro|extreme)\b/.test(cam) && (s.cast ?? []).length && !/\b(hand|hands|finger|feet|foot|cable|ball|tape)\b/.test(String(s.subject).toLowerCase())) warnings.push(`${tag}: a close shot of a person shows the face: frame hands / feet / the product instead, or go medium from behind`);
+    // a hand or object "through / between" the cables shows the grill failing
+    if (s.grill === "invisible" && /\b(through|between|into)\b[^.;]{0,30}\b(cables?|wires?|gap)\b/i.test(s.action ?? "") && !/\b(cannot|can't|never|does not|doesn't|fails? to|stops?|blocked|bounces?)\b/i.test(s.action ?? "")) errors.push(`${tag}: the action puts something through/between the cables without saying it is stopped; Flow will draw it passing. Write that it is pushed AGAINST the cables and stays on the room side`);
+    if (/\b(then|after that|cut to|next scene|later|meanwhile)\b/i.test(s.action ?? "")) warnings.push(`${tag}: the action reads like two scenes ("then / later"): Flow makes a hidden cut. One continuous action per shot`);
     if (!Array.isArray(s.lines) || !s.lines.length) errors.push(`${tag}: "lines" (which voice lines it plays under) is missing`);
     for (const id of s.cast ?? []) if (!cast.some((c) => c.id === id)) errors.push(`${tag}: cast "${id}" is not in the cast list`);
     if (!["none", "invisible", "iron"].includes(s.grill)) errors.push(`${tag}: grill must be none, invisible or iron`);
@@ -183,7 +212,7 @@ export function checkPlan(plan, banned = []) {
     if (s.grill === "invisible" && WRONG_GRILL.test(txt)) errors.push(`${tag}: the invisible grill is thin vertical steel cables: never a net, mesh, cage, glass or horizontal wires`);
     for (const b of banned) if (b && txt.toLowerCase().includes(String(b).toLowerCase())) errors.push(`${tag}: banned claim "${b}"`);
     const p = buildPrompt(s, plan);
-    if (p.length > 1800) warnings.push(`${tag}: the prompt is ${p.length} characters; keep fields shorter (under ~1,600)`);
+    if (p.length > 2400) warnings.push(`${tag}: the prompt is ${p.length} characters; keep fields shorter (under ~2,200)`);
   });
   if (turn < 0) errors.push('no shot has beat "turn" (the moment Top Grills is named)');
   const cams = new Set(shots.map((s) => String(s.camera ?? "").split(/[ ,]/)[0].toLowerCase()));

@@ -33,7 +33,7 @@ const APP = path.join(ROOT, "motion-as-code", "app");
 const BUN = process.env.BUN_EXE ?? "C:\\Users\\Manthan\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Oven-sh.Bun_Microsoft.Winget.Source_8wekyb3d8bbwe\\bun-windows-x64\\bun.exe";
 const PORT = Number(process.env.FACTORY_RENDER_PORT ?? 5195);
 const STAGES = ["script", "validate", "images", "voice", "align", "data", "mix", "stills", "render", "export", "done"];
-const LABEL = { analyze: "Look at the clips", edit: "Edit plan (Claude)", script: "Script + spec", validate: "Check facts & spec", images: "AI images", voice: "Voice", align: "Word timing", data: "Timing data", mix: "Music + SFX", stills: "QA stills", render: "Render", export: "Exports + caption", done: "Ready for review" };
+const LABEL = { analyze: "Look at the clips", qc: "Clip check (Claude)", edit: "Edit plan (Claude)", script: "Script + spec", validate: "Check facts & spec", images: "AI images", voice: "Voice", align: "Word timing", data: "Timing data", mix: "Music + SFX", stills: "QA stills", render: "Render", export: "Exports + caption", done: "Ready for review" };
 
 // ------------------------------------------------------------------ small helpers
 const readJson = (p, fb) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return fb; } };
@@ -426,7 +426,7 @@ function validate(id) {
     if (!fs.existsSync(sp2)) errors.push(`style pack "${spec.style}" has no style.json (factory/styles/${spec.style}/)`);
     else {
       const st = readJson(sp2, {});
-      for (const role of ["display", "caption"]) { const fr = st.fonts?.[role]; if (fr?.file && !fs.existsSync(path.join(APP, "public", "fonts", "extra", fr.file))) errors.push(`style font ${fr.file} is missing`); }
+      for (const role of ["display", "caption"]) { const fr = st.fonts?.[role]; if (fr?.file && !fs.existsSync(path.join(APP, "public", "fonts", "extra", fr.file))) errors.push(`style font ${fr.file} is missing`); if (fr?.indic && !fs.existsSync(path.join(APP, "public", "fonts", "extra", fr.indic))) errors.push(`style Gujarati font ${fr.indic} is missing (motion-as-code/app/public/fonts/extra)`); }
     }
   }
   // contact block always from brand facts
@@ -858,6 +858,15 @@ async function cmdContinue(id) {
   log(id, `=== continue ${id} from "${STAGES[i]}" ===`);
   for (; i < STAGES.length; i++) {
     const s = STAGES[i];
+    // the final render waits until the stills match the reference style (style-check + Claude's style-review.json)
+    if (s === "render" && !flag("skip-style-check")) {
+      const g = styleCheck(id, { quiet: true });
+      if (!g.ok) {
+        setMeta(id, { status: "stills-ready", stage: "render", problems: g.errors }, `style check: ${g.errors[0]}`);
+        step(s, "waiting", g.errors[0]); endProgress("stills-ready", g.errors[0]); stopServer();
+        return { reel: id, status: "stills-ready", note: "style check failed", errors: g.errors, board: g.board };
+      }
+    }
     setMeta(id, { stage: s });
     step(s, "running");
     try {
@@ -881,7 +890,7 @@ const STAGES_MOTION = STAGES;
 const STAGE_FN_MOTION = STAGE_FN;
 
 // ------------------------------------------------------------------ clip edits: real footage cut like an editor (factory/CLIPS.md)
-const CLIP_STAGES = ["analyze", "edit", "validate", "voice", "align", "stills", "render", "export", "done"];
+const CLIP_STAGES = ["analyze", "qc", "edit", "validate", "voice", "align", "stills", "render", "export", "done"];
 const VIDEO_RE = /\.(mov|mp4|m4v|mkv|webm|avi)$/i;
 const clipEdit = (id) => readJson(path.join(reelDir(id), "edit.json"), null);
 const clipHasVoice = (id) => { const e = clipEdit(id); return !!e && /voice/.test(e.mode ?? "") && fs.existsSync(path.join(reelDir(id), "script.md")) && !!scriptParts(id).voice; };
@@ -898,6 +907,18 @@ const CLIP_FN = {
     const a = readJson(an, { clips: [] });
     if (!fs.existsSync(path.join(dir, "brief.md")) || flag("rebrief")) fs.writeFileSync(path.join(dir, "brief.md"), clipBrief(id));
     return { note: `${a.clips.length} clips, ${a.clips.reduce((x, c) => x + (c.duration ?? 0), 0).toFixed(0)} s of footage` };
+  },
+  // Flow reels only: every AI clip is checked against its shot before the edit may use it (FLOW.md §6, flow-qc)
+  async qc(id) {
+    const dir = reelDir(id), meta = readJson(path.join(dir, "meta.json"), {});
+    if (!meta.flow || !fs.existsSync(path.join(dir, "flow.json"))) return { note: "not a Flow reel" };
+    const q = flowQc(id);
+    if (!q.ok) {
+      fs.writeFileSync(path.join(dir, "qc-request.md"), qcRequest(id));
+      setMeta(id, { status: "needs-qc", stage: "qc" }, q.why);
+      return { stop: "needs-qc", note: `Claude checks every clip: factory/reels/${id}/qc-request.md` };
+    }
+    return { note: q.note };
   },
   async edit(id) {
     if (!clipEdit(id)) {
@@ -945,12 +966,208 @@ const CLIP_FN = {
   async done(id) { return STAGE_FN_MOTION.done(id); },
 };
 
+// ------------------------------------------------------------------ Flow clip check (FLOW.md §6)
+// Owner + team, 9 Dec 2026: Flow clips reached the edit with a football that changed design, a hidden cut, a face
+// close-up and an arm reaching through the cables. Now every clip is looked at frame by frame (its sheet) against
+// these checks and its shot's "must" list BEFORE the edit; the edit may only use the windows the check passed.
+const QC_CHECKS = {
+  must: "shows every item of the shot's \"must\" list, clearly",
+  topic: "matches the meaning of its voice line (not just the same objects)",
+  face: "no close-up / readable face, nobody looks into the camera",
+  cut: "one continuous take: no hidden cut, jump, teleport or morph",
+  props: "props keep the same design, colour and size as in the other clips",
+  cast: "people keep the same clothes, build and hair as the cast looks",
+  physics: "nothing passes between / through the cables; the cables do not bend, vanish or move",
+  grill: "the grill is thin vertical cables, evenly 2 inches apart (no net, mesh, cage, horizontal wires, glass)",
+  hands: "hands and fingers look normal (5 fingers, no melting)",
+  text: "no garbled text, logos or watermarks",
+  child: "no child in danger (leaning, climbing, at the edge)",
+};
+const qcFile = (id) => path.join(reelDir(id), "qc.json");
+function clipList(id) {
+  const cdir = path.join(reelDir(id), "clips");
+  return fs.existsSync(cdir) ? fs.readdirSync(cdir).filter((f) => VIDEO_RE.test(f)).sort() : [];
+}
+const sameClip = (a, b) => String(a).replace(/^clips\//, "") === String(b).replace(/^clips\//, "");
+/** Is qc.json complete and newer than every clip? → { ok, why | note, errors } */
+function flowQc(id) {
+  const dir = reelDir(id), f = qcFile(id), clips = clipList(id);
+  if (!fs.existsSync(f)) return { ok: false, why: "clips uploaded: waiting for Claude to check every clip (qc.json)" };
+  const newest = Math.max(0, ...clips.map((c) => fs.statSync(path.join(dir, "clips", c)).mtimeMs));
+  if (fs.statSync(f).mtimeMs < newest) return { ok: false, why: "new clips since the last check: checking them again" };
+  const r = checkQc(id);
+  if (r.errors.length) return { ok: false, why: `clip check incomplete: ${r.errors[0]}`, errors: r.errors };
+  return { ok: true, note: `${r.usable}/${clips.length} clips usable${r.missing.length ? `, shots without a clip: ${r.missing.join(", ")}` : ""}` };
+}
+function checkQc(id) {
+  const dir = reelDir(id), q = readJson(qcFile(id), null), errors = [];
+  if (!q || !Array.isArray(q.clips)) return { errors: ["qc.json is missing or has no clips list"], usable: 0, missing: [] };
+  const plan = readJson(path.join(dir, "flow.json"), { shots: [] }), a = readJson(path.join(dir, "analysis.json"), { clips: [] });
+  for (const file of clipList(id)) {
+    const c = q.clips.find((x) => sameClip(x.file, file));
+    const tag = `clip ${file}`;
+    if (!c) { errors.push(`${tag} is not checked`); continue; }
+    if (!["ok", "partial", "reject"].includes(c.verdict)) errors.push(`${tag}: verdict must be ok, partial or reject`);
+    if (c.verdict !== "reject" && !plan.shots.some((sh) => sh.n === c.shot)) errors.push(`${tag}: "shot" must be the flow.json shot number it was made for`);
+    for (const k of Object.keys(QC_CHECKS)) if (typeof c.checks?.[k] !== "boolean") errors.push(`${tag}: checks.${k} (true = passed) is missing`);
+    const failed = Object.keys(QC_CHECKS).filter((k) => c.checks?.[k] === false);
+    if (failed.length && c.verdict === "ok") errors.push(`${tag}: ${failed.join(", ")} failed, so it cannot be "ok": "partial" with clean windows in "use", or "reject"`);
+    if (c.verdict !== "ok" && !(c.problems ?? []).length) errors.push(`${tag}: say what is wrong in "problems" (it goes into the regenerate prompt)`);
+    const dur = a.clips.find((k) => sameClip(k.file, file))?.duration ?? 8;
+    if (c.verdict !== "reject") {
+      if (!Array.isArray(c.use) || !c.use.length) errors.push(`${tag}: "use": [[in, out]] the clean seconds the edit may use`);
+      for (const w of c.use ?? []) if (!(Array.isArray(w) && w[0] >= 0 && w[1] > w[0] + 0.3 && w[1] <= dur + 0.05)) errors.push(`${tag}: use window ${JSON.stringify(w)} must be [in, out] inside 0–${dur} s`);
+    }
+  }
+  const usable = q.clips.filter((c) => c.verdict !== "reject");
+  const missing = plan.shots.filter((sh) => !usable.some((c) => c.shot === sh.n)).map((sh) => sh.n);
+  return { errors, usable: usable.length, missing };
+}
+/** The page Claude reads to check the clips. */
+function qcRequest(id) {
+  const dir = reelDir(id), plan = readJson(path.join(dir, "flow.json"), { shots: [] });
+  const fence = "```";
+  return `# Clip check: ${id}
+
+Look at EVERY sheet in sheets/ (one frame every 0.5 s) and, for a doubtful moment, the clip itself. Write qc.json,
+then run: node factory/run.mjs flow-qc ${id}
+
+${fence}json
+{ "clips": [ { "file": "clips/01-....mp4", "shot": 7, "verdict": "ok | partial | reject",
+  "use": [[0.0, 5.5]], "checks": { ${Object.keys(QC_CHECKS).map((k) => `"${k}": true`).join(", ")} },
+  "problems": ["the ball turns yellow-black at 4 s", "hidden cut at 6.0 s"] } ] }
+${fence}
+- shot: the flow.json shot it was made for (file numbers may not match shot numbers: go by what it shows).
+- use: only the seconds where every check passes; the edit can use nothing else.
+- reject when no clean 1.5 s is left, or the clip shows the opposite of the claim (something passing the cables).
+- Be strict: the team rejects reels for one wrong frame.
+
+Checks (true = passed):
+${Object.entries(QC_CHECKS).map(([k, v]) => `- ${k}: ${v}`).join("\n")}
+
+## Shots
+${plan.shots.map((sh) => `### Shot ${sh.n} · ${sh.beat} · voice line(s) ${JSON.stringify(sh.lines)}
+- Covers: ${(sh.covers ?? []).join(", ") || "-"}
+- Must show: ${(sh.must ?? []).join("; ") || "-"}
+- Action: ${sh.action}`).join("\n")}
+`;
+}
+/** flow-qc <id>: checks qc.json; shots left without a clean clip get a regenerate prompt (regenerate.md). */
+function cmdFlowQc(id) {
+  const dir = reelDir(id ?? "");
+  if (!id || !fs.existsSync(dir)) throw new Error(`no reel "${id}" in factory/reels`);
+  const r = checkQc(id);
+  if (r.errors.length) return { reel: id, ok: false, errors: r.errors };
+  const plan = readJson(path.join(dir, "flow.json"), { shots: [] }), q = readJson(qcFile(id), { clips: [] });
+  const fence = "```";
+  if (r.missing.length) {
+    const md = `# Make these clips again: ${id}\n\nThe clip check found no clean clip for ${r.missing.length} shot(s). Paste each prompt into Flow again (the fix is added at the end), upload the new clip, and the reel continues.\n\n${r.missing.map((n) => {
+      const sh = plan.shots.find((x) => x.n === n);
+      const probs = q.clips.filter((c) => c.shot === n).flatMap((c) => c.problems ?? []);
+      return `## Shot ${n} · ${sh.beat}\n\n${fence}\n${sh.prompt ?? ""}${probs.length ? ` Important, the last try went wrong: ${probs.join("; ")}. Do not repeat that.` : ""}\n${fence}`;
+    }).join("\n\n")}\n`;
+    fs.writeFileSync(path.join(dir, "regenerate.md"), md);
+    if (!flag("accept")) {
+      setMeta(id, { status: "uploading", stage: "analyze" }, `clip check: ${r.missing.length} shot(s) need a new clip (regenerate.md)`);
+      return { reel: id, ok: true, usable: r.usable, missing: r.missing, regenerate: `factory/reels/${id}/regenerate.md`, status: "uploading", note: "make these clips again, or run flow-qc --accept to edit with what is there" };
+    }
+  }
+  setMeta(id, { status: "needs-edit", stage: "edit" }, `clip check passed: ${r.usable} usable clip(s)`);
+  return { reel: id, ok: true, usable: r.usable, missing: r.missing, status: "needs-edit" };
+}
+
+// ------------------------------------------------------------------ style check (reference fidelity)
+// Owner + team, 9 Dec 2026: "factory still can not acquire 100% theme, style, font, font style, animation, effects of
+// given reference videos". Before the final render the stills are measured against the reference frames
+// (scripts/style_check.py: brightness, saturation, contrast, dark share, main colours, a side-by-side board) and the
+// spec is checked against the style pack. Then Claude reviews the board item by item in style-review.json; every
+// item must match. continue stops before the render until both pass (--skip-style-check overrides, owner only).
+const STYLE_REVIEW = {
+  background: "the background / footage has the reference's brightness and look (bright footage stays bright, dark stays dark)",
+  fonts: "the same font family and weight for display words and captions (Gujarati in the style's matching Gujarati font)",
+  textSize: "hero words and captions are the reference's size relative to the frame",
+  textPlacement: "text sits where the reference puts it (height, alignment, behind / in front of people)",
+  colours: "the same colour roles: the reference's accent colour on the same kind of word, same text colours",
+  captions: "the caption system works like the reference (words per line, highlight, case, stroke / shadow)",
+  animation: "text and elements enter and leave like the reference (pop / slide / blur / typewriter, speed)",
+  transitions: "the same kinds of cuts and transitions, at the same rhythm",
+  effects: "the reference's effects are there (glow, grain, light leaks, shake, motion blur) and nothing it does not use",
+  pacing: "shot length and cut rhythm close to the reference",
+};
+const STYLE_TOL = { brightness: 0.12, saturation: 0.1, darkShare: 0.25, warmth: 0.08 };
+const PY_FX = () => [path.join(ROOT, "tools", "effects-venv", "Scripts", "python.exe"), "python"].find((p) => p === "python" || fs.existsSync(p));
+function reelStyle(id) {
+  const dir = reelDir(id), spec = readJson(path.join(dir, "spec.json"), {}), edit = readJson(path.join(dir, "edit.json"), {});
+  const sid = spec.kind === "clips" ? edit.style ?? null : spec.style ?? edit.style ?? null;
+  // the house edit (captions "house" / edit.house) is checked against the account's newest reel unless the edit names one
+  const houseRef = edit.house || edit.captions === "house" ? "factory/house/refs/Dgrp_PhmUTo.mp4" : null;
+  return { sid, reference: edit.reference ?? spec.reference ?? (houseRef && fs.existsSync(path.join(ROOT, houseRef)) ? houseRef : null), spec, edit, kind: spec.kind === "clips" || fs.existsSync(path.join(dir, "edit.json")) ? "clips" : "motion" };
+}
+/** Frames of a reference video (a reel the owner sent, not a style pack): 1 frame every 2 s, cached. */
+function referenceFrames(id, file) {
+  const out = path.join(reelDir(id), "ref-frames");
+  if (!fs.existsSync(out) || !fs.readdirSync(out).length) {
+    fs.mkdirSync(out, { recursive: true });
+    spawnSync("ffmpeg", ["-v", "error", "-y", "-i", file, "-vf", "fps=0.5,scale=540:-2", "-q:v", "3", path.join(out, "ref_%02d.jpg")]);
+  }
+  return out;
+}
+function styleCheck(id, { quiet = false } = {}) {
+  const dir = reelDir(id ?? "");
+  if (!id || !fs.existsSync(dir)) throw new Error(`no reel "${id}" in factory/reels`);
+  const { sid, reference, spec, edit, kind } = reelStyle(id);
+  if (!sid && !reference) return { ok: true, note: "no style or reference set: nothing to match" };
+  const errors = [], warnings = [];
+  const st = sid ? readJson(F("styles", sid, "style.json"), null) : null;
+  if (sid && !st) errors.push(`style ${sid} has no style.json`);
+  const refDir = reference ? referenceFrames(id, path.isAbsolute(reference) ? reference : path.join(ROOT, reference)) : F("styles", sid, "shots");
+  const ours = path.join(dir, "stills");
+  if (!fs.existsSync(ours) || !fs.readdirSync(ours).length) return { ok: false, errors: ["no stills yet: run continue with --pause-after-stills first"] };
+  const board = path.join(dir, "style-board.jpg");
+  const r = spawnSync(PY_FX(), ["-I", path.join(ROOT, "scripts", "style_check.py"), refDir, ours, board], { encoding: "utf8" });
+  let m = null;
+  try { m = JSON.parse(r.stdout.trim().split("\n").pop()); } catch { /* reported below */ }
+  if (!m || m.error) errors.push(`style measure failed: ${m?.error ?? (r.stderr || "").trim().split("\n").pop()}`);
+  else {
+    const say = { brightness: ["darker", "brighter"], saturation: ["greyer", "more colourful"], darkShare: ["less dark area", "more dark area"], warmth: ["cooler", "warmer"] };
+    for (const [k, tol] of Object.entries(STYLE_TOL)) {
+      const d = m.ours[k] - m.reference[k];
+      if (Math.abs(d) > tol) errors.push(`${k}: ours ${m.ours[k]} vs reference ${m.reference[k]}: the reel is ${say[k][d > 0 ? 1 : 0]} than the reference (allowed ±${tol})`);
+    }
+  }
+  // the spec against the pack (motion reels)
+  if (st && kind === "motion") {
+    if (st.captionStyle && spec.captionStyle && spec.captionStyle !== st.captionStyle) errors.push(`captionStyle "${spec.captionStyle}" but the style uses "${st.captionStyle}"`);
+    const allowed = new Set([...(st.transitions ?? []), "none", "cut"]);
+    for (const t of spec.transitions ?? []) if (!allowed.has(t)) errors.push(`transition "${t}" is not in the style (${[...allowed].join(", ")})`);
+    for (const [k, sc] of (spec.scenes ?? []).entries()) if (sc.transition && !allowed.has(sc.transition)) errors.push(`scene ${k + 1}: transition "${sc.transition}" is not in the style`);
+    if ((st.measured?.brightness ?? 0) > 0.42 && (m?.ours?.darkShare ?? 0) > 0.45) errors.push(`the reference is bright footage (brightness ${st.measured.brightness}) but our frames are mostly dark: use a light / daylight background, not the dark ink theme`);
+    if (reelLang(id) !== "english" && st.fonts?.display && !st.fonts.display.indic) warnings.push(`style ${sid} has no matching Gujarati / Hindi font (fonts.display.indic): Indian words fall back to a system font`);
+  }
+  // Claude's item-by-item review of the board
+  const rf = path.join(dir, "style-review.json"), rv = readJson(rf, null);
+  if (!rv) errors.push(`style-review.json is missing: look at style-board.jpg (reference left, ours right) and judge every item: ${Object.keys(STYLE_REVIEW).join(", ")}`);
+  else {
+    if (fs.statSync(rf).mtimeMs < Math.max(...fs.readdirSync(ours).map((f) => fs.statSync(path.join(ours, f)).mtimeMs))) errors.push("style-review.json is older than the stills: review the new board again");
+    for (const k of Object.keys(STYLE_REVIEW)) {
+      const it = rv[k];
+      if (!it || typeof it.match !== "boolean") errors.push(`style-review.json: "${k}" { "match": true|false, "note": "..." } is missing (${STYLE_REVIEW[k]})`);
+      else if (!it.match) errors.push(`style review: ${k} does not match yet: ${it.note ?? ""}`);
+    }
+  }
+  const out = { ok: errors.length === 0, style: sid, reference, errors, warnings, measured: m ? { reference: m.reference, ours: m.ours, paletteReference: m.paletteReference, paletteOurs: m.paletteOurs } : null, board: `factory/reels/${id}/style-board.jpg`, checkedAt: now() };
+  writeJson(path.join(dir, "style-check.json"), out);
+  if (!quiet) log(id, `style check: ${out.ok ? "passed" : `${errors.length} problem(s): ${errors[0]}`}`);
+  return out;
+}
+
 /** Check a clip edit: every shot cut from a real clip moment, known effects, brand rules, a sensible length. */
 function validateClips(id) {
   const dir = reelDir(id), errors = [], warnings = [], B = brand();
   const e = clipEdit(id);
   if (!e) return { errors: ["edit.json is missing or not valid JSON"], warnings, shots: 0, seconds: 0 };
   const a = readJson(path.join(dir, "analysis.json"), { clips: [] });
+  const qc = readJson(path.join(dir, "meta.json"), {}).flow ? readJson(qcFile(id), null) : null;
   const shots = Array.isArray(e.shots) ? e.shots : [];
   if (shots.length < 3) errors.push("the edit needs at least 3 shots");
   if (e.mode && !["music", "voice", "voice+music", "text"].includes(e.mode)) errors.push('mode must be "music", "voice", "voice+music" or "text"');
@@ -963,6 +1180,12 @@ function validateClips(id) {
     if (!c) { errors.push(`${n}: clip "${x.clip}" is not one of the uploaded clips (${a.clips.map((k) => k.file).join(", ")})`); return; }
     const inT = +x.in, outT = +x.out;
     if (!(inT >= 0) || !(outT > inT)) errors.push(`${n}: "in" and "out" must be seconds with out > in`);
+    if (qc) {
+      const qcl = qc.clips.find((k) => sameClip(k.file, x.clip));
+      if (!qcl) errors.push(`${n}: ${x.clip} was not checked (qc.json)`);
+      else if (qcl.verdict === "reject") errors.push(`${n}: ${x.clip} failed the clip check (${(qcl.problems ?? []).join("; ")})`);
+      else if (!(qcl.use ?? []).some(([u0, u1]) => inT >= u0 - 0.15 && outT <= u1 + 0.15)) errors.push(`${n}: ${inT}–${outT} s is outside the clean windows of ${x.clip} (${JSON.stringify(qcl.use)}): ${(qcl.problems ?? []).join("; ")}`);
+    }
     else if (outT > c.duration + 0.05) errors.push(`${n}: out ${outT}s is past the end of ${x.clip} (${c.duration}s)`);
     else if (outT - inT < 0.3) errors.push(`${n}: shorter than 0.3 s of the clip`);
     const sp = x.speed ?? 1;
@@ -985,7 +1208,22 @@ function validateClips(id) {
   else if (secs > hi + 3 || secs < lo - 3) warnings.push(`the edit is about ${secs.toFixed(0)} s; the request was ${lo}–${hi} s`);
   const firstShot = shots[0] ? (+shots[0].out - +shots[0].in) / (shots[0].speed ?? 1) : 0;
   if (firstShot > 2.5) warnings.push(`the first shot lasts ${firstShot.toFixed(1)} s: open faster (under ~1.5 s) with the strongest moment`);
-  if (!e.hook?.text && !shots[0]?.text) warnings.push("no hook text on the first shot: a short line in the first second stops the scroll");
+  // the house edit (factory/IG-EFFECTS.md): cards, callouts, face bubbles
+  const HOUSE_E = e.captions === "house" || !!e.house;
+  if (e.house?.theme && !["mint", "cyan"].includes(e.house.theme)) errors.push('house.theme must be "mint" or "cyan"');
+  if (e.house?.entry && !["wipe", "letters", "pop", "slide"].includes(e.house.entry)) errors.push('house.entry must be wipe, letters, pop or slide');
+  (e.cards ?? []).forEach((c, k) => {
+    if (!["checklist", "stepper", "equation", "status"].includes(c.kind ?? "checklist")) errors.push(`card ${k + 1}: kind must be checklist, stepper, equation or status`);
+    if (!Array.isArray(c.items) || !c.items.length) errors.push(`card ${k + 1}: needs items`);
+    if (c.kind === "stepper" && (c.items?.length ?? 0) > 5) errors.push(`card ${k + 1}: a stepper holds 3–5 steps`);
+    if (c.at === undefined && c.say === undefined) errors.push(`card ${k + 1}: needs "at" (seconds) or "say" (the spoken word it appears on)`);
+  });
+  (e.bubbles ?? []).forEach((b, k) => {
+    if (!a.clips.some((c) => c.file === b.clip)) errors.push(`bubble ${k + 1}: clip "${b.clip}" is not one of the uploaded clips`);
+    if (!(Array.isArray(b.shots) && b.shots.length) && (b.from === undefined || b.to === undefined)) errors.push(`bubble ${k + 1}: needs "shots" (shot numbers it sits over) or from/to`);
+  });
+  if (HOUSE_E && (e.cards ?? []).length && !e.house?.theme) warnings.push('house edit: set house.theme ("mint" like the newest reels, or "cyan")');
+  if (!HOUSE_E && !e.hook?.text && !shots[0]?.text) warnings.push("no hook text on the first shot: a short line in the first second stops the scroll");
   const trs = shots.slice(1).map((x) => x.transition ?? "cut");
   if (trs.length >= 5 && new Set(trs).size < 3) warnings.push("fewer than 3 different transitions: mix hard cuts with a few chosen transitions");
   if (shots.length >= 5 && new Set(shots.map((x) => x.move ?? "none")).size < 3) warnings.push("fewer than 3 different camera moves: vary push / punch / drift / beat / shake");
@@ -1155,6 +1393,9 @@ function cmdFlowCheck(id) {
   const meta = readJson(path.join(dir, "meta.json"), {});
   if (!meta.flow) throw new Error(`reel "${id}" is not a Flow reel`);
   const fp = path.join(dir, "flow.json"), plan = readJson(fp, {});
+  // the starred key words of the voice: every one must be pictured by a shot ("covers"), so no beat drifts off topic
+  const voice = fs.existsSync(path.join(dir, "script.md")) ? scriptParts(id).voice ?? "" : "";
+  plan.keyWords = [...String(voice).matchAll(/\*([^*\n]+)\*/g)].map((m) => m[1].trim()).filter(Boolean);
   const { errors, warnings } = checkPlan(plan, brand(reelLang(id)).banned);
   if (errors.length) return { reel: id, ok: false, errors, warnings };
   plan.shots = plan.shots.map((s, i) => ({ ...s, n: i + 1, prompt: buildPrompt(s, plan) }));
@@ -1677,7 +1918,8 @@ async function cmdPlan() {
   const out = { enabled: !!a.enabled, frequency: a.frequency, quality: a.quality, daysSinceLastNewReel: +daysSince.toFixed(1), waitingForVoice: by("needs-voice"), tasks: [] };
   // clip edits are the owner's own requests (uploaded in the dashboard): they run even while automation is paused
   const flowTasks = by("needs-flow-prompts").map((id) => ({ do: "write-flow-prompts", reel: id, how: `read factory/FLOW.md, then factory/reels/${id}/script.md + flow.json (lines) → write concept, cast, place and shots into flow.json → node factory/run.mjs flow-check ${id} until no errors (it writes flow-prompts.md and moves the reel to uploading)` }));
-  const clipTasks = [...flowTasks, ...by("clips-uploaded", "needs-edit").map((id) => ({ do: "edit-clips", reel: id, how: `continue ${id} (analyses the clips, writes brief.md, stops at needs-edit) → read brief.md + every sheet → write edit.json + script.md → validate → continue ${id} --pause-after-stills → review stills + draft → approve-render ${id}` }))];
+  const qcTasks = by("needs-qc").map((id) => ({ do: "check-flow-clips", reel: id, how: `read factory/reels/${id}/qc-request.md + every sheet in sheets/ → write qc.json → node factory/run.mjs flow-qc ${id} until ok → continue ${id}` }));
+  const clipTasks = [...flowTasks, ...qcTasks, ...by("clips-uploaded", "needs-edit").map((id) => ({ do: "edit-clips", reel: id, how: `continue ${id} (analyses the clips, writes brief.md, stops at needs-edit) → read brief.md + every sheet → write edit.json + script.md → validate → continue ${id} --pause-after-stills → review stills + draft → approve-render ${id}` }))];
   if (!a.enabled) { out.tasks = clipTasks; out.note = clipTasks.length ? "Automation is paused: only the clip edits the owner uploaded." : "Automation is paused in the dashboard: do nothing."; return out; }
   // only one scheduler may run the factory: the Claude app task, or the dashboard's own timer (never both)
   if (a.runner === "dashboard" && process.env.REEL_FACTORY_ENGINE !== "dashboard") {
@@ -1846,6 +2088,7 @@ function cmdApproveRender(id) {
   if (!id || !fs.existsSync(reelDir(id))) throw new Error(`no reel "${id}" in factory/reels`);
   const m = readJson(path.join(reelDir(id), "meta.json"), {});
   if (m.status !== "stills-ready") throw new Error(`reel "${id}" is "${m.status}", not "stills-ready": run continue ${id} --pause-after-stills first`);
+  if (!flag("skip-style-check")) { const g = styleCheck(id); if (!g.ok) return { reel: id, status: m.status, ok: false, note: "style check failed: fix the stills or style-review.json first", errors: g.errors, board: g.board }; }
   setMeta(id, { status: "render-queued", stage: "render" }, "Stills approved, final render queued for the dashboard worker");
   return { reel: id, status: "render-queued" };
 }
@@ -1944,6 +2187,8 @@ try {
   else if (cmd === "clips-new") out = cmdClipsNew();
   else if (cmd === "flow-plan") out = cmdFlowPlan();
   else if (cmd === "flow-auto") out = await cmdFlowAuto(id);
+  else if (cmd === "style-check") { out = styleCheck(id); if (!out.ok) { console.log(JSON.stringify(out, null, 2)); process.exit(1); } }
+  else if (cmd === "flow-qc") { out = cmdFlowQc(id); if (!out.ok) { console.log(JSON.stringify(out, null, 2)); process.exit(1); } }
   else if (cmd === "flow-check") { out = cmdFlowCheck(id); if (!out.ok) { console.log(JSON.stringify(out, null, 2)); process.exit(1); } }
   else if (cmd === "queue") { lock(); out = await cmdQueue(); }
   else if (cmd === "status") out = cmdStatus(id);

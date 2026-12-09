@@ -27,13 +27,23 @@ const [fn, fd] = (vs.avg_frame_rate || vs.r_frame_rate).split("/").map(Number);
 const fmt = { width: vs.width, height: vs.height, fps: +(fn / (fd || 1)).toFixed(2), duration: +duration.toFixed(2), aspect: vs.width > vs.height ? "landscape" : vs.width === vs.height ? "square" : "vertical", hasAudio: !!as };
 
 // ---------------------------------------------------------------- cuts / pacing
-const sc = spawnSync("ffmpeg", ["-hide_banner", "-i", video, "-an", "-vf", "select='gt(scene,0.30)',showinfo", "-f", "null", "-"], { encoding: "utf8", maxBuffer: 1 << 28 });
-const cuts = [...sc.stderr.matchAll(/pts_time:([\d.]+)/g)].map((m) => +(+m[1]).toFixed(2)).filter((t, i, a) => t > 0.15 && (i === 0 || t - a[i - 1] > 0.12));
+// PySceneDetect (scripts/scene_cuts.py, tools/effects-venv) finds the cuts under light leaks, whips and in very bright
+// footage that ffmpeg's single scene threshold misses (10 of 21 checked cuts vs 20 of 21); ffmpeg is the fallback
+function findCuts() {
+  const py = path.resolve("tools/effects-venv/Scripts/python.exe");
+  if (fs.existsSync(py)) {
+    const r = spawnSync(py, ["-I", path.resolve("scripts/scene_cuts.py"), path.resolve(video)], { encoding: "utf8", maxBuffer: 1 << 26 });
+    try { if (r.status === 0) return { by: "pyscenedetect", cuts: JSON.parse(r.stdout.trim().split("\n").pop()).filter((t) => t > 0.15) }; } catch {}
+  }
+  const sc = spawnSync("ffmpeg", ["-hide_banner", "-i", video, "-an", "-vf", "select='gt(scene,0.30)',showinfo", "-f", "null", "-"], { encoding: "utf8", maxBuffer: 1 << 28 });
+  return { by: "ffmpeg", cuts: [...sc.stderr.matchAll(/pts_time:([\d.]+)/g)].map((m) => +(+m[1]).toFixed(2)).filter((t, i, a) => t > 0.15 && (i === 0 || t - a[i - 1] > 0.12)) };
+}
+const { by: cutsBy, cuts } = findCuts();
 const bounds = [0, ...cuts, duration];
 const shots = bounds.slice(0, -1).map((s, i) => ({ start: s, end: bounds[i + 1], len: +(bounds[i + 1] - s).toFixed(2) }));
 const lens = shots.map((s) => s.len).sort((a, b) => a - b);
 const pct = (arr, p) => arr.length ? arr[Math.min(arr.length - 1, Math.floor(p * arr.length))] : 0;
-const pacing = { cuts: cuts.length, cutsPerSecond: +(cuts.length / duration).toFixed(2), medianShot: pct(lens, 0.5), shortestShot: lens[0] ?? duration, longestShot: lens.at(-1) ?? duration, cutTimes: cuts,
+const pacing = { cutsBy, cuts: cuts.length, cutsPerSecond: +(cuts.length / duration).toFixed(2), medianShot: pct(lens, 0.5), shortestShot: lens[0] ?? duration, longestShot: lens.at(-1) ?? duration, cutTimes: cuts,
   feel: cuts.length / duration > 1.2 ? "very fast (beat-cut)" : cuts.length / duration > 0.5 ? "fast" : cuts.length / duration > 0.2 ? "medium" : "slow / few cuts (motion graphics or long takes)" };
 
 // ---------------------------------------------------------------- images for review

@@ -27,7 +27,21 @@ FONTS = os.path.join(ROOT, "motion-as-code", "app", "public", "fonts", "extra")
 FONT_FILES = {"anton": "Anton-Regular.ttf", "bebas": "BebasNeue-Regular.ttf", "archivo": "ArchivoBlack-Regular.ttf",
               "poppins": "Poppins-Black.ttf", "unbounded": "Unbounded-VF.ttf", "oswald": "Oswald-VF.ttf",
               "marker": "PermanentMarker-Regular.ttf", "serif": "DMSerifDisplay-Regular.ttf"}
-INDIC_FONT = "C:/Windows/Fonts/Nirmala.ttc"  # Gujarati / Devanagari words
+INDIC_FONT = "C:/Windows/Fonts/Nirmala.ttc"  # fallback for Gujarati / Devanagari words
+# Gujarati fonts that match the styles' Latin fonts (Google Fonts, OFL; team, 9 Dec 2026: the system font looked
+# nothing like the reference): heavy / thin = Hind Vadodara (Indian Type Foundry, same studio as Poppins),
+# condensed = Anek Gujarati at its narrowest, heaviest (for Anton / Bebas / Oswald words)
+INDIC_FACES = {
+    "heavy": (os.path.join(FONTS, "HindVadodara-Bold.ttf"), 0, None),
+    "thin": (os.path.join(FONTS, "HindVadodara-Regular.ttf"), 0, None),
+    "condensed": (os.path.join(FONTS, "AnekGujarati-VF.ttf"), 0, {"wght": 800, "wdth": 75}),
+}
+NIRMALA = {"heavy": (INDIC_FONT, 1, None), "thin": (INDIC_FONT, 0, None), "condensed": (INDIC_FONT, 1, None)}
+
+
+def indic_face(kind):
+    f = INDIC_FACES.get(kind, INDIC_FACES["heavy"])
+    return f if os.path.exists(f[0]) else NIRMALA.get(kind, NIRMALA["heavy"])
 
 
 def probe(path):
@@ -44,7 +58,8 @@ def hex_rgb(h):
 
 def font_for(name, text, size):
     if any("\u0900" <= ch <= "\u0dff" for ch in text):
-        return ImageFont.truetype(INDIC_FONT, size, index=1)  # Nirmala UI Bold
+        fp, fi, _ = indic_face("heavy")
+        return ImageFont.truetype(fp, size, index=fi)
     return ImageFont.truetype(os.path.join(FONTS, FONT_FILES.get((name or "anton").lower(), "Anton-Regular.ttf")), size)
 
 
@@ -55,19 +70,25 @@ def is_indic(text):
 _SHAPERS = {}
 
 
-def shaped(text, size, path=INDIC_FONT, index=1):
+def shaped(text, size, face="heavy"):
     """Gujarati / Devanagari need real shaping (conjuncts like ક્ષ, matras, reph). This Pillow has no raqm, so
     the text is shaped with HarfBuzz and the glyphs drawn with FreeType. Returns (mask uint8, x_off, y_off, advance,
     ascender): the mask's top-left sits at (x + x_off, y + ascender + y_off) for a pen at x with the line top at y."""
     import freetype
     import uharfbuzz as hb
-    key = (path, index)
+    path, index, var = indic_face(face)
+    key = (path, index, json.dumps(var))
     if key not in _SHAPERS:
-        _SHAPERS[key] = (hb.Face(hb.Blob.from_file_path(path), index), freetype.Face(path, index=index))
-    face, ft = _SHAPERS[key]
-    font = hb.Font(face)
-    up = face.upem
+        ftf = freetype.Face(path, index=index)
+        if var:  # a variable font: the same instance for shaping (HarfBuzz) and drawing (FreeType)
+            ftf.set_var_design_coords(tuple(var.get(a.tag, a.default) for a in ftf.get_variation_info().axes))
+        _SHAPERS[key] = (hb.Face(hb.Blob.from_file_path(path), index), ftf)
+    hface, ft = _SHAPERS[key]
+    font = hb.Font(hface)
+    up = hface.upem
     font.scale = (up, up)
+    if var:
+        font.set_variations(var)
     buf = hb.Buffer()
     buf.add_str(str(text))
     buf.guess_segment_properties()
@@ -97,9 +118,9 @@ def shaped(text, size, path=INDIC_FONT, index=1):
     return m, x0, y0, pen, asc
 
 
-def draw_indic(layer, xy, text, size, fill, index=1):
+def draw_indic(layer, xy, text, size, fill, face="heavy"):
     """Pastes shaped Indian-script text into an RGBA PIL image, its line top-left at xy (like ImageDraw.text)."""
-    m, xo, yo, _, asc = shaped(text, size, index=index)
+    m, xo, yo, _, asc = shaped(text, size, face)
     col = Image.new("RGBA", (m.shape[1], m.shape[0]), tuple(fill[:3]) + (0,))
     col.putalpha(Image.fromarray((m.astype(np.float32) * (fill[3] if len(fill) > 3 else 255) / 255).astype(np.uint8)))
     tmp = Image.new("RGBA", layer.size, (0, 0, 0, 0))
@@ -107,8 +128,8 @@ def draw_indic(layer, xy, text, size, fill, index=1):
     return Image.alpha_composite(layer, tmp)
 
 
-def indic_width(text, size, index=1):
-    return shaped(text, size, index=index)[3]
+def indic_width(text, size, face="heavy"):
+    return shaped(text, size, face)[3]
 
 
 def render_word(item, W, H):
@@ -123,7 +144,8 @@ def render_word(item, W, H):
     size = int(H * 0.30)
     font = font_for(item.get("font"), text, size)
     ind = is_indic(text)
-    widest = lambda f: max((indic_width(l, f.size) if ind else d.textlength(l, font=f)) for l in lines)
+    gface = "condensed" if str(item.get("font") or "anton").lower() in ("anton", "bebas", "oswald") else "heavy"  # matches the Latin font
+    widest = lambda f: max((indic_width(l, f.size, gface) if ind else d.textlength(l, font=f)) for l in lines)
     while (widest(font) > W * float(item.get("w", 0.94)) or size * len(lines) * 0.92 > H * 0.5) and size > 40:
         size -= 6
         font = font_for(item.get("font"), text, size)
@@ -134,11 +156,11 @@ def render_word(item, W, H):
     cy = item.get("cy", 0.30) * H
     y0 = cy - total / 2
     for k, l in enumerate(lines):
-        tw = indic_width(l, size) if ind else d.textlength(l, font=font)
+        tw = indic_width(l, size, gface) if ind else d.textlength(l, font=font)
         x, y = W * float(item.get("cx", 0.5)) - tw / 2, y0 + k * lh - size * 0.12
         if ind:  # shaped (HarfBuzz) so conjuncts join; outline style falls back to solid for Indian scripts
-            layer = draw_indic(layer, (x + size * 0.03, y + size * 0.04), l, size, (0, 0, 0, 150))
-            layer = draw_indic(layer, (x, y), l, size, color + (255,))
+            layer = draw_indic(layer, (x + size * 0.03, y + size * 0.04), l, size, (0, 0, 0, 150), gface)
+            layer = draw_indic(layer, (x, y), l, size, color + (255,), gface)
             d = ImageDraw.Draw(layer)
             continue
         if style == "outline":
@@ -252,7 +274,8 @@ ENTER, LEAVE = 0.24, 0.2
 
 def lk_font(text, size, thin):
     if any("ऀ" <= ch <= "෿" for ch in text):
-        return ImageFont.truetype(INDIC_FONT, size, index=0 if thin else 1)  # Nirmala UI Regular / Bold
+        fp, fi, _ = indic_face("thin" if thin else "heavy")
+        return ImageFont.truetype(fp, size, index=fi)
     if thin:
         f = ImageFont.truetype(os.path.join(FONTS, "Montserrat-VF.ttf"), size)
         f.set_variation_by_name("SemiBold")
@@ -266,7 +289,7 @@ def lk_text(ln, text, size, W):
     thin = ln.get("weight") == "thin" or (ln.get("size", "m") in ("xs", "s") and ln.get("weight") != "bold")
     pad = int(size * 0.18) + 4
     if is_indic(text):
-        sm = shaped(text, size, index=0 if thin else 1)[0]
+        sm = shaped(text, size, "thin" if thin else "heavy")[0]
         a = np.pad(sm, pad).astype(np.float32) / 255.0
         h, w = a.shape
     else:
@@ -311,7 +334,7 @@ def count_text(ln, v):
 def lk_size(ln, text, W):
     size = int(W * SIZES.get(ln.get("size", "m"), 0.13) * float(ln.get("scale", 1)))
     thin = ln.get("weight") == "thin" or (ln.get("size", "m") in ("xs", "s") and ln.get("weight") != "bold")
-    wid = (lambda sz: shaped(text, sz, index=0 if thin else 1)[0].shape[1]) if is_indic(text) else (lambda sz: (lambda b: b[2] - b[0])(lk_font(text, sz, thin).getbbox(text)))
+    wid = (lambda sz: shaped(text, sz, "thin" if thin else "heavy")[0].shape[1]) if is_indic(text) else (lambda sz: (lambda b: b[2] - b[0])(lk_font(text, sz, thin).getbbox(text)))
     while size > 24 and wid(size) > W * float(ln.get("maxw", 0.94)):
         size -= 4
     return size
