@@ -12,6 +12,7 @@ export const GRADES = {
   sunset: "colorbalance=rs=.08:bs=-.05:rm=.1:gm=.02:bm=-.1:rh=.05,eq=saturation=1.3",
   // the account's own reels (factory/house/refs): bright, soft daylight, low saturation
   airy: "eq=brightness=0.08:contrast=0.97:saturation=1.02:gamma=1.06",
+  highkey: "eq=brightness=0.15:contrast=0.92:saturation=0.95:gamma=1.14",
   mono: "hue=s=0,eq=contrast=1.15",
   noir: "hue=s=0,eq=contrast=1.4:brightness=-0.04,vignette=PI/4",
 };
@@ -36,8 +37,8 @@ export const RAMPS = ["slow-end", "slow-start"];
 export const FITS = ["crop", "blur"];
 
 // BTS effects from the reference reels (scripts/bts_fx.py, reference/BTS_STYLE_GUIDE.md)
-export const LAYOUTS = ["panels", "grid", "collage", "card"];
-export const SHOT_FX = ["rec", "neon", "iris-in", "iris-out", "bw-pop", "rgb", "burst", "zoom-in", "zoom-out", "spin-in", "spin-out", "freeze", "words", "grain"];
+export const LAYOUTS = ["panels", "grid", "collage", "card", "bokeh"];
+export const SHOT_FX = ["rec", "neon", "iris-in", "iris-out", "bw-pop", "rgb", "burst", "zoom-in", "zoom-out", "spin-in", "spin-out", "freeze", "words", "grain", "bars", "defocus"];
 /** A layout shot ({ layout: { kind, items: [{ clip, in, speed, at, text … }] }, dur }) plays its first item's clip
  *  as far as the timeline is concerned: clip / in / out are filled from it so timing, beat-sync and checks work. */
 export function expandLayout(s) {

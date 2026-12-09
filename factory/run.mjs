@@ -33,7 +33,7 @@ const APP = path.join(ROOT, "motion-as-code", "app");
 const BUN = process.env.BUN_EXE ?? "C:\\Users\\Manthan\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Oven-sh.Bun_Microsoft.Winget.Source_8wekyb3d8bbwe\\bun-windows-x64\\bun.exe";
 const PORT = Number(process.env.FACTORY_RENDER_PORT ?? 5195);
 const STAGES = ["script", "validate", "images", "voice", "align", "data", "mix", "stills", "render", "export", "done"];
-const LABEL = { analyze: "Look at the clips", qc: "Clip check (Claude)", edit: "Edit plan (Claude)", script: "Script + spec", validate: "Check facts & spec", images: "AI images", voice: "Voice", align: "Word timing", data: "Timing data", mix: "Music + SFX", stills: "QA stills", render: "Render", export: "Exports + caption", done: "Ready for review" };
+const LABEL = { analyze: "Look at the clips", qc: "Clip check (Claude)", edit: "Edit plan (Claude)", script: "Script + spec", validate: "Check facts & spec", images: "AI images", voice: "Voice", align: "Word timing", data: "Timing data", mix: "Music + SFX", stills: "QA stills", render: "Render", check: "Final check (factory)", export: "Exports + caption", done: "Ready for review" };
 
 // ------------------------------------------------------------------ small helpers
 const readJson = (p, fb) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return fb; } };
@@ -813,7 +813,9 @@ const STAGE_FN = {
     return { note: "instagram.mp4, youtube.mp4, poster, post.md" };
   },
   async done(id) {
-    const meta = setMeta(id, { status: "ready", stage: "done" }, "ready for your review");
+    const sc = readJson(path.join(reelDir(id), "meta.json"), {}).selfCheck;
+    const meta = setMeta(id, { status: "ready", stage: "done" }, sc?.passed ? `passed the factory's own check (${sc.rounds} round${sc.rounds === 1 ? "" : "s"}): ready for your approval`
+      : sc?.gaveUp ? `ready for your review: the factory could not fix everything in ${sc.rounds} rounds, still open: ${(sc.open ?? []).join(" · ")}` : "ready for your review");
     if (meta.topic && !id.startsWith("_")) {
       const tp = F("topics", "topics.json"), doc = readJson(tp, { topics: [] });
       const t = doc.topics.find((x) => x.id === meta.topic);
@@ -855,7 +857,10 @@ async function cmdContinue(id) {
   // ...except the final render of a reel whose stills were already approved: re-checking it against reels made since
   // could mark an approved reel "invalid" (the similarity check is symmetric)
   const approvedRender = STAGES[i] === "render" && meta.status === "render-queued";
-  if (i > STAGES.indexOf("validate") && !flag("skip-validate") && !approvedRender) i = STAGES.indexOf("validate");
+  // a reel at the final check resumes there (no new render), unless Claude is re-making it after a "fix" review
+  const atCheck = STAGES[i] === "check" && meta.status === "needs-final-check" && !flag("pause-after-stills")
+    && mtime(path.join(reelDir(id), "edit.json")) <= mtime(path.join(reelDir(id), "master.mp4"));
+  if (i > STAGES.indexOf("validate") && !flag("skip-validate") && !approvedRender && !atCheck) i = STAGES.indexOf("validate");
   startProgress(id, STAGES);
   STAGES.slice(0, i).forEach((s) => step(s, "done"));
   log(id, `=== continue ${id} from "${STAGES[i]}" ===`);
@@ -893,7 +898,7 @@ const STAGES_MOTION = STAGES;
 const STAGE_FN_MOTION = STAGE_FN;
 
 // ------------------------------------------------------------------ clip edits: real footage cut like an editor (factory/CLIPS.md)
-const CLIP_STAGES = ["analyze", "qc", "edit", "validate", "voice", "align", "stills", "render", "export", "done"];
+const CLIP_STAGES = ["analyze", "qc", "edit", "validate", "voice", "align", "stills", "render", "check", "export", "done"];
 const VIDEO_RE = /\.(mov|mp4|m4v|mkv|webm|avi)$/i;
 const clipEdit = (id) => readJson(path.join(reelDir(id), "edit.json"), null);
 const clipHasVoice = (id) => { const e = clipEdit(id); return !!e && /voice/.test(e.mode ?? "") && fs.existsSync(path.join(reelDir(id), "script.md")) && !!scriptParts(id).voice; };
@@ -965,9 +970,221 @@ const CLIP_FN = {
     writeJson(path.join(reelDir(id), "spec.json"), { title: readJson(path.join(reelDir(id), "meta.json"), {}).title ?? id, music: e.music ?? null, kind: "clips" });
     return { note: `${info.duration} s, ${(info.shots ?? []).length} shots` };
   },
+  async check(id) { return checkStage(id); }, // the factory's own final check (owner, 9 Dec 2026)
   async export(id) { return STAGE_FN_MOTION.export(id); },
   async done(id) { return STAGE_FN_MOTION.done(id); },
 };
+
+// ------------------------------------------------------------------ the factory's own final check (self-check loop)
+// Owner, 9 Dec 2026: "i want factory to check by it self and if there is any mistake it should be fixed by factory and
+// again check the reel and when it becomes as final as i like then it should be come to me for approval."
+// After the final render the reel is NOT handed over. First a machine check of master.mp4 (size, length, letters
+// hidden by the person, repeated words, black / frozen frames, loudness, end card), then contact sheets of the real
+// render, then Claude reviews them item by item in final-review.json against the owner's own rules and notes.
+// "fix" → Claude fixes edit.json, re-renders (stills → approve-render → the dashboard renders) and the check runs again.
+// Only "pass" (or the round limit, with the open problems listed) exports the reel and puts it in front of the owner.
+const FINAL_REVIEW = {
+  hook: "the very first second already grabs attention (movement, a strong word, the main character), no slow or empty start",
+  mainCharacter: "the main character (moustache, short wavy hair, dark checked shirt) leads the reel: the opener, most hero moments and any name / freeze moment are him",
+  presenter: "the red-kurta / maroon printed-kurta presenter is in NO frame, not even for a moment or in a grid / bubble",
+  wordsClear: "every word behind or in front of a person is fully readable: no letter is cut or covered by a head, hair, arm or body, also while the word enters and leaves (a word falling down through the person is a mistake)",
+  spelling: "every on-screen word is spelled right, makes sense where it appears and is not used in the other recent reels",
+  textSafe: "no text is cut off at the frame edge or overlaps other text, and nothing important sits in Instagram's top ~180 px, bottom ~280 px or right ~120 px",
+  effects: "many effects and motions, and different ones: no stretch over ~6 s without an effect, title or camera move, and no effect repeated so often that it gets boring",
+  colour: "colour changes with the story (not one look over the whole reel); nothing too dark, blown out or muddy",
+  pacing: "cuts land on the beat, no shot drags, no jump that looks like a mistake, no black, frozen or broken frames",
+  endCard: "the end card shows the logo, phone, @topgrillsindia and topgrills.in clearly, and no office / street address appears anywhere",
+  ownerNotes: "everything the owner asked for (this reel's change requests and the standing notes listed in final-check.md) is done",
+};
+// what the owner has told the factory over time (dashboard notes + the owner's chats with Claude)
+const OWNER_RULES = [
+  "BTS / clip reels star the main character (settings.mainCharacter, factory/house/main-character.png).",
+  "Never the red-kurta or maroon printed-kurta presenter in any frame.",
+  "Words behind the person: every letter readable; if the person would cover any letter the word goes in front (no 'ACT ON', 'SFT').",
+  "Fresh words in every reel: never the same on-screen words as the reels of the last 3 weeks.",
+  "45–60 seconds, with room for many effects and motions (the reference reels are busy, never plain cuts only).",
+  "Colour per scene, never one look (e.g. all black-and-white) over the whole reel.",
+  "No office street address. The end card carries the phone, @topgrillsindia and topgrills.in.",
+  "Only confirmed facts (factory/brand/facts.json).",
+];
+const LETTER_MAX_CHECK = 0.06; // the same rule as scripts/behind_text.py LETTER_MAX
+const finalCfg = () => ({ maxRounds: 3, ...(settings().selfCheck ?? {}) });
+const mtime = (f) => (fs.existsSync(f) ? fs.statSync(f).mtimeMs : 0);
+
+/** ffprobe + one ffmpeg pass (black frames, frozen frames, loudness) over master.mp4. */
+function probeMaster(file) {
+  const pr = spawnSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,width,height:format=duration", "-of", "json", file], { encoding: "utf8" });
+  let j = {}; try { j = JSON.parse(pr.stdout); } catch { /* reported by the caller */ }
+  const v = (j.streams ?? []).find((s) => s.codec_type === "video"), a = (j.streams ?? []).find((s) => s.codec_type === "audio");
+  const r = spawnSync("ffmpeg", ["-hide_banner", "-nostats", "-i", file, "-vf", "blackdetect=d=0.3:pix_th=0.06,freezedetect=n=0.002:d=1.6", "-af", "ebur128=framelog=quiet", "-f", "null", "-"], { encoding: "utf8", maxBuffer: 1 << 26 });
+  const err = r.stderr || "";
+  const black = [...err.matchAll(/black_start:([\d.]+) black_end:([\d.]+) black_duration:([\d.]+)/g)].map((m) => ({ start: +m[1], end: +m[2], dur: +m[3] }));
+  const freezeStarts = [...err.matchAll(/freeze_start: ([\d.]+)/g)].map((m) => +m[1]), freezeDur = [...err.matchAll(/freeze_duration: ([\d.]+)/g)].map((m) => +m[1]);
+  const lufs = +(err.match(/Integrated loudness:\s*[\r\n]+\s*I:\s*(-?[\d.]+) LUFS/)?.[1] ?? NaN);
+  return { width: v?.width, height: v?.height, duration: +(+(j.format?.duration ?? 0)).toFixed(2), audio: !!a, black, freezes: freezeStarts.map((s, i) => ({ start: s, dur: freezeDur[i] ?? null })), lufs };
+}
+
+/** Everything a machine can check on the real render. → { errors, warnings, probe } */
+function machineCheck(id) {
+  const dir = reelDir(id), errors = [], warnings = [], meta = readJson(path.join(dir, "meta.json"), {});
+  const e = clipEdit(id) ?? {}, info = readJson(path.join(dir, "render.json"), {}), master = path.join(dir, "master.mp4");
+  if (!fs.existsSync(master)) return { errors: ["master.mp4 is missing: the final render did not finish"], warnings, probe: null };
+  const p = probeMaster(master);
+  if (p.width !== 1080 || p.height !== 1920) errors.push(`the video is ${p.width}x${p.height}, not 1080x1920`);
+  const [lo, hi] = meta.request?.length ?? [45, 60];
+  if (p.duration < lo - 0.5) errors.push(`the reel is ${p.duration} s, shorter than the ${lo}–${hi} s asked for: add shots or effects`);
+  else if (p.duration > hi + 5) warnings.push(`the reel is ${p.duration} s, longer than the ${lo}–${hi} s asked for`);
+  if (e.outro !== false && (info.outroStart === null || info.outroStart === undefined)) errors.push("no end card (logo + phone + @topgrillsindia + topgrills.in)");
+  const target = settings().audio?.targetLufs ?? -14;
+  if (!p.audio) errors.push("the video has no sound");
+  else if (Number.isFinite(p.lufs) && Math.abs(p.lufs - target) > 3) warnings.push(`loudness ${p.lufs} LUFS, target ${target}`);
+  const end = info.outroStart ?? p.duration;
+  for (const b of p.black) {
+    if (b.start < 0.05 && b.dur < 0.6) continue; // a fade in from black at the very start
+    if (b.end > p.duration - 0.1) continue; // the last frame
+    (b.dur >= 0.6 ? errors : warnings).push(`black frames ${b.start.toFixed(1)}–${b.end.toFixed(1)} s (${b.dur.toFixed(1)} s)`);
+  }
+  for (const f of p.freezes) if (f.start < end - 0.5 && (f.dur ?? 9) > 2.4) warnings.push(`the picture stands still at ${f.start.toFixed(1)} s for ${f.dur ?? "?"} s: a freeze effect is fine, a stuck clip is not`);
+  // words behind the person: the renderer's own report of where each word landed
+  const bf = path.join(dir, "behind.json"), bj = readJson(bf, null), wanted = (e.shots ?? []).some((s) => [].concat(s.behind ?? []).length);
+  if (wanted && (!bj || mtime(bf) < mtime(master) - 3600e3)) warnings.push("behind.json is missing or old: the letters behind the person could not be machine-checked (look at the word frames closely)");
+  for (const s of bj?.shots ?? []) {
+    if (!s.ok) { errors.push(`shot ${s.shot}: the words behind the person failed to render (${s.error ?? "unknown"}), the shot has no words`); continue; }
+    for (const w of s.placed ?? []) if (!w.front && (w.letter ?? 0) > LETTER_MAX_CHECK) errors.push(`shot ${s.shot}: the person covers ${Math.round(w.letter * 100)}% of a letter of "${w.text}": move it (cy) or put it in front`);
+  }
+  for (const r of repeatedWords(id, e)) errors.push(`on-screen words repeat reel ${r.id}: ${r.shared.slice(0, 8).join(", ")}`);
+  (e.shots ?? []).forEach((x, k) => { for (const b of [].concat(x.behind ?? [])) if (b.leave === "fall" && !b.front) errors.push(`shot ${k + 1}: "leave": "fall" drops the words down through the person (letters cut on the way out): leave it out (they smear out sideways) or put them in front`); });
+  if (/kurta/i.test(JSON.stringify(e))) warnings.push("edit.json mentions a kurta: make sure that presenter is in no frame");
+  return { errors, warnings, probe: p };
+}
+
+/** Contact sheets of the real render (1 frame a second, 20 a page) and a frame of every word moment. */
+function finalSheets(id) {
+  const dir = reelDir(id), out = path.join(dir, "final-check"), master = path.join(dir, "master.mp4");
+  fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
+  spawnSync("ffmpeg", ["-v", "error", "-y", "-i", master, "-vf", "fps=1,scale=216:384,tile=5x4:padding=4:color=black" /* no drawtext: it crashes without fontconfig on Windows */, "-q:v", "3", path.join(out, "sheet_%02d.jpg")]);
+  // every moment with words behind / in front of a person, big enough to read each letter
+  const info = readJson(path.join(dir, "render.json"), {}), e = clipEdit(id) ?? {}, times = [];
+  (e.shots ?? []).forEach((s, i) => {
+    const st = info.shots?.[i]?.start; if (st === undefined) return;
+    const dur = (info.shots[i].end ?? st) - st;
+    for (const b of [].concat(s.behind ?? [])) {
+      const a = +(b.at ?? 0), u = Math.min(+(b.until ?? dur), dur);
+      times.push({ t: st + a + Math.max(0.35, (u - a) * 0.6), what: `shot ${i + 1}: ${b.text ?? (b.lines ?? []).map((l) => l.t).join(" / ")}` });
+    }
+  });
+  const words = [];
+  times.slice(0, 24).forEach((x, k) => {
+    const f = path.join(out, `w_${String(k + 1).padStart(2, "0")}.jpg`);
+    spawnSync("ffmpeg", ["-v", "error", "-y", "-ss", x.t.toFixed(2), "-i", master, "-frames:v", "1", "-vf", "scale=360:640", "-q:v", "3", f]);
+    if (fs.existsSync(f)) words.push({ file: `factory/reels/${id}/final-check/${path.basename(f)}`, t: +x.t.toFixed(2), what: x.what });
+  });
+  const sheets = fs.readdirSync(out).filter((f) => f.startsWith("sheet_")).sort().map((f) => `factory/reels/${id}/final-check/${f}`);
+  return { sheets, words };
+}
+
+/** The owner's notes on this reel (change requests) and the latest notes they sent on other reels. */
+function ownerNotes(id) {
+  const mine = [], others = [];
+  for (const r of fs.readdirSync(F("reels"))) {
+    const m = readJson(path.join(reelDir(r), "meta.json"), {});
+    for (const h of m.statusHistory ?? []) if (h.status === "changes-requested" && h.note) (r === id ? mine : others).push({ reel: r, at: h.at, note: h.note });
+  }
+  return { mine, others: others.sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 8) };
+}
+
+function finalRequest(id, mc, sh, rounds) {
+  const notes = ownerNotes(id), max = finalCfg().maxRounds;
+  const example = { verdict: "pass | fix", ...Object.fromEntries(Object.keys(FINAL_REVIEW).map((k) => [k, { ok: true, note: "what you saw (times)" }])), fixes: ["what you change in edit.json, one line each (only for fix)"] };
+  return [`# Final check: ${id} (round ${rounds} of ${max})`, "",
+    "The final render is done. Before the owner sees it, look at the REAL render like the owner would and judge it item by",
+    `item. Write \`final-review.json\` in this folder, then run \`node factory/run.mjs final-check ${id}\`.`, "",
+    "## Machine check", ...(mc.errors.length ? mc.errors.map((x) => `- ERROR: ${x}`) : ["- no errors"]), ...mc.warnings.map((x) => `- warning: ${x}`),
+    `- ${mc.probe ? `${mc.probe.width}x${mc.probe.height}, ${mc.probe.duration} s, ${Number.isFinite(mc.probe.lufs) ? `${mc.probe.lufs} LUFS` : "loudness unknown"}` : "no probe"}`, "",
+    "## Look at every one of these images (Read tool)", ...sh.sheets.map((f, k) => `- ${f}: 20 frames, one a second, left to right then down: ${k * 20}–${k * 20 + 19} s`),
+    ...(sh.words.length ? ["", "### Every word moment (check every letter against the person)", ...sh.words.map((w) => `- ${w.file}: ${w.what} at ${w.t} s`)] : []),
+    `- stills/ and draft.mp4 are the older draft: judge the final images above, not those`, "",
+    "## What the owner asked for", ...(notes.mine.length ? notes.mine.map((n) => `- on THIS reel (${String(n.at).slice(0, 10)}): ${n.note}`) : ["- nothing on this reel yet"]),
+    ...notes.others.map((n) => `- before, on ${n.reel}: ${n.note}`), "", "### Standing rules from the owner", ...OWNER_RULES.map((x) => `- ${x}`), "",
+    "## final-review.json", "```json", JSON.stringify(example, null, 2), "```",
+    ...Object.entries(FINAL_REVIEW).map(([k, v]) => `- **${k}**: ${v}`), "",
+    "Be the strict owner: when in doubt it is NOT ok. `pass` only when every item is ok and the machine check has no errors.", "",
+    "## If something is wrong (verdict fix)",
+    "1. Fix edit.json (and script.md if the plan changes). Words the person covers: another `cy`, a shorter word, or `\"front\": true`.",
+    `2. \`node factory/run.mjs final-check ${id}\` records your review (it says what is still open).`,
+    `3. \`node factory/run.mjs validate ${id}\` until no errors, then \`node factory/run.mjs continue ${id} --pause-after-stills\`.`,
+    "4. Look at the new stills, write style-review.json again (it must be newer than the stills).",
+    `5. \`node factory/run.mjs approve-render ${id}\`. The dashboard renders it and this check runs again on the new render.`,
+    `After round ${max} the reel goes to the owner anyway, with the problems that are still open listed for them.`, ""].join("\n");
+}
+
+/** Has this render passed? → { ok, why, problems, review, giveUp, open } */
+function finalGate(id) {
+  const dir = reelDir(id), master = path.join(dir, "master.mp4"), fc = readJson(path.join(dir, "final-check.json"), {});
+  const rf = path.join(dir, "final-review.json"), rv = readJson(rf, null), problems = [];
+  const machine = fc.machine ?? { errors: [], warnings: [] };
+  if (!rv) return { ok: false, why: `waiting for Claude's final review (factory/reels/${id}/final-check.md)` };
+  if (mtime(rf) < mtime(master)) return { ok: false, why: "final-review.json is older than the new render: review the new render" };
+  const malformed = [];
+  if (!["pass", "fix"].includes(rv.verdict)) malformed.push('final-review.json: "verdict" must be "pass" or "fix"');
+  for (const k of Object.keys(FINAL_REVIEW)) {
+    const it = rv[k];
+    if (!it || typeof it.ok !== "boolean") malformed.push(`final-review.json: "${k}" { "ok": true|false, "note": "..." } is missing (${FINAL_REVIEW[k]})`);
+    else if (!it.ok) problems.push(`${k}: ${it.note ?? "not ok"}`);
+  }
+  for (const x of machine.errors ?? []) problems.push(`machine check: ${x}`);
+  if (malformed.length) return { ok: false, why: malformed[0], problems: malformed, review: rv };
+  if (!problems.length && rv.verdict === "pass") return { ok: true, review: rv };
+  if (!problems.length) problems.push(...[].concat(rv.fixes ?? ["the review asks for fixes"]));
+  if ((fc.rounds ?? 1) >= finalCfg().maxRounds) return { ok: false, giveUp: true, open: problems, review: rv };
+  return { ok: false, why: `${rv.verdict === "pass" ? 'verdict "pass" but not ok: ' : ""}${problems[0]}`, problems, review: rv };
+}
+
+/** The check stage: machine check + sheets once per new render, then the gate. */
+async function checkStage(id) {
+  const dir = reelDir(id), master = path.join(dir, "master.mp4"), fcp = path.join(dir, "final-check.json");
+  const fc = readJson(fcp, {}), at = mtime(master);
+  if (fc.renderAt !== at) {
+    const meta = readJson(path.join(dir, "meta.json"), {});
+    const rounds = (meta.selfCheck?.rounds ?? 0) + 1;
+    log(id, `final check round ${rounds}: machine check + contact sheets of master.mp4`);
+    const mc = machineCheck(id), sh = finalSheets(id);
+    writeJson(fcp, { renderAt: at, rounds, machine: { errors: mc.errors, warnings: mc.warnings }, probe: mc.probe, ...sh, checkedAt: now() });
+    fs.writeFileSync(path.join(dir, "final-check.md"), finalRequest(id, mc, sh, rounds));
+    setMeta(id, { selfCheck: { rounds, at: now(), machineErrors: mc.errors, machineWarnings: mc.warnings, passed: false } });
+    for (const x of mc.errors) log(id, `final check ERROR: ${x}`);
+    for (const x of mc.warnings) log(id, `final check warning: ${x}`);
+  }
+  const g = finalGate(id), rounds = readJson(fcp, {}).rounds ?? 1, sc = readJson(path.join(dir, "meta.json"), {}).selfCheck ?? {};
+  if (g.ok) {
+    setMeta(id, { problems: [], selfCheck: { ...sc, passed: true, gaveUp: false, rounds, open: [], at: now() } });
+    return { note: `passed the factory's own check (round ${rounds})` };
+  }
+  if (g.giveUp) {
+    setMeta(id, { selfCheck: { ...sc, passed: false, gaveUp: true, rounds, open: g.open, at: now() } });
+    log(id, `final check: round limit reached, handing it to the owner with ${g.open.length} open problem(s)`);
+    return { note: `round limit: ${g.open.length} problem(s) left for the owner` };
+  }
+  setMeta(id, { status: "needs-final-check", stage: "check", problems: g.problems ?? [] }, g.why);
+  return { stop: "needs-final-check", note: g.why };
+}
+
+/** `final-check <id>`: Claude recorded its review → pass: export and hand to the owner; fix: record the round. */
+async function cmdFinalCheck(id) {
+  if (!id || !fs.existsSync(reelDir(id))) throw new Error(`no reel "${id}" in factory/reels`);
+  const dir = reelDir(id), meta = readJson(path.join(dir, "meta.json"), {});
+  if (!fs.existsSync(path.join(dir, "final-check.json"))) throw new Error(`reel "${id}" has no final check yet (it runs after the final render)`);
+  const g = finalGate(id), rf = path.join(dir, "final-review.json"), rv = readJson(rf, null);
+  // every review is kept, so the owner can see what the factory found and fixed in each round
+  const hp = path.join(dir, "final-reviews.json"), hist = readJson(hp, { rounds: [] });
+  if (rv && !hist.rounds.some((r) => r.reviewedAt === mtime(rf))) { hist.rounds.push({ round: readJson(path.join(dir, "final-check.json"), {}).rounds, reviewedAt: mtime(rf), ...rv }); writeJson(hp, hist); }
+  if (g.ok || g.giveUp) {
+    if (meta.status !== "needs-final-check") return { reel: id, status: meta.status, ok: !!g.ok, note: "already past the check" };
+    return { ...(await cmdContinue(id)), selfCheck: g.ok ? "passed" : "round limit reached: handed to the owner with the open problems", open: g.open ?? [] };
+  }
+  return { reel: id, status: meta.status, ok: false, note: g.why, problems: g.problems ?? [],
+    next: g.review?.verdict === "fix" || g.problems?.length ? `fix edit.json → validate ${id} → continue ${id} --pause-after-stills → style-review.json → approve-render ${id}` : "write final-review.json (see final-check.md)" };
+}
 
 // ------------------------------------------------------------------ Flow clip check (FLOW.md §6)
 // Owner + team, 9 Dec 2026: Flow clips reached the edit with a football that changed design, a hidden cut, a face
@@ -1165,6 +1382,36 @@ function styleCheck(id, { quiet = false } = {}) {
 }
 
 /** Check a clip edit: every shot cut from a real clip moment, known effects, brand rules, a sensible length. */
+/** The words a clip edit puts on screen (titles, words behind the person, bars, freeze tags, layout titles, panel
+ *  text), upper-cased, small words dropped. Used so two reels never say the same thing (owner, 2026-12-09: "most of
+ *  the words are same as first one, it is not acceptable"). */
+const SCREEN_STOP = new Set(["THE", "AND", "FOR", "OUR", "THAT", "THAT'S", "THATS", "THIS", "WITH", "YOUR", "YOU", "ARE", "IS", "IT'S", "ITS", "OF", "ON", "IN", "AT", "TO", "A", "AN", "&", "BY", "ONLY", "TODAY'S", "MEET", "TOP", "GRILLS", "TOPGRILLS"]); // the brand may repeat
+function screenWords(e) {
+  const out = [], add = (t) => String(t ?? "").toUpperCase().replace(/[^A-Z0-9' ]/g, " ").split(/\s+/).forEach((w) => { if (w.length >= 2 && !SCREEN_STOP.has(w)) out.push(w); });
+  for (const t of [].concat(e?.house?.titles ?? [])) { add(t.hero); add(t.script); }
+  for (const x of [].concat(e?.shots ?? [])) {
+    add(x.text);
+    for (const b of [].concat(x.behind ?? [])) { add(b.text); (b.lines ?? []).forEach((l) => add(l.t)); }
+    for (const f of [].concat(x.fx ?? [])) { add(f.tag); (f.items ?? []).forEach((i) => add(i.t)); }
+    if (x.layout) { add(x.layout.title); (x.layout.items ?? []).forEach((i) => add(i.text)); }
+  }
+  return [...new Set(out)];
+}
+/** Other reels from the last `days` days whose on-screen words overlap this edit's: [{ id, shared }] */
+function repeatedWords(id, e, days = 21) {
+  const mine = screenWords(e);
+  if (mine.length < 4) return [];
+  const since = Date.now() - days * 864e5, hits = [];
+  for (const other of fs.readdirSync(F("reels"))) {
+    if (other === id) continue;
+    const f = path.join(reelDir(other), "edit.json");
+    if (!fs.existsSync(f) || fs.statSync(f).mtimeMs < since) continue;
+    const theirs = new Set(screenWords(readJson(f, {})));
+    const shared = mine.filter((w) => theirs.has(w));
+    if (shared.length >= 3 && shared.length / mine.length > 0.25) hits.push({ id: other, shared });
+  }
+  return hits;
+}
 function validateClips(id) {
   const dir = reelDir(id), errors = [], warnings = [], B = brand();
   const e = clipEdit(id);
@@ -1223,6 +1470,8 @@ function validateClips(id) {
   const [lo, hi] = e.length ?? [8, 75];
   if (secs < Math.min(lo, 8)) errors.push(`the edit is only ${secs.toFixed(1)} s long`);
   if (secs > 90) errors.push(`the edit is ${secs.toFixed(0)} s long: reels this long lose viewers, keep it under 60 s`);
+  // the owner wants reels of 30 s or more (2026-12-09): a 30 s+ request may not come out short
+  else if (lo >= 30 && secs < lo) errors.push(`the edit is only ${secs.toFixed(1)} s with the outro; the request is ${lo}–${hi} s: add shots`);
   else if (secs > hi + 3 || secs < lo - 3) warnings.push(`the edit is about ${secs.toFixed(0)} s; the request was ${lo}–${hi} s`);
   const firstShot = shots[0] ? (+shots[0].out - +shots[0].in) / (shots[0].speed ?? 1) : 0;
   if (firstShot > 2.5) warnings.push(`the first shot lasts ${firstShot.toFixed(1)} s: open faster (under ~1.5 s) with the strongest moment`);
@@ -1236,8 +1485,11 @@ function validateClips(id) {
     if (c.kind === "stepper" && (c.items?.length ?? 0) > 5) errors.push(`card ${k + 1}: a stepper holds 3–5 steps`);
     if (c.at === undefined && c.say === undefined) errors.push(`card ${k + 1}: needs "at" (seconds) or "say" (the spoken word it appears on)`);
   });
+  for (const r of repeatedWords(id, e)) errors.push(`on-screen words repeat reel ${r.id}: ${r.shared.join(", ")} (${r.shared.length} of ${screenWords(e).length}). Every reel needs its own words: write fresh ones for this footage`);
+  (e.shots ?? []).forEach((x, k) => { for (const b of [].concat(x.behind ?? [])) if (b.leave === "fall" && !b.front) errors.push(`shot ${k + 1}: "leave": "fall" drops the words down through the person (letters cut on the way out): leave it out (they smear out sideways) or put them in front`); });
   [].concat(e.house?.titles ?? []).forEach((t, k) => {
-    if (typeof t.at !== "number" || !t.hero) errors.push(`house title ${k + 1}: needs "at" (reel seconds) and "hero" (the big word)`);
+    if ((typeof t.at !== "number" && !t.shot) || !t.hero) errors.push(`house title ${k + 1}: needs "at" (reel seconds) or "shot" (1-based shot it holds), and "hero" (the big word)`);
+    if (t.shot && !(Number.isInteger(t.shot) && t.shot >= 1 && t.shot <= (e.shots?.length ?? 0))) errors.push(`house title ${k + 1}: "shot" ${t.shot} is not a shot of this edit`);
     if (t.entry && !["wipe", "letters", "pop", "slide"].includes(t.entry)) errors.push(`house title ${k + 1}: entry must be wipe, letters, pop or slide`);
     if (String(t.hero ?? "").length > 14) warnings.push(`house title ${k + 1}: hero "${t.hero}" is long; the big word fits ~12 letters`);
   });
@@ -1283,7 +1535,7 @@ function clipBrief(id) {
   const tracks = readJson(F("music", "library.json"), { tracks: [] }).tracks.filter((t) => t.enabled !== false && fs.existsSync(path.join(ROOT, t.file)))
     .sort((x, y) => (mu[path.basename(x.file)] ?? 0) - (mu[path.basename(y.file)] ?? 0));
   const mode = q.mode ?? "music";
-  const [lo, hi] = q.length ?? [15, 30];
+  const [lo, hi] = q.length ?? [45, 60];
   return `# Clip edit brief: ${meta.title ?? id}  (reel ${id})
 
 The owner uploaded ${a.clips.length} clips and wants a **trending Instagram reel** cut from them.
@@ -1296,6 +1548,14 @@ ${q.captions ? `- Captions: ${q.captions}` : ""}
 ## The clips (look at EVERY sheet before choosing: \`${path.relative(ROOT, dir).replace(/\\/g, "/")}/sheets/clip_NN.jpg\`, a frame every 0.5 s with its time)
 ${a.clips.map((c) => `- \`${c.file}\`: ${c.duration} s, ${c.orientation}${c.audio ? ", has sound" : ""}${c.shaky > 0.3 ? `, **shaky** (${Math.round(c.shaky * 100)}%: use "stabilize": true or steadier parts)` : ""} · strongest moments around ${c.bestMoments?.join(" s, ")} s · sheet \`${c.sheet}\``).join("\n")}
 \`analysis.json\` has per-0.5 s motion, sharpness, brightness and loudness for each clip.
+
+## The main character
+${settings().mainCharacter ? `Look at \`${settings().mainCharacter.image}\` first: **${settings().mainCharacter.looks}**. ${settings().mainCharacter.rule}
+Raw clips he is in: ${(settings().mainCharacter.clips ?? []).join(", ")} (check the sheets: other people share some of them).` : "(none set: settings.mainCharacter)"}
+
+## Fresh words every reel
+Never reuse the on-screen words of another reel (owner, 2026-12-09). Words used in the last 3 weeks: ${(() => { const u = new Set(); for (const o of fs.readdirSync(F("reels"))) { const f = path.join(reelDir(o), "edit.json"); if (o !== id && fs.existsSync(f) && fs.statSync(f).mtimeMs > Date.now() - 21 * 864e5) screenWords(readJson(f, {})).forEach((w) => u.add(w)); } return [...u].sort().join(", ") || "(none)"; })()}.
+Pick new words that fit what each shot shows; validate fails when over a quarter of this reel's words were used before (the brand name may repeat).
 
 ## Brand rules (they apply to footage too)
 ${(B.facts.rules ?? []).map((x) => `- ${x}`).join("\n")}
@@ -1405,7 +1665,7 @@ function cmdFlowPlan() {
     "These are AI clips: check every one and drop any shot with a close-up face, broken hands, garbled text or a cage / net instead of thin steel cables.",
     "Show each line's own clip while it is spoken. Brand rules and confirmed facts apply to every text on screen."].filter(Boolean).join(" ");
   setMeta(id, { id, kind: "clips", flow: true, topic: topic.id, title, createdAt: now(), stage: "flow-prompts", status: "needs-flow-prompts",
-    request: { note, mode: rec ? "voice+music" : "music", length: rec ? [Math.max(8, Math.floor(seconds) - 1), Math.ceil(seconds) + 3] : [15, 30], captions: "bold-stroke", topic: topic.id, flow: true } }, `Flow reel: ${lines.length} voice lines; Claude writes the shots (FLOW.md)`);
+    request: { note, mode: rec ? "voice+music" : "music", length: rec ? [Math.max(8, Math.floor(seconds) - 1), Math.ceil(seconds) + 3] : [45, 60], captions: "bold-stroke", topic: topic.id, flow: true } }, `Flow reel: ${lines.length} voice lines; Claude writes the shots (FLOW.md)`);
   return { reel: id, status: "needs-flow-prompts", topic: topic.id, recording: rec?.audio ?? null, seconds: +seconds.toFixed(1), lines: lines.length, next: `Claude writes flow.json shots (factory/FLOW.md), then flow-check ${id}` };
 }
 
@@ -1489,7 +1749,7 @@ function cmdClipsNew() {
   if (from) for (const f of fs.readdirSync(from).filter((x) => VIDEO_RE.test(x)).sort()) fs.copyFileSync(path.join(from, f), path.join(cdir, `${String(++n).padStart(2, "0")}-${f.replace(/[^\w.-]+/g, "_")}`));
   const len = String(opt("length", "15-30")).split("-").map(Number);
   setMeta(id, { id, kind: "clips", title, createdAt: now(), stage: "analyze", status: from ? "clips-uploaded" : "uploading",
-    request: { note: opt("note", ""), mode: opt("mode", "music"), length: len.length === 2 ? len : [15, 30], ...(opt("music") ? { music: opt("music") } : {}), ...(opt("captions") ? { captions: opt("captions") } : {}) } }, from ? `${n} clips` : "waiting for uploads");
+    request: { note: opt("note", ""), mode: opt("mode", "music"), length: len.length === 2 ? len : [45, 60], ...(opt("music") ? { music: opt("music") } : {}), ...(opt("captions") ? { captions: opt("captions") } : {}) } }, from ? `${n} clips` : "waiting for uploads");
   return { reel: id, status: from ? "clips-uploaded" : "uploading", clips: n };
 }
 
@@ -1942,7 +2202,9 @@ async function cmdPlan() {
   // clip edits are the owner's own requests (uploaded in the dashboard): they run even while automation is paused
   const flowTasks = by("needs-flow-prompts").map((id) => ({ do: "write-flow-prompts", reel: id, how: `read factory/FLOW.md, then factory/reels/${id}/script.md + flow.json (lines) → write concept, cast, place and shots into flow.json → node factory/run.mjs flow-check ${id} until no errors (it writes flow-prompts.md and moves the reel to uploading)` }));
   const qcTasks = by("needs-qc").map((id) => ({ do: "check-flow-clips", reel: id, how: `read factory/reels/${id}/qc-request.md + every sheet in sheets/ → write qc.json → node factory/run.mjs flow-qc ${id} until ok → continue ${id}` }));
-  const clipTasks = [...flowTasks, ...qcTasks, ...by("clips-uploaded", "needs-edit").map((id) => ({ do: "edit-clips", reel: id, how: `continue ${id} (analyses the clips, writes brief.md, stops at needs-edit) → read brief.md + every sheet → write edit.json + script.md → validate → continue ${id} --pause-after-stills → review stills + draft → approve-render ${id}` }))];
+  // rendered reels waiting for the factory's own final check come first: they are nearly done (owner, 9 Dec 2026)
+  const finalTasks = by("needs-final-check").map((id) => ({ do: "final-check", reel: id, round: reels.find((r) => r.id === id)?.selfCheck?.rounds ?? 1, how: `read factory/reels/${id}/final-check.md → open EVERY image it lists → write final-review.json → node factory/run.mjs final-check ${id} (pass: it exports the reel for the owner; fix: follow final-check.md, then approve-render ${id})` }));
+  const clipTasks = [...finalTasks, ...flowTasks, ...qcTasks, ...by("clips-uploaded", "needs-edit").map((id) => ({ do: "edit-clips", reel: id, how: `continue ${id} (analyses the clips, writes brief.md, stops at needs-edit) → read brief.md + every sheet → write edit.json + script.md → validate → continue ${id} --pause-after-stills → review stills + draft → approve-render ${id}` }))];
   if (!a.enabled) { out.tasks = clipTasks; out.note = clipTasks.length ? "Automation is paused: only the clip edits the owner uploaded." : "Automation is paused in the dashboard: do nothing."; return out; }
   // only one scheduler may run the factory: the Claude app task, or the dashboard's own timer (never both)
   if (a.runner === "dashboard" && process.env.REEL_FACTORY_ENGINE !== "dashboard") {
@@ -2219,6 +2481,7 @@ try {
   else if (cmd === "style-preview") out = await cmdStylePreview(id);
   else if (cmd === "plan") out = await cmdPlan();
   else if (cmd === "approve-render") out = cmdApproveRender(id);
+  else if (cmd === "final-check") { out = await cmdFinalCheck(id); if (out.ok === false && out.status === "needs-final-check") { console.log(JSON.stringify(out, null, 2)); process.exit(1); } }
   else if (cmd === "export") out = await cmdExport(id);
   else if (cmd === "recover") out = recover();
   else if (cmd === "brief-preview") { // print the brief a new reel would get, without creating anything

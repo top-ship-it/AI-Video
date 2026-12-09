@@ -4,7 +4,7 @@ The owner uploads 2–40 video clips in the dashboard (**Reels → Edit my clips
 music + text / voice-over + music), a length and optionally a music track. Or from the command line:
 
 ```
-node factory/run.mjs clips-new --from <folder of clips> --title "Install day" --note "..." --mode music --length 15-30
+node factory/run.mjs clips-new --from <folder of clips> --title "Install day" --note "..." --mode music --length 45-60
 ```
 
 ## Steps (`node factory/run.mjs continue <reel>`)
@@ -17,6 +17,7 @@ node factory/run.mjs clips-new --from <folder of clips> --title "Install day" --
 | voice, align | only for voice-over edits (`## Voice` in script.md, ElevenLabs + word timing, same rules as other reels) |
 | stills | `scripts/clip_render.mjs --draft --stills`: draft.mp4 (half size, seconds) + one still per shot; with `--pause-after-stills` it stops at **stills-ready** |
 | render | `scripts/clip_render.mjs`: master.mp4 1080x1920 30 fps (about 1 minute) |
+| check | **the factory's own final check** (owner, 9 Dec 2026): machine checks on master.mp4 (size, length asked for, end card, sound, loudness, black / frozen frames, letters the person covers from `behind.json`, words repeated from recent reels) + contact sheets in `final-check/` → stops at **needs-final-check** until Claude's `final-review.json` (verdict pass / fix, items hook, mainCharacter, presenter, wordsClear, spelling, textSafe, effects, colour, pacing, endCard, ownerNotes) passes `final-check <reel>`. fix → Claude fixes edit.json and the reel is re-rendered and checked again; after `settings.selfCheck.maxRounds` (3) it goes to the owner with the open problems |
 | export | the usual exports: logo in the corner (hidden on the outro), instagram.mp4, youtube.mp4, poster, post.md |
 
 ## edit.json
@@ -32,7 +33,7 @@ node factory/run.mjs clips-new --from <folder of clips> --title "Install day" --
                                          // word = ONE small white word at chest height (the pro look; use it with
                                          // lockups below; "captionY": 0.56 moves it). Words a lockup shows are skipped.
   "numbers": [{ "say": "baarah", "show": "12" }],
-  "length": [15, 30],
+  "length": [45, 60],                    // seconds before the outro; owner wants 45–60 s so there is room for effects
   "hook": { "text": "Shoot day", "until": 1.5 },
   "grade": "natural",                    // default grade
   "shots": [
@@ -41,7 +42,7 @@ node factory/run.mjs clips-new --from <folder of clips> --title "Install day" --
       "speed": 1,                        // 0.4–3 (60 fps clips slow down smoothly)
       "ramp": "slow-end",                // or "slow-start": an editor's speed ramp
       "move": "punch",                   // none | push | pull | punch | drift-left | drift-right | beat | shake
-      "grade": "cinematic",              // natural warm cool vivid cinematic golden dramatic muted fresh sunset mono noir
+      "grade": "cinematic",              // natural warm cool vivid cinematic golden dramatic muted fresh sunset airy highkey mono noir
       "transition": "whip",              // into this shot: cut flash whip whip-right zoom fade dissolve slide glitch iris blur dip
       "text": "Action!",                 // or { "text": "...", "style": "title" | "label" | "number", "at": 0.1, "until": 1.5 }
       "sfx": ["tool"],                   // impact hit sub reverse riser whoosh swoosh pop click shutter metal tool kaching shine glitch tick
@@ -104,7 +105,15 @@ one twice in a row. All times are seconds inside the shot. Slow-ish: ~10–20 s 
 //   ("dur") · bw-pop (B&W until "pop", then a flash to colour) · rgb (split + shake hit) · burst (light reveal)
 //   zoom-in / zoom-out / spin-in / spin-out ("dur", "amount") · freeze ("hold", "tag", "name", "x", "y", "color")
 //   words ("items": [{ "t", "at", "until", "x", "y", "size", "font", "color" }]) · grain ("amount")
-// REEL: "letterbox": 0.06 (cinema bars, off on the end card) · "grain": 0–30
+//   bars (highlight-bar list, the older house reels: "items": [{ "t", "at" }], "x", "y", "size", "gap")
+//   defocus (opens from a soft 108 % blur, "dur")
+// layout "bokeh": the older house reels' blue scene — the clip on a glowing card over navy/teal bokeh, "title" in a
+//   gradient box with a glint, "lead" above it ("titleAt", "titleY", "titleSize", "cardY", "cardW")
+// REEL: "letterbox": 0.06 (cinema bars, off on the end card) · "grain": 0–30 · "shade": 0.35 (black gradient over
+//   the bottom third, under the captions, like the older house reels)
+// WORDS THAT DROP behind the person: a lockup line with "from": "drop" falls in from above the frame and lands with a
+//   squash and bounce ~0.3 s after its "at" (start it 0.3 s before the beat); "leave": "fall" on the lockup drops
+//   every line out through the bottom. Pair each landing with { "type": "rgb", "at": landing } for the hit.
 ```
 
 More transitions: slice slice-v radial gray-fade squeeze circle wipe diagonal (plus the house smear / blur-cut / leak).
@@ -127,7 +136,9 @@ colours and frame timings, is in `factory/IG-EFFECTS.md` and the reels themselve
     "entry": "wipe",                     // how the big word lands: wipe (most reels) | letters | pop | slide
     "scripts": [{ "after": "invisible", "text": "Grill" }],  // handwritten word under that hero ("INVISIBLE Grill")
     "heroes": ["installer"],             // extra words that may be the big word (starred words always are)
-    "logo": true, "endCard": true        // lion + TOPGRILLS top-right; cream end card, address + phone typed on
+    "logo": true, "endCard": true,       // lion + TOPGRILLS top-right; cream end card, address + phone typed on
+    "titles": [{ "shot": 4, "lead": "camera", "hero": "ROLLING", "entry": "pop", "y": 0.68 }]
+                                         // music edits: a three-row title held over shot 4 (or "at"/"until" in reel s)
   },
   "outroTransition": "leak",             // the end card arrives through a warm leak (default in the house edit)
   "cards": [                             // dark glass cards, each item lands on its spoken word ("say")

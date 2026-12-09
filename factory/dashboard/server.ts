@@ -246,6 +246,8 @@ function reelInfo(id: string): any {
   const voiceText = (script.split(/^## Voice\s*$/m)[1]?.split(/^## /m)[0] ?? '').trim();
   return {
     ...meta, id,
+    // what the factory's own final check found and fixed, round by round
+    selfReviews: readJson<any>(path.join(d, 'final-reviews.json'), { rounds: [] }).rounds.map((x: any) => ({ round: x.round, verdict: x.verdict, fixes: x.fixes ?? [] })),
     hasVoice: fs.existsSync(path.join(d, 'voice.mp3')),
     draft: fs.existsSync(path.join(d, 'draft.mp4')) ? `factory/reels/${id}/draft.mp4` : null,
     clipCount: meta.kind === 'clips' && fs.existsSync(path.join(d, 'clips')) ? fs.readdirSync(path.join(d, 'clips')).filter((f) => /\.(mov|mp4|m4v|mkv|webm|avi)$/i.test(f)).length : undefined,
@@ -476,6 +478,8 @@ async function api(req: Request, url: URL): Promise<Response> {
     if (!allowed.includes(b.status)) return bad('bad status');
     const mp = F('reels', id, 'meta.json'); const meta = readJson<any>(mp, { id, title: id });
     meta.status = b.status; meta.statusHistory = [...(meta.statusHistory ?? []), { at: nowIso(), status: b.status, note: b.note ?? '' }];
+    // the owner's change request starts a fresh run of the factory's own final check (its rounds count again)
+    if (b.status === 'changes-requested') meta.selfCheck = { ...(meta.selfCheck ?? {}), rounds: 0, passed: false, gaveUp: false };
     if (b.status === 'changes-requested') writeJson(F('queue', `${Date.now()}-fix-${id}.json`), { type: 'fix', reel: id, note: b.note ?? '', requestedAt: nowIso(), status: 'queued' });
     writeJson(mp, meta); return json(meta);
   }
@@ -559,7 +563,7 @@ async function api(req: Request, url: URL): Promise<Response> {
   // clip edits: create → upload each clip → done (Claude edits them like a real editor)
   if (p === '/clips/new' && m === 'POST') {
     const b = await body();
-    const len = Array.isArray(b.length) && b.length.length === 2 ? b.length.map(Number) : [15, 30];
+    const len = Array.isArray(b.length) && b.length.length === 2 ? b.length.map(Number) : [45, 60];
     const mode = ['music', 'voice', 'voice+music', 'text'].includes(b.mode) ? b.mode : 'music';
     const args = ['node', 'factory/run.mjs', 'clips-new', '--title', String(b.title || 'Clip edit').slice(0, 60), '--note', String(b.note ?? '').slice(0, 800), '--mode', mode, '--length', `${len[0]}-${len[1]}`,
       ...(typeof b.music === 'string' && b.music ? ['--music', b.music] : []), ...(typeof b.captions === 'string' && b.captions ? ['--captions', b.captions] : [])];

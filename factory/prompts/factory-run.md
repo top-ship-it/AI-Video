@@ -26,6 +26,13 @@ You already start in the project folder: run commands directly (e.g. `node facto
    - Do the tasks in the order given, with ONE CHANGE for this dashboard mode: **never start a final render yourself**
      (do not run `node factory/run.mjs continue <reel>` without `--pause-after-stills`). When a reel's stills are
      clean, run `node factory/run.mjs approve-render <reel>`. The dashboard renders it afterwards; that takes hours.
+   - `final-check` (a rendered reel the factory checks itself before the owner sees it; owner, 9 Dec 2026): read
+     `factory/reels/<reel>/final-check.md`, open EVERY image it lists (contact sheets of the real render + every word
+     moment), judge each item as the strict owner would, write `final-review.json`, then run
+     `node factory/run.mjs final-check <reel>`. "pass" exports the reel for the owner (allowed: it is not a render).
+     "fix": fix edit.json, `validate`, `continue <reel> --pause-after-stills`, review the stills + style-review.json,
+     `approve-render <reel>`; the dashboard renders it and the check runs again. Never pass a reel with a mistake you
+     saw, and never pass it just to finish: after 3 rounds the factory hands it to the owner with the open problems.
    - New script + spec: follow the skill exactly. Validate with `node factory/run.mjs validate <reel>` until there are
      no errors, then `node factory/run.mjs continue <reel> --pause-after-stills` (it stops at needs-voice when the voice
      is recorded by hand).

@@ -187,6 +187,60 @@ def text_pop(frame, it, t, key):
         over(frame, lay)
 
 
+
+# ------------------------------------------------------------------ the older house reels' blue look (factory/IG-EFFECTS.md 6, 7)
+TEAL = (43, 184, 196)
+
+
+def grad_box(w, h, c0=(27, 58, 107), c1=(32, 150, 170), r=0):
+    """A left-to-right navy-to-teal gradient box (RGBA)."""
+    x = np.linspace(0, 1, w, dtype=np.float32)[None, :, None]
+    img = np.array(c0, np.float32) * (1 - x) + np.array(c1, np.float32) * x
+    img = np.repeat(img, h, axis=0)
+    a = (rounded_mask(w, h, r) * 255).astype(np.uint8) if r else np.full((h, w), 255, np.uint8)
+    return np.dstack([img.astype(np.uint8), a])
+
+
+class Bokeh:
+    """Navy-to-teal background with drifting blurred teal blobs and slowly turning arc lines."""
+
+    def __init__(self, W, H, seed=3):
+        self.W, self.H = W, H
+        self.w, self.h = W // 4, H // 4
+        y = np.linspace(0, 1, self.h, dtype=np.float32)[:, None, None]
+        base = np.array((14, 30, 66), np.float32) * (1 - y) + np.array((24, 70, 112), np.float32) * y
+        self.base = np.repeat(base, self.w, axis=1)
+        rng = np.random.default_rng(seed)
+        self.blobs = [(rng.uniform(0, 1), rng.uniform(0, 1), rng.uniform(0.08, 0.2), rng.uniform(-0.04, 0.04),
+                       rng.uniform(-0.03, 0.03), rng.uniform(0.35, 0.8)) for _ in range(9)]
+
+    def frame(self, t):
+        acc = np.zeros((self.h, self.w), np.float32)
+        for (x, y, r, vx, vy, a) in self.blobs:
+            cx, cy = ((x + vx * t) % 1.2 - 0.1) * self.w, ((y + vy * t) % 1.2 - 0.1) * self.h
+            cv2.circle(acc, (int(cx), int(cy)), int(r * self.w), a, -1, lineType=cv2.LINE_AA)
+        acc = cv2.GaussianBlur(acc, (0, 0), self.w * 0.06)
+        img = self.base + acc[..., None] * np.array(TEAL, np.float32) * 0.9
+        arcs = np.zeros((self.h, self.w), np.float32)
+        for i, (rr, sp) in enumerate([(0.55, 12), (0.75, -8), (0.95, 6)]):
+            cv2.ellipse(arcs, (self.w // 2, int(self.h * 0.42)), (int(self.w * rr), int(self.w * rr)), t * sp + i * 70, 0, 110, 0.35, 1, cv2.LINE_AA)
+        img = img + arcs[..., None] * 255
+        return cv2.resize(np.clip(img, 0, 255).astype(np.uint8), (self.W, self.H), interpolation=cv2.INTER_LINEAR)
+
+
+def bars_layers(W, H, fx):
+    """Highlight bars: a white term on a navy-to-teal bar, one row per item (pre-rendered RGBA strips)."""
+    rows = []
+    fs = int(W * float(fx.get("size", 0.052)))
+    f = font(fx.get("font", "poppins-bold"), fs)
+    for it in fx.get("items", []):
+        tw = int(ImageDraw.Draw(Image.new("RGB", (4, 4))).textlength(it["t"], font=f))
+        bh, pad = int(fs * 1.35), int(fs * 0.45)
+        im = Image.fromarray(grad_box(tw + pad * 2, bh), "RGBA")
+        ImageDraw.Draw(im).text((pad, bh / 2), it["t"], font=f, fill=(255, 255, 255, 255), anchor="lm")
+        rows.append(np.asarray(im))
+    return rows
+
 # ------------------------------------------------------------------ layouts
 def layout_frames(spec):
     L, W, H, fps, dur = spec["layout"], spec["W"], spec["H"], spec["fps"], spec["dur"]
@@ -219,6 +273,11 @@ def layout_frames(spec):
             rects.append((int(W * float(it.get("x", sx))), int(H * float(it.get("y", sy))), w, h, float(it.get("angle", ang))))
     elif kind == "card":
         rects = [(0, 0, W, H)]
+    elif kind == "bokeh":  # a clip on a glowing rounded card over the blue bokeh, a title in a gradient box below
+        cw = int(W * float(L.get("cardW", 0.7)))
+        ch = int(cw * float(L.get("cardAspect", 0.8)))
+        rects = [((W - cw) // 2, int(H * float(L.get("cardY", 0.34))) - ch // 2, cw, ch)]
+        bk = Bokeh(W, H)
     for it, r in zip(items, rects):
         it["_rect"] = r[:4]
     readers = [Reader(it["src"], it.get("in", 0), it.get("speed", 1), r[2], r[3], dur, fps, it.get("vf", "")) for it, r in zip(items, rects)]
@@ -302,6 +361,55 @@ def layout_frames(spec):
                         _tl[key2] = text_layer(W, H, L["label"], L.get("labelFont", "playfair"), int(W * 0.07), L.get("labelColor", "#2B2B2B"),
                                                W / 2, H * 0.915, shadow=False)
                     over(fr, _tl[key2], opacity=ease((k - 0.6) / 0.4))
+        elif kind == "bokeh":
+            fr = bk.frame(t)
+            r = rects[0]
+            img = readers[0].next()
+            k = back(t / 0.3)
+            s_ = 0.85 + 0.15 * k
+            w, h = max(2, int(r[2] * s_)), max(2, int(r[3] * s_))
+            if (w, h) not in masks:
+                masks[(w, h)] = rounded_mask(w, h, int(W * 0.04))
+            x0, y0 = r[0] + (r[2] - w) // 2, r[1] + (r[3] - h) // 2
+            pad = int(W * 0.06)
+            gm = np.zeros((h + 2 * pad, w + 2 * pad), np.float32)
+            gm[pad:pad + h, pad:pad + w] = masks[(w, h)]
+            glow = cv2.GaussianBlur(gm, (0, 0), W * 0.025) * min(1, t / 0.2)
+            gcol = np.zeros((h + 2 * pad, w + 2 * pad, 3), np.uint8)
+            gcol[:] = (120, 230, 240)
+            paste(fr, gcol, x0 - pad, y0 - pad, glow, opacity=0.8)
+            paste(fr, cv2.resize(img, (w, h), interpolation=cv2.INTER_AREA), x0, y0, masks[(w, h)], opacity=min(1.0, t / 0.12))
+            ta = float(L.get("titleAt", 0.25))
+            if L.get("title") and t >= ta:
+                if "bk_title" not in _tl:
+                    fs = int(W * float(L.get("titleSize", 0.13)))
+                    f = font("poppins", fs)
+                    tw = int(ImageDraw.Draw(Image.new("RGB", (4, 4))).textlength(L["title"], font=f))
+                    tp = int(fs * 0.35)
+                    im = Image.fromarray(grad_box(tw + tp * 2, int(fs * 1.3), r=int(fs * 0.08)), "RGBA")
+                    ImageDraw.Draw(im).text((tp, int(fs * 0.65)), L["title"], font=f, fill=(255, 255, 255, 255), anchor="lm")
+                    _tl["bk_title"] = np.asarray(im).copy()
+                box = _tl["bk_title"]
+                bh, bw = box.shape[:2]
+                k2 = ease((t - ta) / 0.16)
+                bx = int((W - bw) / 2 - (1 - k2) * W * 0.3)
+                by = int(H * float(L.get("titleY", 0.7))) - bh // 2
+                b2 = box
+                if k2 < 1:
+                    b2 = cv2.blur(box, (max(1, int((1 - k2) * W * 0.08)), 1))
+                g0 = ta + 0.45
+                if g0 <= t < g0 + 0.5:  # a glint sweeps across the box
+                    b2 = b2.copy()
+                    gx = ((t - g0) / 0.5) * (bw + bh) - bh
+                    yy, xx = np.mgrid[0:bh, 0:bw]
+                    band = np.clip(1 - np.abs((xx - gx) + (yy - bh / 2) * 0.5) / (bh * 0.25), 0, 1) * (b2[..., 3] > 0)
+                    b2[..., :3] = np.clip(b2[..., :3] + band[..., None] * 140, 0, 255).astype(np.uint8)
+                paste(fr, b2[..., :3], bx, by, b2[..., 3] / 255.0, opacity=min(1, k2 * 1.5))
+                if L.get("lead"):
+                    if "bk_lead" not in _tl:
+                        _tl["bk_lead"] = text_layer(W, H, L["lead"], "poppins-bold", int(W * 0.045), "#FFFFFF",
+                                                    (W - bw) / 2 + W * 0.01, by - W * 0.035, shadow=False, anchor="lm")
+                    over(fr, _tl["bk_lead"], opacity=k2)
         for i, it in enumerate(items):
             if t >= float(it.get("at", 0)):
                 text_pop(fr, it, t, f"L{i}")
@@ -506,6 +614,27 @@ def apply_fx(frames, spec):
                                                   W * float(w.get("x", 0.5)), H * float(w.get("y", 0.5)), track=int(w.get("track", 0)), glow=w.get("glow"))
                         e = ease((t - wa) / 0.18)
                         over(fr, _tl[key], opacity=e, scale=1.12 - 0.12 * e, cx=W * float(w.get("x", 0.5)), cy=H * float(w.get("y", 0.5)))
+            elif ty == "bars":  # highlight-bar list: rows wipe in left to right on their times
+                key = f"bars{j}"
+                if key not in _tl:
+                    _tl[key] = bars_layers(W, H, fx)
+                x0, y0 = int(W * float(fx.get("x", 0.07))), int(H * float(fx.get("y", 0.6)))
+                gap = int(H * float(fx.get("gap", 0.048)))
+                for ri, (it, bar) in enumerate(zip(fx.get("items", []), _tl[key])):
+                    ra = float(it.get("at", a + ri * 0.25))
+                    if t < ra:
+                        continue
+                    q = ease((t - ra) / 0.33)
+                    bw = max(1, int(bar.shape[1] * q))
+                    paste(fr, bar[:, :bw, :3], x0, y0 + ri * gap, bar[:, :bw, 3] / 255.0)
+            elif ty == "defocus":  # the shot opens from a soft 108 % blur to sharp
+                d = float(fx.get("dur", 0.27))
+                if k < d:
+                    p = ease(k / d)
+                    s_ = 1.08 - 0.08 * p
+                    M = np.float32([[s_, 0, W / 2 * (1 - s_)], [0, s_, H / 2 * (1 - s_)]])
+                    g = cv2.warpAffine(fr, M, (W, H), borderMode=cv2.BORDER_REFLECT)
+                    fr[:] = cv2.GaussianBlur(g, (0, 0), 0.1 + 15 * (1 - p))
             elif ty == "grain":
                 n = rng.normal(0, float(fx.get("amount", 9)), (H // 2, W // 2)).astype(np.float32)
                 n = cv2.resize(n, (W, H))

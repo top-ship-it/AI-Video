@@ -485,11 +485,28 @@ export function startRender(reel: string, trigger = 'worker'): Run {
     push(run, { kind: run.status === 'done' ? 'done' : 'error', text: run.error ?? run.summary ?? 'Finished.' });
     if (watchdog) { clearTimeout(watchdog); watchdog = null; }
     const title = readJson<any>(F('reels', reel, 'meta.json'), {}).title ?? reel;
-    if (run.status === 'done' && res.status === 'ready') report(`"${title}" is rendered and **ready for your review** (dashboard → Reels).`);
+    const sc = readJson<any>(F('reels', reel, 'meta.json'), {}).selfCheck;
+    if (run.status === 'done' && res.status === 'ready') report(sc?.passed ? `"${title}" passed the factory's own check (${sc.rounds} round${sc.rounds === 1 ? '' : 's'}) and is **ready for your approval** (dashboard → Reels).`
+      : sc?.gaveUp ? `"${title}" is **ready for your review**, but the factory could not fix everything in ${sc.rounds} rounds: ${(sc.open ?? []).join(' · ')}`
+      : `"${title}" is rendered and **ready for your review** (dashboard → Reels).`);
+    else if (run.status === 'done' && res.status === 'needs-final-check') report(`"${title}" is rendered. The factory now checks it itself (round ${sc?.rounds ?? 1}) and fixes what it finds before it comes to you.`);
     else if (run.status === 'failed') report(`The render of "${title}" failed: ${run.error}. Claude looks at it in the next run.`);
     save(run); current = null;
+    if (run.status === 'done' && res.status === 'needs-final-check') setTimeout(() => selfCheck(reel), 5_000);
   });
   return run;
+}
+
+/** A rendered reel waits at the factory's own final check: start a Claude run that reviews (and fixes) it now,
+ *  instead of waiting for the next scheduled slot. At most once every 40 min per reel (owner, 9 Dec 2026). */
+function selfCheck(reel: string, why = 'self-check') {
+  const s = settings();
+  if (s.automation?.runner !== 'dashboard' || paused || current || factoryBusy()) return false;
+  const st = readJson<any>(schedFile, {}), last = st.selfCheck?.[reel];
+  if (last && Date.now() - Date.parse(last) < 40 * 60e3) return false;
+  writeJson(schedFile, { ...st, selfCheck: { ...(st.selfCheck ?? {}), [reel]: nowIso() } });
+  startClaude(why).catch((e) => report(`The factory's own check of ${reel} couldn't start: ${(e as Error).message}`));
+  return true;
 }
 
 export function stopRun(reason = 'Stopped from the dashboard.') {
@@ -533,6 +550,9 @@ export function tick() {
       const recentFails = (d: string) => (renderFails.get(d) ?? []).filter((t) => Date.now() - t < 6 * 3600e3).length;
       const q = reels.find((d) => readJson<any>(F('reels', d, 'meta.json'), {}).status === 'render-queued' && recentFails(d) < 2);
       if (q) { startRender(q, 'worker'); return; }
+      // rendered reels waiting at the final check: Claude reviews them (also after a usage limit or a crash)
+      const fc = reels.find((d) => readJson<any>(F('reels', d, 'meta.json'), {}).status === 'needs-final-check');
+      if (fc && selfCheck(fc)) return;
     }
     // 2. the scheduled Claude run
     const want = s.engine?.keepAwake !== false;

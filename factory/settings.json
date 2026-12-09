@@ -132,5 +132,33 @@
       "balcony grill design Ahmedabad flats",
       "window safety grill for high rise apartments India"
     ]
+  },
+  "engine": {
+    "model": "claude-opus-5-5",
+    "effort": "high"
+  },
+  "mainCharacter": {
+    "image": "factory/house/main-character.png",
+    "looks": "young man with a moustache and short wavy hair, dark navy/black checked shirt, khaki trousers, white sneakers",
+    "clips": [
+      "IMG_6570",
+      "IMG_6571",
+      "IMG_6572",
+      "IMG_6573",
+      "IMG_6574",
+      "IMG_6575",
+      "IMG_6576",
+      "IMG_6580",
+      "IMG_6585",
+      "IMG_6587",
+      "IMG_6596",
+      "IMG_6598",
+      "IMG_6599",
+      "IMG_6601",
+      "IMG_6602",
+      "IMG_6611",
+      "IMG_6640"
+    ],
+    "rule": "He is the star of every BTS / clip reel: most shots, the hook, the end shot and every word-behind shot centre on him. Crew (white shirt, white check shirt, camera operators) are B-roll only. Owner, 2026-12-09."
   }
 }

@@ -219,6 +219,14 @@ Copy the LOOK only: never their footage, logos, music, exact words or watermark 
    Instagram reels"): `"captions": "house"` with the template from CLIPS.md "The house edit": three-row captions,
    logo, light leaks / smear / blur-cut, glass cards on the spoken words, callouts, the presenter bubble over b-roll,
    the cream end card. Read `factory/IG-EFFECTS.md` before writing the edit. Other caption styles only on request.
+9. **The factory's own final check** (owner, 9 Dec 2026: "factory should check by itself, fix it, check again, and
+   only then send it to me"). After the final render the reel stops at `needs-final-check` instead of `ready`:
+   machine checks on master.mp4 (1080x1920, 45–60 s, end card, sound, black / frozen frames, letters the person
+   covers from `behind.json`, words repeated from other reels) + contact sheets in `final-check/`. Read
+   `final-check.md`, open every image it lists, write `final-review.json` (verdict pass | fix, every item
+   { ok, note }), run `final-check <id>`. pass → export → ready for the owner's approval. fix → fix edit.json,
+   validate, `continue <id> --pause-after-stills`, style-review.json, `approve-render <id>` → it renders and is
+   checked again. After `settings.selfCheck.maxRounds` (3) it goes to the owner with the open problems listed.
 
 ## 8. Topic research (last30days skill → new topics, switched off)
 New topic ideas from what real buyers said online in the last 30 days. The `last30days` skill is a Claude Code plugin

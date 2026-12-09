@@ -203,12 +203,21 @@ export function ReelPage({ id, go }: { id: string; go: Go }) {
             {r.problems?.length > 0 && <ul className="muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>{r.problems.map((p: string, i: number) => <li key={i}>{p}</li>)}</ul>}
             <p className="dim" style={{ margin: '10px 0 0', fontSize: 12.5 }}>Claude repairs this in the next run. Full log: <span className="mono">factory/reels/{r.id}/run.log</span></p>
           </div>}
+          {r.status === 'needs-final-check' && <div className="card"><h3><I.check /> The factory is checking the final video itself</h3>
+            <p className="dim" style={{ fontSize: 13, margin: 0 }}>Round {r.selfCheck?.rounds ?? 1}. Claude watches the real render like you would, fixes every mistake it finds, renders again and checks again. It comes to you only when it passes.</p>
+            {r.problems?.length > 0 && <ul className="muted" style={{ margin: '8px 0 0', paddingLeft: 18, lineHeight: 1.6 }}>{r.problems.map((p: string, i: number) => <li key={i}>{p}</li>)}</ul>}
+          </div>}
+          {r.status !== 'needs-final-check' && (r.selfCheck?.passed || r.selfCheck?.gaveUp) && <div className={`note${r.selfCheck.gaveUp ? ' warn' : ''}`} style={{ fontSize: 13 }}>
+            <b>{r.selfCheck.passed ? `Passed the factory's own check (${r.selfCheck.rounds} round${r.selfCheck.rounds === 1 ? '' : 's'})` : `The factory could not fix everything in ${r.selfCheck.rounds} rounds. Still open:`}</b>
+            {r.selfCheck.gaveUp && r.selfCheck.open?.length > 0 && <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{r.selfCheck.open.map((p: string, i: number) => <li key={i}>{p}</li>)}</ul>}
+            {r.selfReviews?.some((x: any) => x.verdict === 'fix') && <div style={{ marginTop: 6 }}>Fixed on the way: {r.selfReviews.filter((x: any) => x.verdict === 'fix').flatMap((x: any) => x.fixes).join(' · ')}</div>}
+          </div>}
           {r.warnings?.length > 0 && !['failed', 'invalid'].includes(r.status) && <div className="note" style={{ fontSize: 13 }}><b>Checks passed with notes:</b> {r.warnings.join(' · ')}</div>}
           <div className="card">
             <h3><I.check /> Your decision</h3>
             {!r.files?.instagram && <p className="muted" style={{ margin: '0 0 12px', fontSize: 13.5 }}>There is no finished video yet, so it can't be approved or marked as posted.</p>}
             <div className="row">
-              <button className="btn ok" disabled={!r.files?.instagram || ['approved', 'failed', 'invalid', 'rendering', 'render-queued'].includes(r.status)} onClick={() => setStatus('approved')}><I.check /> Approve</button>
+              <button className="btn ok" disabled={!r.files?.instagram || ['approved', 'failed', 'invalid', 'rendering', 'render-queued', 'needs-final-check'].includes(r.status)} onClick={() => setStatus('approved')}><I.check /> Approve</button>
               <button className="btn" onClick={() => setModal('changes')}><I.edit /> Request changes</button>
               <button className="btn" disabled={!r.files?.instagram || r.status === 'posted'} onClick={async () => { if (await confirm({ title: 'Mark as posted?', text: 'Do this after you have uploaded it to Instagram yourself.', ok: 'Mark as posted' })) setStatus('posted', 'Posted manually'); }}><I.upload /> Mark as posted</button>
               <button className="btn danger" disabled={r.status === 'rejected'} onClick={async () => { if (await confirm({ title: 'Reject this reel?', text: 'It will not be posted. The factory moves on to new reels.', ok: 'Reject', danger: true })) setStatus('rejected'); }}><I.x /> Reject</button>
@@ -997,7 +1006,7 @@ function ClipEditModal({ go, onClose }: { go: Go; onClose: () => void }) {
   const { data: looks } = useApi<any>('/looks');
   const [files, setFiles] = useState<File[]>([]);
   const [title, setTitle] = useState(''); const [note, setNote] = useState('');
-  const [mode, setMode] = useState('music'); const [len, setLen] = useState('15-30'); const [music, setMusic] = useState(''); const [captions, setCaptions] = useState('bold-stroke');
+  const [mode, setMode] = useState('music'); const [len, setLen] = useState('45-60'); const [music, setMusic] = useState(''); const [captions, setCaptions] = useState('bold-stroke');
   const [busy, setBusy] = useState(false); const [prog, setProg] = useState<{ i: number; pct: number } | null>(null);
   const [ownMusic, setOwnMusic] = useState<File | null>(null); const [ownRights, setOwnRights] = useState(false); const musicRef = useRef<HTMLInputElement>(null);
   const ref = useRef<HTMLInputElement>(null); const [over, setOver] = useState(false);
@@ -1042,7 +1051,7 @@ function ClipEditModal({ go, onClose }: { go: Go; onClose: () => void }) {
         </div>}
         <div className="grid g2" style={{ gap: 12 }}>
           <Field label="Name"><input className="input" placeholder="e.g. Balcony install, 3BHK flat" value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
-          <Field label="Length"><select className="select" value={len} onChange={(e) => setLen(e.target.value)}><option value="8-15">8–15 s (punchy)</option><option value="15-30">15–30 s (recommended)</option><option value="30-45">30–45 s</option><option value="45-60">45–60 s</option></select></Field>
+          <Field label="Length"><select className="select" value={len} onChange={(e) => setLen(e.target.value)}><option value="8-15">8–15 s (punchy)</option><option value="15-30">15–30 s</option><option value="30-45">30–45 s</option><option value="45-60">45–60 s (recommended)</option></select></Field>
           <Field label="Style"><select className="select" value={mode} onChange={(e) => setMode(e.target.value)}>
             <option value="music">Music only, cut on the beat (trending)</option><option value="text">Music + text on screen that tells the story</option><option value="voice+music">Voice-over + music (Claude writes it, ElevenLabs speaks it)</option></select></Field>
           <Field label="Music"><select className="select" value={ownMusic ? '__own' : music} onChange={(e) => { if (e.target.value === '__own') { musicRef.current?.click(); return; } setOwnMusic(null); setMusic(e.target.value); }}>

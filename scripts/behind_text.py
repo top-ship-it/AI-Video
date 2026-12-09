@@ -11,6 +11,7 @@ An item with "lines" is a LOCKUP (several sizes / colour roles landing word by w
 pictures): see the lockup section below and factory/CLIPS.md. Gujarati / Devanagari are shaped with HarfBuzz.
 Run with tools/effects-venv (mediapipe, opencv, pillow, numpy)."""
 import json
+import math
 import os
 import subprocess
 import sys
@@ -260,7 +261,9 @@ class Matter:
 # Colour roles stay the same through a whole reel: no = red (the old way, the fear), our = cyan→blue (our way, our
 # numbers), result = yellow→orange (the payoff), plain = white. Small lines (xs/s) are thin, big lines heavy.
 # A line may count up ("count": [0, 3000]), be a picture ("img": "file.png", "w": 0.6) instead of text, and come in
-# "from" left | right | up | down | zoom (default: alternating sides). "front": true draws the whole lockup over the person.
+# "from" left | right | up | down | zoom | drop (default: alternating sides). "front": true draws the whole lockup over the person.
+# drop: the line falls in from above the frame, lands with a squash and a small bounce. "leave": "fall" on the lockup
+# drops every line out through the bottom instead of the sideways smear.
 ROLES = {
     "no": ((255, 78, 66), (206, 8, 8)),
     "our": ((120, 246, 255), (24, 112, 255)),
@@ -270,6 +273,7 @@ ROLES = {
 }
 SIZES = {"xs": 0.062, "s": 0.085, "m": 0.13, "l": 0.185, "xl": 0.25}  # font size as a share of the frame width
 ENTER, LEAVE = 0.24, 0.2
+DROP = 0.3  # seconds a dropped word takes to fall from above the frame
 
 
 def lk_font(text, size, thin, name=None):
@@ -431,14 +435,38 @@ def lk_frame(it, t, W, H, fps):
             sgn = -1 if mode == "up" else 1
             oy = sgn * (1 - e) * 0.12 * H
             blur_y = int(vel * 0.12 * H / fps * 0.9)
+        elif mode == "drop":  # falls from above the frame (gravity), lands with a squash and a little bounce
+            squash = None
+            top = r["y"] + patch.shape[0] + 0.04 * H
+            if age < DROP:
+                q = age / DROP
+                oy = -top * (1 - q * q)
+                blur_y = int(2 * top * q / DROP / fps * 0.5)
+            else:
+                b = age - DROP
+                if b < 0.6:
+                    oy = -0.03 * H * abs(math.sin(b * math.pi / 0.17)) * math.exp(-b * 9)
+                    sq = 0.2 * math.exp(-b * 14) * math.cos(b * 28)
+                    if abs(sq) > 0.004:
+                        squash = (1 + sq * 0.6, 1 - sq)
+            if squash:
+                ph, pw = patch.shape[:2]
+                nw, nh = max(1, int(pw * squash[0])), max(1, int(ph * squash[1]))
+                patch = cv2.resize(patch, (nw, nh), interpolation=cv2.INTER_LINEAR)
+                ox += (pw - nw) / 2
+                oy += ph - nh  # squash onto the line it lands on
         else:  # zoom: pops from small with a little overshoot
             sc = 0.45 + 0.55 * ease_back(p)
         alpha = min(1.0, age / 0.07)
         if left < LEAVE:  # the whole lockup smears out sideways together
             q = 1 - max(0.0, left) / LEAVE
-            ox += q * q * 0.4 * W
-            blur_x = max(blur_x, int(q * 0.12 * W))
-            alpha *= 1 - q
+            if it.get("leave") == "fall":  # every line drops out through the bottom
+                oy += q * q * 0.7 * H
+                blur_y = max(blur_y, int(q * 0.1 * H))
+            else:
+                ox += q * q * 0.4 * W
+                blur_x = max(blur_x, int(q * 0.12 * W))
+                alpha *= 1 - q
         if alpha <= 0.01:
             continue
         img = patch
@@ -486,10 +514,61 @@ def lk_full(it, W, H):
     return out
 
 
+def line_alphas(it, W, H, hw, hh):
+    """Each text line of a word / lockup laid out at cy 0.5, as a half-size alpha mask, with its letter count."""
+    out = []
+    if "lines" in it:
+        for r in lk_layout(dict(it, cy=0.5), W, H):
+            if r["ln"].get("img"):
+                continue
+            can = np.zeros((H, W), np.float32)
+            pa = r["patch"][..., 3]
+            x, y = r["x"], r["y"]
+            x0, y0, x1, y1 = max(0, x), max(0, y), min(W, x + pa.shape[1]), min(H, y + pa.shape[0])
+            if x1 > x0 and y1 > y0:
+                can[y0:y1, x0:x1] = pa[y0 - y:y1 - y, x0 - x:x1 - x]
+            out.append((cv2.resize(can, (hw, hh), interpolation=cv2.INTER_AREA), max(1, len(str(r["ln"]["t"]).replace(" ", "")))))
+    else:
+        A = render_word({**it, "cy": 0.5}, W, H)[..., 3]
+        n = max([len(x.replace(" ", "")) for x in str(it.get("text", "")).split("\n")] or [1])
+        out.append((cv2.resize(A, (hw, hh), interpolation=cv2.INTER_AREA), max(1, n)))
+    return out
+
+
+def letter_hidden(lines, masks, dy, hh):
+    """The most of any one letter the person hides (0..1) with the word moved dy rows from cy 0.5. A whole-word
+    cover of 10% can still swallow one letter (a thin figure standing inside "ACTION" reads "ACT ON"), so the word is
+    cut into letter-wide slices and the worst slice counts."""
+    worst = 0.0
+    for L, n in lines:
+        rows = np.where(L.max(axis=1) > 0.05)[0]
+        cols = np.where(L.max(axis=0) > 0.05)[0]
+        if not len(rows) or not len(cols):
+            continue
+        a, b, x0, x1 = rows.min(), rows.max() + 1, cols.min(), cols.max() + 1
+        if a + dy < 0 or b + dy > hh:
+            return 1.0
+        Lb = L[a:b, x0:x1]
+        cw = max(2, int((x1 - x0) / n * 0.8))
+        k = np.ones(cw, np.float32)
+        winL = np.convolve(Lb.sum(axis=0), k, "valid")
+        ok = winL > 0.25 * winL.max()
+        if not ok.any():
+            continue
+        for mm in masks:
+            winP = np.convolve((Lb * mm[a + dy:b + dy, x0:x1]).sum(axis=0), k, "valid")
+            worst = max(worst, float((winP[ok] / winL[ok]).max()))
+    return worst
+
+
+LETTER_MAX = 0.06  # the person may only graze a letter: the owner reads any bigger bite as a collision ("ACT ON", "SFT")
+
+
 def place(items, src, W, H, matter, dim):
-    """Picks each word's height before rendering: the head should cover part of the word (the look), never so much
-    that the word cannot be read. Samples the person every 0.25 s while the word is up and keeps the height closest
-    to the one asked for where the person covers about 12% of the letters (never over ~30%: still readable). Bright backgrounds get dimmed a bit more."""
+    """Picks each word's height before rendering. The word sits behind the person but every letter must stay readable:
+    samples the person every 0.25 s while the word is up and keeps the height closest to the one asked for where no
+    letter is more than LETTER_MAX hidden (owner feedback 2026-12-09: a head inside ACTION / SET is a mistake, not the
+    look). When no height works the word is drawn in front of the person instead. Bright backgrounds get dimmed a bit more."""
     hw, hh = W // 2, H // 2
     dec = subprocess.run(["ffmpeg", "-v", "error", "-i", src, "-vf", f"fps=4,scale={hw}:{hh}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                          capture_output=True).stdout
@@ -499,7 +578,7 @@ def place(items, src, W, H, matter, dim):
         lock = "lines" in it
         it["_dim"] = float(it.get("dim", max(dim, 0.92) if lock else dim))  # lockups keep the picture bright, like the reference
         idx = [k for k in range(len(frames)) if it.get("at", 0) + 0.15 <= k / 4 < it.get("until", 1e9)] or ([min(len(frames) - 1, int(it.get("at", 0) * 4))] if frames else [])
-        idx = idx[:: max(1, len(idx) // 6)]
+        idx = idx[:: max(1, len(idx) // 10)]
         if not idx:
             continue
         for k in idx:
@@ -507,7 +586,15 @@ def place(items, src, W, H, matter, dim):
                 cache[k] = cv2.resize(matter.raw(frames[k]), (hw, hh))
         masks = [cache[k] for k in idx]
         pref = float(it.get("cy", 0.30))
-        if not it.get("fixed") and max(float(mm.mean()) for mm in masks) > 0.01:
+        lines = line_alphas(it, W, H, hw, hh)
+        person = max(float(mm.mean()) for mm in masks) > 0.01
+        if it.get("fixed") and person:
+            lh = letter_hidden(lines, masks, int(round((pref - 0.5) * hh)), hh)
+            it["_letter"] = round(lh, 2)
+            if lh > LETTER_MAX:  # pinned, but the person would swallow a letter there: search after all
+                print(f"behind_text: cy {pref} hides {lh:.0%} of a letter of {it.get('text') or [l.get('t') for l in it.get('lines', [])]}: moving it", file=sys.stderr)
+                it["fixed"] = False
+        if not it.get("fixed") and person:
             A = cv2.resize(render_word({**it, "cy": 0.5}, W, H)[..., 3], (hw, hh), interpolation=cv2.INTER_AREA)
             rows = np.where(A.max(axis=1) > 0.05)[0]
             r0, r1 = rows.min(), rows.max() + 1
@@ -520,14 +607,19 @@ def place(items, src, W, H, matter, dim):
                     continue
                 cov = float(np.mean([(Aw * mm[r0 + dy:r1 + dy]).sum() / tot for mm in masks]))
                 worst = max((Aw * mm[r0 + dy:r1 + dy]).sum() / tot for mm in masks)
-                # a lockup has several lines, so the head may cover more of it (the reference look) and still read
-                aim, cap = (0.17, 0.38) if lock else (0.12, 0.32)
-                score = abs(cov - aim) * 2 + 1.5 * abs(c - pref) + (3 if worst > cap else 0) + (0.5 if cov < 0.04 else 0)
+                lh = letter_hidden(lines, masks, dy, hh)
+                # clear letters first, then the height asked for; a word touching the person's outline is fine
+                score = 1.5 * abs(c - pref) + (20 if lh > LETTER_MAX else 0) + 6 * lh + 2 * worst
                 if best is None or score < best[0]:
-                    best = (score, round(float(c), 3), cov)
+                    best = (score, round(float(c), 3), cov, lh)
             if best:
                 it["cy"] = best[1]
                 it["_cover"] = round(best[2], 2)
+                it["_letter"] = round(best[3], 2)
+                if best[3] > LETTER_MAX:
+                    it["front"] = True
+                    print(f"behind_text: no height keeps every letter of {it.get('text') or [l.get('t') for l in it.get('lines', [])]} clear "
+                          f"(worst {best[3]:.0%}): drawn in front of the person", file=sys.stderr)
         # a bright wall behind a white or cyan word: dim a little more so the letters stand out
         dy0, dy1 = int(max(0, it["cy"] - 0.12) * hh), int(min(1, it["cy"] + 0.12) * hh)
         lum = float(np.mean([frames[k][dy0:dy1].mean() for k in idx])) / 255
@@ -608,7 +700,8 @@ def main(src, dst, spec_file):
             a = alpha[y0:y1, :, None]
             la = L2[..., 3:4] * fade
             band = band * (1 - la) + L2[..., :3] * la
-            band = band * (1 - a) + person * a
+            if not it.get("front"):
+                band = band * (1 - a) + person * a
             frame[y0:y1] = (np.clip(band, 0, 1) * 255).astype(np.uint8)
         enc.stdin.write(frame.tobytes())
         n += 1
@@ -618,7 +711,7 @@ def main(src, dst, spec_file):
     if enc.returncode != 0 or n == 0:
         sys.exit(f"behind_text: encoding failed ({n} frames)")
     print(json.dumps({"frames": n, "fps": fps, "size": [W, H], "items": len(items),
-                      "placed": [{"text": it.get("text") or " / ".join(str(l.get("t", "img")) for l in it.get("lines", [])), "cy": it.get("cy"), "cover": it.get("_cover"), "dim": it.get("_dim")} for it in items]}))
+                      "placed": [{"text": it.get("text") or " / ".join(str(l.get("t", "img")) for l in it.get("lines", [])), "cy": it.get("cy"), "cover": it.get("_cover"), "letter": it.get("_letter"), "front": bool(it.get("front")), "at": it.get("at"), "until": it.get("until"), "dim": it.get("_dim")} for it in items]}))
 
 if __name__ == "__main__":
     main(*sys.argv[1:4])

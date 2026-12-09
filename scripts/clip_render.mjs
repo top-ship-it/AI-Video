@@ -120,6 +120,7 @@ const HO = typeof E.house === "object" && E.house ? E.house : {};
 const END_CARD = HOUSE && HO.endCard !== false && E.outro !== false;
 const OUTRO_TR = E.outroTransition ?? (END_CARD ? "leak" : "fade");
 let t0 = 0;
+const BEHIND_LOG = []; // per shot: the words behind the person and where they landed (saved as behind.json)
 shots.forEach((s, i) => {
   const ci = clipInfo(s.clip), src = path.join(dir, s.clip);
   const tr = TRANSITIONS[s.transition ?? "cut"] ?? TRANSITIONS.cut;
@@ -163,6 +164,9 @@ shots.forEach((s, i) => {
     fs.writeFileSync(spec, JSON.stringify({ items: s.behind.map((b) => ({ until: s.dur, ...b })), dim: s.behindDim ?? 0.8, preset: DRAFT ? "ultrafast" : "veryfast", crf: DRAFT ? 24 : 14 }));
     const py = path.resolve("tools/effects-venv/Scripts/python.exe");
     const br = spawnSync(py, ["-I", path.resolve("scripts/behind_text.py"), path.resolve(out), path.resolve(tmp), path.resolve(spec)], { encoding: "utf8" });
+    // where every word landed (height, share of a letter the person covers, front or behind): the factory's final check reads it
+    let placed = null; try { placed = JSON.parse((br.stdout || "").trim().split("\n").pop()).placed ?? null; } catch { /* no report */ }
+    BEHIND_LOG.push({ shot: i + 1, ok: br.status === 0 && fs.existsSync(tmp), placed, error: br.status === 0 ? null : (br.stderr || "").trim().split("\n").pop() });
     if (br.status === 0 && fs.existsSync(tmp)) { fs.renameSync(tmp, out); log(`shot ${i + 1}: words behind the person: ${s.behind.map((b) => b.text ?? (b.lines ?? []).map((l) => l.t ?? "picture").join(" ")).join(" / ")}`); }
     else log(`shot ${i + 1}: words-behind failed, shot kept without them (${(br.stderr || "").trim().split("\n").pop()})`);
   }
@@ -372,6 +376,15 @@ for (const b of [].concat(E.bubbles ?? [])) {
   if ((b.ring ?? 5) > 0) hev.push({ type: "ring", a: from, b: to, x: x0, y: y0, d: D, ring: b.ring ?? 5 });
   log(`face bubble: ${clip} from ${inT.toFixed(2)} s, on screen ${from.toFixed(2)}–${to.toFixed(2)} s`);
 }
+// "shade": 0.35 — the older house reels' black gradient over the bottom of the frame (under the captions), off on the end card
+if (+E.shade > 0) {
+  const sh = Math.min(0.7, +E.shade), shPng = path.join(SHOTS, "shade.png"), y0 = (1 - sh).toFixed(3);
+  ff(["-f", "lavfi", "-i", `color=c=black:s=${W}x${H},format=rgba,geq=r=0:g=0:b=0:a='if(lt(Y,H*${y0}),0,235*pow((Y-H*${y0})/(H*${sh}),1.4))'`, "-frames:v", "1", shPng], "shade");
+  const k = parts.length + bubbleIdx++;
+  extraIns.push("-loop", "1", "-t", TOTAL.toFixed(2), "-i", path.resolve(shPng));
+  graph += `;[${prev}][${k}:v]overlay=format=auto:enable='lt(t,${(outroStart ?? TOTAL).toFixed(2)})'[vsh]`;
+  prev = "vsh";
+}
 graph += `;[${prev}]ass=filename='${esc(assFile)}':fontsdir='${esc(FONTS)}'[vass]`;
 prev = "vass";
 if (HOUSE) {
@@ -423,8 +436,12 @@ if (HOUSE) {
   }
   // house titles for music edits (no voice to time the captions): { at, until, lead, hero, tail, script, entry, y }
   // in reel seconds; lead/tail words land one by one (every 0.12 s), the hero 0.15 s after the lead
+  // or { shot: n } (1-based): the title holds that shot, from 0.12 s after it starts ("at" then counts inside the shot)
   for (const T of [].concat(HO.titles ?? [])) {
-    const a = +T.at, b = +(T.until ?? a + 1.6);
+    const S = T.shot ? shots[T.shot - 1] : null;
+    if (T.shot && !S) continue;
+    const a = S ? S.start + 0.12 + (+T.at || 0) : +T.at;
+    const b = S ? (T.until != null ? S.start + +T.until : (shots[T.shot]?.start ?? S.start + S.dur) - 0.08) : +(T.until ?? a + 1.6);
     if (!(b > a)) continue;
     const ws = (s) => String(s ?? "").split(/\s+/).filter(Boolean);
     const lead = ws(T.lead).map((w, k) => ({ w: w.toLowerCase(), t: a + k * 0.12 }));
@@ -555,6 +572,7 @@ const info = { at: new Date().toISOString(), draft: DRAFT, duration: +TOTAL.toFi
   shots: shots.map((s) => ({ clip: s.clip, in: +s.in.toFixed(2), out: +s.out.toFixed(2), speed: s.speed, start: +s.start.toFixed(2), end: +(s.start + s.dur).toFixed(2), transition: s.transition ?? "cut", move: s.move ?? "none", grade: s.grade ?? E.grade ?? "natural" })),
   captions: capStyle, words: words.length, sfx: cues.map(([t, r, , , f]) => ({ t: +t.toFixed(2), role: r, file: f })), music: musicFile, voice: !!voiceFile };
 fs.writeFileSync(path.join(dir, DRAFT ? "render_draft.json" : "render.json"), JSON.stringify(info, null, 1));
+fs.writeFileSync(path.join(dir, DRAFT ? "behind_draft.json" : "behind.json"), JSON.stringify({ at: info.at, shots: BEHIND_LOG }, null, 1));
 
 // ------------------------------------------------------------------ stills for review: the middle of each shot + the outro
 if (STILLS) {
