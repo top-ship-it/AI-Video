@@ -477,7 +477,7 @@ if (HOUSE) {
   }
   if (hev.length) {
     const hs = path.join(SHOTS, "house.json"), hm = path.join(SHOTS, "house.mov");
-    fs.writeFileSync(hs, JSON.stringify({ W, H, fps: FPS, total: TOTAL, theme: HO.theme ?? "mint", accent: HO.accent, logo: path.resolve(settings.logo?.file ?? "factory/brand/logo.png"), events: hev }));
+    fs.writeFileSync(hs, JSON.stringify({ W, H, fps: FPS, total: TOTAL, theme: HO.theme ?? "mint", accent: HO.accent, logo: path.resolve(settings.logo?.file ?? "factory/brand/logo.png"), topInset: Math.min(0.2, +E.letterbox || 0), events: hev })); // the logo sits below the cinema bar
     const py = path.resolve("tools/effects-venv/Scripts/python.exe");
     const r = spawnSync(py, ["-I", path.resolve("scripts/house_overlay.py"), path.resolve(hs), path.resolve(hm)], { encoding: "utf8", maxBuffer: 1 << 26 });
     if (r.status !== 0) throw new Error(`house overlay: ${(r.stderr || "").trim().split("\n").slice(-4).join(" | ")}`);

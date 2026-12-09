@@ -1325,7 +1325,8 @@ function reelStyle(id) {
 }
 /** Frames of a reference video (a reel the owner sent, not a style pack): 1 frame every 2 s, cached. */
 function referenceFrames(id, file) {
-  const out = path.join(reelDir(id), "ref-frames");
+  // cached per reference: a reel whose reference changes must not be measured against the old one
+  const out = path.join(reelDir(id), "ref-frames", path.basename(file).replace(/\.[^.]+$/, "").replace(/[^\w-]+/g, "_"));
   if (!fs.existsSync(out) || !fs.readdirSync(out).length) {
     fs.mkdirSync(out, { recursive: true });
     spawnSync("ffmpeg", ["-v", "error", "-y", "-i", file, "-vf", "fps=0.5,scale=540:-2", "-q:v", "3", path.join(out, "ref_%02d.jpg")]);
@@ -1486,6 +1487,8 @@ function validateClips(id) {
     if (c.at === undefined && c.say === undefined) errors.push(`card ${k + 1}: needs "at" (seconds) or "say" (the spoken word it appears on)`);
   });
   for (const r of repeatedWords(id, e)) errors.push(`on-screen words repeat reel ${r.id}: ${r.shared.join(", ")} (${r.shared.length} of ${screenWords(e).length}). Every reel needs its own words: write fresh ones for this footage`);
+  // the "glitch" cut is a pixel mosaic: more than two read as a broken video (final check, reel H, 2026-12-09)
+  { const g = (e.shots ?? []).filter((x) => x.transition === "glitch").length; if (g > 2) errors.push(`${g} "glitch" transitions: the pixel mosaic reads as a broken video, use at most 2 (whip, slice, flash or an RGB hit instead)`); }
   (e.shots ?? []).forEach((x, k) => { for (const b of [].concat(x.behind ?? [])) if (b.leave === "fall" && !b.front) errors.push(`shot ${k + 1}: "leave": "fall" drops the words down through the person (letters cut on the way out): leave it out (they smear out sideways) or put them in front`); });
   [].concat(e.house?.titles ?? []).forEach((t, k) => {
     if ((typeof t.at !== "number" && !t.shot) || !t.hero) errors.push(`house title ${k + 1}: needs "at" (reel seconds) or "shot" (1-based shot it holds), and "hero" (the big word)`);

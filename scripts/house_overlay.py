@@ -358,7 +358,8 @@ def draw_logo(frame, ev, t):
     box = ev["_img"]
     a, b = float(ev["a"]), float(ev["b"])
     al = clamp((t - a) * FPS / 3) * clamp((b - t) * FPS / 3)
-    paste(frame, box, W - W * 0.03 - box.width, H * 0.012, al)
+    # under a cinema bar ("letterbox" in the edit) the logo moves down below the bar instead of being covered
+    paste(frame, box, W - W * 0.03 - box.width, H * (0.012 + float(spec.get("topInset", 0) or 0)), al)
 
 
 # ------------------------------------------------------------------ face bubble ring
