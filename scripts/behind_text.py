@@ -272,7 +272,9 @@ SIZES = {"xs": 0.062, "s": 0.085, "m": 0.13, "l": 0.185, "xl": 0.25}  # font siz
 ENTER, LEAVE = 0.24, 0.2
 
 
-def lk_font(text, size, thin):
+def lk_font(text, size, thin, name=None):
+    if name and str(name).lower() in FONT_FILES and not any("ऀ" <= ch <= "෿" for ch in text):  # a chosen Latin font (serif, anton …)
+        return ImageFont.truetype(os.path.join(FONTS, FONT_FILES[str(name).lower()]), size)
     if any("ऀ" <= ch <= "෿" for ch in text):
         fp, fi, _ = indic_face("thin" if thin else "heavy")
         return ImageFont.truetype(fp, size, index=fi)
@@ -293,7 +295,7 @@ def lk_text(ln, text, size, W):
         a = np.pad(sm, pad).astype(np.float32) / 255.0
         h, w = a.shape
     else:
-        font = lk_font(text, size, thin)
+        font = lk_font(text, size, thin, ln.get("font"))
         l, t, r, b = font.getbbox(text)
         w, h = r - l + 2 * pad, b - t + 2 * pad
         m = Image.new("L", (w, h), 0)
@@ -334,7 +336,7 @@ def count_text(ln, v):
 def lk_size(ln, text, W):
     size = int(W * SIZES.get(ln.get("size", "m"), 0.13) * float(ln.get("scale", 1)))
     thin = ln.get("weight") == "thin" or (ln.get("size", "m") in ("xs", "s") and ln.get("weight") != "bold")
-    wid = (lambda sz: shaped(text, sz, "thin" if thin else "heavy")[0].shape[1]) if is_indic(text) else (lambda sz: (lambda b: b[2] - b[0])(lk_font(text, sz, thin).getbbox(text)))
+    wid = (lambda sz: shaped(text, sz, "thin" if thin else "heavy")[0].shape[1]) if is_indic(text) else (lambda sz: (lambda b: b[2] - b[0])(lk_font(text, sz, thin, ln.get("font")).getbbox(text)))
     while size > 24 and wid(size) > W * float(ln.get("maxw", 0.94)):
         size -= 4
     return size

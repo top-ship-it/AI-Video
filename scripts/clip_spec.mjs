@@ -10,6 +10,8 @@ export const GRADES = {
   muted: "eq=saturation=0.6:contrast=1.05",
   fresh: "eq=saturation=1.2:brightness=0.04:contrast=1.04",
   sunset: "colorbalance=rs=.08:bs=-.05:rm=.1:gm=.02:bm=-.1:rh=.05,eq=saturation=1.3",
+  // the account's own reels (factory/house/refs): bright, soft daylight, low saturation
+  airy: "eq=brightness=0.08:contrast=0.97:saturation=1.02:gamma=1.06",
   mono: "hue=s=0,eq=contrast=1.15",
   noir: "hue=s=0,eq=contrast=1.4:brightness=-0.04,vignette=PI/4",
 };
@@ -22,6 +24,9 @@ export const TRANSITIONS = {
   // the Top Grills house cuts (factory/IG-EFFECTS.md): hard cuts dressed by the overlay (leak = warm light-leak wash,
   // leak-long = magenta edge, yellow from below, peach wash) or by blur on both sides of the cut (smear = directional
   // motion blur, smear-v = vertical, blur-cut = defocus out and back in)
+  // more editor cuts from the BTS references: slice panels, radial wipe, fade through grey, squeeze, circle crop
+  slice: ["hlslice", 0.3, "whoosh"], "slice-v": ["vuslice", 0.3, "whoosh"], radial: ["radial", 0.3, "whoosh"], "gray-fade": ["fadegrays", 0.4, null],
+  squeeze: ["squeezeh", 0.25, "whoosh"], circle: ["circlecrop", 0.35, "swoosh"], wipe: ["wipeleft", 0.2, "whoosh"], diagonal: ["diagtl", 0.3, "swoosh"],
   leak: [null, 0, "swoosh"], "leak-long": [null, 0, "swoosh"], smear: [null, 0, "whoosh"], "smear-v": [null, 0, "whoosh"], "blur-cut": [null, 0, "whoosh"],
 };
 export const CAPTION_STYLES = ["bold-stroke", "clean", "boxed", "giant", "word", "house", "none"];
@@ -29,3 +34,14 @@ export const SFX_ROLES = ["impact", "hit", "sub", "reverse", "riser", "whoosh", 
 export const TEXT_STYLES = ["title", "label", "number"];
 export const RAMPS = ["slow-end", "slow-start"];
 export const FITS = ["crop", "blur"];
+
+// BTS effects from the reference reels (scripts/bts_fx.py, reference/BTS_STYLE_GUIDE.md)
+export const LAYOUTS = ["panels", "grid", "collage", "card"];
+export const SHOT_FX = ["rec", "neon", "iris-in", "iris-out", "bw-pop", "rgb", "burst", "zoom-in", "zoom-out", "spin-in", "spin-out", "freeze", "words", "grain"];
+/** A layout shot ({ layout: { kind, items: [{ clip, in, speed, at, text … }] }, dur }) plays its first item's clip
+ *  as far as the timeline is concerned: clip / in / out are filled from it so timing, beat-sync and checks work. */
+export function expandLayout(s) {
+  if (!s || !s.layout || !Array.isArray(s.layout.items) || !s.layout.items.length) return s;
+  const it = s.layout.items[0], dur = +s.dur || 2, sp = +(it.speed ?? 1) || 1;
+  return { ...s, clip: it.clip, in: +it.in || 0, out: (+it.in || 0) + dur * sp, speed: sp };
+}

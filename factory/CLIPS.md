@@ -84,6 +84,31 @@ node factory/run.mjs clips-new --from <folder of clips> --title "Install day" --
 }
 ```
 
+### BTS effects (reference/BTS_STYLE_GUIDE.md, drawn by scripts/bts_fx.py)
+
+A plain cut-after-cut edit looks flat next to the reference BTS reels. Use 6+ of these per BTS reel, never the same
+one twice in a row. All times are seconds inside the shot. Slow-ish: ~10–20 s of render per 1 s of shot.
+
+```jsonc
+// LAYOUT shot: several clips in one frame (replaces "clip/in/out"; "dur" = shot length, beat-snapped)
+{ "layout": { "kind": "panels",            // panels: one band per clip, sliding in (B&W "Behind / The / Scenes",
+                                           //   CAMERA / ROLLING / ACTION slates) · grid: 2-col rounded cards popping in
+                                           //   (≤6) · collage: item 1 full-frame dimmed ("dim": 0.6), the rest as bordered
+                                           //   tilted prints · card: the frame shrinks to a rounded card + "label"
+    "bg": "#000", "items": [{ "clip": "clips/02-6504.mov", "in": 2, "speed": 1, "grade": "mono", "at": 0,
+                              "text": "Behind", "font": "playfair", "size": 0.16, "color": "#FFF", "track": 8 }] },
+  "dur": 2.4 }
+// fonts: playfair serif anton bebas poppins montserrat caveat mono. card: "shrinkAt", "label", "labelColor".
+// PER-SHOT EFFECTS on any shot: "fx": [{ "type": ..., "at", "until" }]
+//   rec (viewfinder corners, REC dot, timecode) · neon ("box": [x0,y0,x1,y1], "color", "sweep") · iris-in / iris-out
+//   ("dur") · bw-pop (B&W until "pop", then a flash to colour) · rgb (split + shake hit) · burst (light reveal)
+//   zoom-in / zoom-out / spin-in / spin-out ("dur", "amount") · freeze ("hold", "tag", "name", "x", "y", "color")
+//   words ("items": [{ "t", "at", "until", "x", "y", "size", "font", "color" }]) · grain ("amount")
+// REEL: "letterbox": 0.06 (cinema bars, off on the end card) · "grain": 0–30
+```
+
+More transitions: slice slice-v radial gray-fade squeeze circle wipe diagonal (plus the house smear / blur-cut / leak).
+
 Sound is designed automatically: music (ducked under a voice), the voice with the mic polish, the clips' own sound,
 a sound on each transition (whoosh, impact on a flash …), a hit and sub on the hook, the `big` moment layers, `sfx`
 per shot, a shine on the outro; everything normalised to -14 LUFS.

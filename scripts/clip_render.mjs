@@ -36,7 +36,7 @@ function ff(args, what) {
 }
 const probeDur = (f) => +spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f], { encoding: "utf8" }).stdout.trim() || 0;
 
-import { GRADES, TRANSITIONS } from "./clip_spec.mjs";
+import { GRADES, TRANSITIONS, expandLayout } from "./clip_spec.mjs";
 
 const ACCENT = (E.accent ?? facts.brand?.accent ?? "#F5B83D").replace("#", "");
 const assColor = (hex, a = 0) => `&H${a.toString(16).padStart(2, "0").toUpperCase()}${hex.slice(4, 6)}${hex.slice(2, 4)}${hex.slice(0, 2)}`.toUpperCase();
@@ -44,14 +44,15 @@ const assColor = (hex, a = 0) => `&H${a.toString(16).padStart(2, "0").toUpperCas
 // ------------------------------------------------------------------ the timeline
 const clipInfo = (f) => A.clips.find((c) => c.file === f) ?? { duration: probeDur(path.join(dir, f)) };
 let shots = [];
-for (const s of E.shots) {
+for (const s0 of E.shots) {
+  const s = expandLayout(s0);
   const ci = clipInfo(s.clip);
   const inT = Math.max(0, +s.in || 0), outT = Math.min(ci.duration || 1e9, +s.out || inT + 1.5);
   const speed = Math.max(0.4, Math.min(3, +s.speed || 1));
   if (s.ramp === "slow-end" || s.ramp === "slow-start") { // an editor's speed ramp: one part at normal speed, the other slowed down
     const cut = s.ramp === "slow-end" ? inT + (outT - inT) * 0.55 : inT + (outT - inT) * 0.4;
     const a = { ...s, in: inT, out: cut, speed: s.ramp === "slow-end" ? speed : 0.45, ramp: null };
-    const b = { ...s, in: cut, out: outT, speed: s.ramp === "slow-end" ? 0.45 : speed, ramp: null, transition: "cut", text: null, sfx: [], big: false };
+    const b = { ...s, in: cut, out: outT, speed: s.ramp === "slow-end" ? 0.45 : speed, ramp: null, transition: "cut", text: null, sfx: [], big: false, fx: null, layout: null, behind: null };
     shots.push(a, b);
   } else shots.push({ ...s, in: inT, out: outT, speed });
 }
@@ -64,16 +65,18 @@ const musicStart = +E.musicStart || 0;
 const bpm = E.bpm ?? track?.sound?.bpm ?? null, phase = (track?.sound?.beatPhase ?? 0) - musicStart;
 const beatLen = bpm ? 60 / bpm : null;
 if (beatLen && E.beatSync !== false) {
-  const unit = beatLen * (E.cutEvery === "half" ? 0.5 : E.cutEvery === "2" ? 2 : 1);
+  // a shot's own "cutEvery" overrides the reel's (a flash-cut intro on half beats inside a 2-beat edit)
+  const unitOf = (c) => beatLen * (c === "half" ? 0.5 : c === "2" ? 2 : 1);
   let t = 0;
   shots.forEach((s, i) => {
+    const unit = unitOf(s.cutEvery ?? E.cutEvery), minLen = Math.min(0.35, unit * 0.9);
     const tr = TRANSITIONS[s.transition ?? "cut"] ?? TRANSITIONS.cut;
     const start = t - (i ? tr[1] : 0);
     const want = start + s.dur, k = Math.round((want - phase) / unit);
     let end = phase + k * unit;
-    if (end - start < 0.35) end += unit;
+    if (end - start < minLen) end += unit;
     if (end > start + ((clipInfo(s.clip).duration || 1e9) - s.in) / s.speed) end -= unit;
-    if (end - start >= 0.35) { s.dur = end - start; s.out = s.in + s.dur * s.speed; }
+    if (end - start >= minLen) { s.dur = end - start; s.out = s.in + s.dur * s.speed; }
     t = start + s.dur;
   });
 }
@@ -139,6 +142,19 @@ shots.forEach((s, i) => {
     "-c:v", "libx264", "-preset", DRAFT ? "ultrafast" : "veryfast", "-crf", DRAFT ? "24" : "14", "-r", String(FPS), path.resolve(out)], { cwd: SHOTS, encoding: "utf8" });
   if (r.status !== 0) throw new Error(`shot ${i + 1} (${s.clip} ${s.in}-${s.out}s): ${(r.stderr || "").trim().split("\n").slice(-2).join(" | ") || `ffmpeg crashed (exit ${r.status ?? r.signal})`}`);
   s.file = out;
+  // BTS layouts (reference/BTS_STYLE_GUIDE.md): several clips in one frame — panels, a 2x2 grid, a scrapbook
+  // collage, or the frame shrinking into a card — drawn by scripts/bts_fx.py in place of the plain shot
+  const btsFx = (extra, what) => {
+    const spec = path.join(SHOTS, `fx_${i + 1}.json`), tmp = out.replace(/\.mp4$/, "_fx.mp4");
+    fs.writeFileSync(spec, JSON.stringify({ W, H, fps: FPS, dur: +s.dur.toFixed(3), preset: DRAFT ? "ultrafast" : "veryfast", crf: DRAFT ? 24 : 15, ...extra }));
+    const r = spawnSync(path.resolve("tools/effects-venv/Scripts/python.exe"), ["-I", path.resolve("scripts/bts_fx.py"), path.resolve(spec), path.resolve(tmp)], { encoding: "utf8", maxBuffer: 1 << 26 });
+    if (r.status === 0 && fs.existsSync(tmp)) { fs.renameSync(tmp, out); log(`shot ${i + 1}: ${what}`); }
+    else throw new Error(`shot ${i + 1}: ${what} failed: ${(r.stderr || "").trim().split("\n").slice(-3).join(" | ")}`);
+  };
+  if (s.layout) {
+    const items = s.layout.items.map((it) => ({ ...it, src: path.resolve(dir, it.clip), vf: GRADES[it.grade ?? s.grade ?? E.grade ?? "natural"] ?? GRADES.natural }));
+    btsFx({ layout: { ...s.layout, items }, fx: [] }, `${s.layout.kind} layout (${items.length} clips)`);
+  }
   // giant words BEHIND the person (the trending "text behind subject" edit): scripts/behind_text.py cuts the person
   // out with a segmentation mask and puts them back in front of the word. "behind": [{text, at, until, color, cy,
   // font, style, sub}] with at/until in seconds inside this shot as it plays in the reel.
@@ -150,6 +166,8 @@ shots.forEach((s, i) => {
     if (br.status === 0 && fs.existsSync(tmp)) { fs.renameSync(tmp, out); log(`shot ${i + 1}: words behind the person: ${s.behind.map((b) => b.text ?? (b.lines ?? []).map((l) => l.t ?? "picture").join(" ")).join(" / ")}`); }
     else log(`shot ${i + 1}: words-behind failed, shot kept without them (${(br.stderr || "").trim().split("\n").pop()})`);
   }
+  // per-shot BTS effects: REC viewfinder, neon frame, iris, B&W→colour pop, RGB shake, light burst, zoom/spin, freeze tag, words
+  if (Array.isArray(s.fx) && s.fx.length) btsFx({ base: path.resolve(out), fx: s.fx }, `effects ${s.fx.map((f) => f.type).join(", ")}`);
   // the clip's own sound (natural sound: drilling, tools, voices) at the editor's level
   if ((s.keepAudio ?? E.keepAudio ?? 0) > 0 && ci.audio !== false) {
     const tempo = [];
@@ -403,6 +421,18 @@ if (HOUSE) {
         script: sc ? { text: sc.text, t: ph[h2].end + 0.12 } : null });
     });
   }
+  // house titles for music edits (no voice to time the captions): { at, until, lead, hero, tail, script, entry, y }
+  // in reel seconds; lead/tail words land one by one (every 0.12 s), the hero 0.15 s after the lead
+  for (const T of [].concat(HO.titles ?? [])) {
+    const a = +T.at, b = +(T.until ?? a + 1.6);
+    if (!(b > a)) continue;
+    const ws = (s) => String(s ?? "").split(/\s+/).filter(Boolean);
+    const lead = ws(T.lead).map((w, k) => ({ w: w.toLowerCase(), t: a + k * 0.12 }));
+    const ht = a + lead.length * 0.12 + (lead.length ? 0.15 : 0);
+    const tail = ws(T.tail).map((w, k) => ({ w: w.toLowerCase(), t: ht + 0.35 + k * 0.12 }));
+    hev.push({ type: "cap", a: a - 0.03, b, fade: true, y: T.y ?? E.captionY ?? 0.66, entry: T.entry ?? HO.entry ?? "wipe",
+      lead, hero: { text: String(T.hero ?? ""), t: ht }, tail, script: T.script ? { text: T.script, t: ht + 0.3 } : null });
+  }
   // glass cards (reel times or spoken words): { kind: checklist|stepper|equation|status, title, at, until, items }
   const cards = [].concat(E.cards ?? []).map((c) => ({ ...c, a: when(c.at ?? c.say, 0) })).filter((c) => c.a !== null).sort((x, y) => x.a - y.a);
   cards.forEach((c, j) => {
@@ -441,6 +471,13 @@ if (HOUSE) {
     const n = (ty) => hev.filter((e) => e.type === ty).length;
     log(`house: ${n("cap")} captions, ${n("word")} b-roll words, ${n("card")} cards, ${n("callout")} callouts, ${n("leak")} light leaks, ${n("ring")} bubbles${n("end") ? ", end card" : ""}${n("logo") ? ", logo" : ""}`);
   }
+}
+// reel-level film look: "letterbox": 0.1 (bar height as a share of the frame, off on the end card) and "grain": 0–30
+{
+  const lbEnd = outroStart ?? TOTAL;
+  const lb = +E.letterbox || 0, gr = Math.min(30, +E.grain || 0);
+  if (lb > 0) { const bh = Math.round(H * Math.min(0.2, lb)); graph += `;[${prev}]drawbox=x=0:y=0:w=iw:h=${bh}:color=black:t=fill:enable='lt(t,${lbEnd.toFixed(2)})',drawbox=x=0:y=ih-${bh}:w=iw:h=${bh}:color=black:t=fill:enable='lt(t,${lbEnd.toFixed(2)})'[vlb]`; prev = "vlb"; }
+  if (gr > 0) { graph += `;[${prev}]noise=alls=${gr}:allf=t,format=yuv420p[vgr]`; prev = "vgr"; }
 }
 graph += `;[${prev}]null[vout]`;
 

@@ -517,6 +517,9 @@ function logoOverlay(id) {
   const L = { enabled: true, file: "factory/brand/logo.png", corner: "top-right", height: 150, margin: 44, top: 70, opacity: 1, hideOnOutro: true, backdrop: false, shadow: true, ...(settings().logo ?? {}) };
   const file = path.resolve(ROOT, L.file);
   if (!L.enabled || !fs.existsSync(file)) return null;
+  // a house clip edit draws its own lion + wordmark top-right (scripts/house_overlay.py): never a second logo
+  const ed = readJson(path.join(reelDir(id), "edit.json"), null);
+  if (ed && (ed.captions === "house" || ed.house) && ed.house?.logo !== false) return null;
   const x = L.corner === "top-left" ? `${L.margin}` : `W-w-${L.margin}`;
   let until = null;
   if (L.hideOnOutro) { // the outro already shows the big logo
@@ -1168,8 +1171,23 @@ function validateClips(id) {
   if (!e) return { errors: ["edit.json is missing or not valid JSON"], warnings, shots: 0, seconds: 0 };
   const a = readJson(path.join(dir, "analysis.json"), { clips: [] });
   const qc = readJson(path.join(dir, "meta.json"), {}).flow ? readJson(qcFile(id), null) : null;
-  const shots = Array.isArray(e.shots) ? e.shots : [];
+  const shots = (Array.isArray(e.shots) ? e.shots : []).map(CLIP.expandLayout);
   if (shots.length < 3) errors.push("the edit needs at least 3 shots");
+  // BTS layouts (panels / grid / collage / card) and per-shot effects (scripts/bts_fx.py)
+  shots.forEach((x, i) => {
+    const n = `shot ${i + 1}`;
+    if (x.layout) {
+      if (!CLIP.LAYOUTS.includes(x.layout.kind)) errors.push(`${n}: layout kind must be ${CLIP.LAYOUTS.join(", ")}`);
+      (x.layout.items ?? []).forEach((it, k) => {
+        const c = a.clips.find((q) => q.file === it.clip);
+        if (!c) errors.push(`${n}: layout item ${k + 1} clip "${it.clip}" is not one of the uploaded clips`);
+        else if ((+it.in || 0) + (+x.dur || 2) * (+(it.speed ?? 1) || 1) - (+it.at || 0) * (+(it.speed ?? 1) || 1) > c.duration + 0.05) errors.push(`${n}: layout item ${k + 1} runs past the end of ${it.clip}`);
+        if (it.grade && !(it.grade in CLIP.GRADES)) errors.push(`${n}: layout item ${k + 1} unknown grade "${it.grade}"`);
+      });
+      if (x.layout.kind === "grid" && (x.layout.items ?? []).length > 6) errors.push(`${n}: a grid holds 2–6 clips`);
+    }
+    for (const f of [].concat(x.fx ?? [])) if (!CLIP.SHOT_FX.includes(f?.type)) errors.push(`${n}: unknown effect "${f?.type}" (use: ${CLIP.SHOT_FX.join(", ")})`);
+  });
   if (e.mode && !["music", "voice", "voice+music", "text"].includes(e.mode)) errors.push('mode must be "music", "voice", "voice+music" or "text"');
   if (e.captions && !CLIP.CAPTION_STYLES.includes(e.captions)) errors.push(`unknown captions "${e.captions}" (use: ${CLIP.CAPTION_STYLES.join(", ")})`);
   if (e.music && !fs.existsSync(path.join(ROOT, e.music))) errors.push(`music file ${e.music} does not exist (use a file from factory/music/library.json)`);
@@ -1217,6 +1235,11 @@ function validateClips(id) {
     if (!Array.isArray(c.items) || !c.items.length) errors.push(`card ${k + 1}: needs items`);
     if (c.kind === "stepper" && (c.items?.length ?? 0) > 5) errors.push(`card ${k + 1}: a stepper holds 3–5 steps`);
     if (c.at === undefined && c.say === undefined) errors.push(`card ${k + 1}: needs "at" (seconds) or "say" (the spoken word it appears on)`);
+  });
+  [].concat(e.house?.titles ?? []).forEach((t, k) => {
+    if (typeof t.at !== "number" || !t.hero) errors.push(`house title ${k + 1}: needs "at" (reel seconds) and "hero" (the big word)`);
+    if (t.entry && !["wipe", "letters", "pop", "slide"].includes(t.entry)) errors.push(`house title ${k + 1}: entry must be wipe, letters, pop or slide`);
+    if (String(t.hero ?? "").length > 14) warnings.push(`house title ${k + 1}: hero "${t.hero}" is long; the big word fits ~12 letters`);
   });
   (e.bubbles ?? []).forEach((b, k) => {
     if (!a.clips.some((c) => c.file === b.clip)) errors.push(`bubble ${k + 1}: clip "${b.clip}" is not one of the uploaded clips`);
