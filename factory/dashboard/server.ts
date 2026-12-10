@@ -107,14 +107,14 @@ function flowSummary(d: string) {
 //     the factory's own signed-in Chrome; one reel at a time;
 //  2. flow-inbox picks up Flow downloads from the Downloads folder (clips made by hand) and names them by shot;
 // when every shot has a clip the reel is clips-uploaded and Claude checks the takes, edits and renders it.
-let flowRobotProc: ReturnType<typeof Bun.spawn> | null = null, flowTickBusy = false;
+let flowRobotProc: ReturnType<typeof Bun.spawn> | null = null, flowLoginProc: ReturnType<typeof Bun.spawn> | null = null, flowTickBusy = false;
 async function flowTick() {
   if (flowTickBusy) return; flowTickBusy = true;
   try {
     const s = readJson<any>(F('settings.json'), {});
     const waiting = fs.readdirSync(F('reels')).filter((id) => { const m = readJson<any>(F('reels', id, 'meta.json'), {}); return m.flow && m.status === 'uploading'; });
     if (!waiting.length) return;
-    if (s.flowRobot?.enabled && !flowRobotProc) {
+    if (s.flowRobot?.enabled && !flowRobotProc && !flowLoginProc) { // never while the sign-in window is open (same Chrome profile)
       const id = waiting.find((x) => { const st = readJson<any>(F('reels', x, 'flow.json'), {}).robot?.state; return st !== 'stopped' && st !== 'done'; });
       if (id) {
         flowRobotProc = Bun.spawn(['node', 'factory/flow-robot.mjs', 'make', id], { cwd: ROOT, stdout: 'ignore', stderr: 'pipe' });
@@ -590,6 +590,25 @@ async function api(req: Request, url: URL): Promise<Response> {
       } catch (e) { console.error(`flow-auto ${id}: ${(e as Error).message}`); }
     }).catch(() => {});
     return json({ ok: true, started: true });
+  }
+  // Google Flow sign-in for the robot: the sign-in window opens on THIS computer, in the robot's own Chrome profile;
+  // the owner types the password into Google's own page (the dashboard never sees it)
+  if (p === '/flow/account' && m === 'GET') {
+    const st = readJson<any>(F('runs', 'flow-robot', 'login.json'), {});
+    return json({ ...st, loginOpen: !!flowLoginProc, robotBusy: !!flowRobotProc });
+  }
+  if (p === '/flow/account/check' && m === 'POST') {
+    if (flowLoginProc) return bad('the sign-in window is still open: finish signing in and close it');
+    if (flowRobotProc) return json({ ...readJson<any>(F('runs', 'flow-robot', 'login.json'), {}), robotBusy: true });
+    const r = Bun.spawnSync(['node', 'factory/flow-robot.mjs', 'status'], { cwd: ROOT, timeout: 90000 });
+    try { return json(JSON.parse(r.stdout.toString())); } catch { return bad(`could not check Flow: ${r.stderr.toString().trim().split('\n').pop() || 'no answer'}`, 500); }
+  }
+  if (p === '/flow/login' && m === 'POST') {
+    if (flowLoginProc) return bad('the sign-in window is already open');
+    if (flowRobotProc) return bad('the Flow robot is making clips right now: sign in when it is done');
+    flowLoginProc = Bun.spawn(['node', 'factory/flow-robot.mjs', 'login'], { cwd: ROOT, stdout: 'ignore', stderr: 'ignore' });
+    flowLoginProc.exited.then(() => { flowLoginProc = null; }).catch(() => { flowLoginProc = null; });
+    return json({ ok: true });
   }
   // the Flow robot stopped (sign-in, captcha, credit cap, Flow error): "Try again" clears the stop; flowTick restarts it
   mm = p.match(/^\/reels\/([a-z0-9-]+)\/flow\/robot$/);

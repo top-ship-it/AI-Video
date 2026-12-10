@@ -7,6 +7,7 @@
 //
 //   node factory/flow-robot.mjs login            open the robot's Chrome on Flow; sign in, then close the window
 //   node factory/flow-robot.mjs inspect [--new]  save a screenshot + page map of Flow (for fixing the robot's steps)
+//   node factory/flow-robot.mjs status           check the sign-in, write factory/runs/flow-robot/login.json
 //   node factory/flow-robot.mjs make <reel>      make every missing shot's takes (the dashboard runs this by itself)
 
 import fs from "node:fs";
@@ -53,15 +54,62 @@ export async function signedIn(page) {
   return !(await page.getByRole("button", { name: /create with google flow|sign in/i }).first().isVisible().catch(() => false));
 }
 
+// Sign-in status for the dashboard: factory/runs/flow-robot/login.json (local only, gitignored)
+export const STATUS_FILE = path.join(OUT, "login.json");
+/** "Google Account: Name (mail@x.com), Google membership" → { name, email } from Flow's account button. */
+export function accountFrom(label) {
+  const m = String(label ?? "").match(/^Google Account:\s*(.+?)\s*\(([^)]+)\)/);
+  return m ? { name: m[1], email: m[2] } : null;
+}
+export async function saveStatus(page, extra = {}) {
+  const ok = await signedIn(page);
+  const label = ok ? await page.getByRole("button", { name: /^Google Account:/ }).first().getAttribute("aria-label").catch(() => null) : null;
+  const st = { signedIn: ok, account: accountFrom(label), checkedAt: new Date().toISOString(), ...extra };
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(STATUS_FILE, JSON.stringify(st, null, 2));
+  return st;
+}
+
+/** Closes the robot's own Chrome if the robot started it (debugging port open); the owner's Chrome is never touched. */
+async function closeRobotChrome() {
+  const b = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch(() => null);
+  if (!b) return;
+  const s = await b.newBrowserCDPSession().catch(() => null);
+  await s?.send("Browser.close").catch(() => {});
+  for (let i = 0; i < 20 && await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).then((x) => { x.close(); return true; }).catch(() => false); i++) await sleep(500);
+  await sleep(1500);
+}
+
+/** Opens Flow, checks the sign-in, writes login.json and leaves the robot's Chrome as it found it. */
+async function status() {
+  const { browser, page, proc } = await openFlow();
+  await sleep(2500);
+  const st = await saveStatus(page);
+  if (proc) { await browser.newBrowserCDPSession().then((s) => s.send("Browser.close")).catch(() => {}); }
+  await browser.close().catch(() => {});
+  return st;
+}
+
 async function login() {
   console.log("The robot's own Chrome is opening on Google Flow. Sign in with the Google account that has your Flow\ncredits (press 'Create with Google Flow'), wait for Flow's projects page, then close that Chrome window.");
+  await closeRobotChrome();
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(STATUS_FILE, JSON.stringify({ ...(fs.existsSync(STATUS_FILE) ? JSON.parse(fs.readFileSync(STATUS_FILE, "utf8")) : {}), loginOpenSince: new Date().toISOString() }, null, 2));
   const proc = startChrome({ debug: false });
   await new Promise((r) => proc.on("exit", r));
-  const { browser, page, proc: p2 } = await openFlow();
-  const ok = await signedIn(page);
-  await browser.close().catch(() => {}); p2?.kill();
-  console.log(ok ? "Signed in: the robot can use Flow now." : "Not signed in yet: run login again.");
-  process.exit(ok ? 0 : 1);
+  // Chrome may hand the window to a copy already running with this profile: wait until the profile is free
+  for (let i = 0; i < 3600 && await profileInUse(); i++) await sleep(2000);
+  const st = await status();
+  console.log(st.signedIn ? `Signed in${st.account ? ` as ${st.account.email}` : ""}: the robot can use Flow now.` : "Not signed in yet: run login again.");
+  process.exit(st.signedIn ? 0 : 1);
+}
+
+/** Is a Chrome window open on the robot's profile (e.g. the sign-in window)? Chrome's lock file says so. */
+async function profileInUse() {
+  if (process.platform !== "win32") return fs.existsSync(path.join(PROFILE, "SingletonLock"));
+  const lock = path.join(PROFILE, "lockfile");
+  if (!fs.existsSync(lock)) return false;
+  try { fs.rmSync(lock); return false; } catch { return true; } // Chrome holds it open while it runs
 }
 
 async function inspect() {
@@ -175,7 +223,8 @@ export async function make(id, opts = {}) {
   try {
     await sleep(3000);
     const who = needsOwner(page.url(), await page.locator("body").innerText().catch(() => ""));
-    if (who || !(await signedIn(page))) throw new OwnerNeeded(who ?? "Google wants you to sign in again");
+    const st0 = await saveStatus(page).catch(() => ({ signedIn: false }));
+    if (who || !st0.signedIn) throw new OwnerNeeded(who ?? "Google wants you to sign in again (dashboard: API keys → Google Flow → Sign in)");
     // one Flow project per reel
     if (r.project) await page.goto(r.project, { waitUntil: "domcontentloaded" });
     else {
@@ -286,10 +335,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : undefined; };
   if (cmd === "login") await login();
   else if (cmd === "inspect") await inspect();
+  else if (cmd === "status") { try { console.log(JSON.stringify(await status())); process.exit(0); } catch (e) { console.error(`flow-robot: ${e.message}`); process.exit(1); } }
   else if (cmd === "make") {
     const o = {}; if (arg("takes")) o.takes = Number(arg("takes")); if (arg("shots")) o.shots = arg("shots").split(",").map(Number); if (arg("max-credits")) o.maxCreditsPerReel = Number(arg("max-credits"));
     try { console.log(JSON.stringify(await make(process.argv[3], o))); process.exit(0); }
     catch (e) { console.error(`flow-robot: ${e.message}`); process.exit(1); }
   }
-  else { console.log("usage: node factory/flow-robot.mjs login | inspect [--new] | make <reel> [--takes N] [--shots 1,2] [--max-credits N]"); process.exit(1); }
+  else { console.log("usage: node factory/flow-robot.mjs login | status | inspect [--new] | make <reel> [--takes N] [--shots 1,2] [--max-credits N]"); process.exit(1); }
 }

@@ -108,7 +108,8 @@ so these designs are now refused before a credit is spent:
 
 ### 3d. How the clips are made: automatically and free (10 Dec 2026)
 - **Flow robot** (`factory/flow-robot.mjs`, settings `flowRobot`): Google has no Flow API, so the factory drives the
-  Flow website in its OWN Chrome (profile `factory/.flow-chrome`, signed in once with `node factory/flow-robot.mjs
+  Flow website in its OWN Chrome (profile `factory/.flow-chrome`, signed in once: dashboard → API keys → Google Flow →
+  **Sign in**, or `node factory/flow-robot.mjs
   login`). For each Flow reel in "uploading" the dashboard runs `flow-robot make <reel>`: one Flow project per reel,
   video defaults Veo 3.1 Lite · 9:16 · x4, prompt pasted word for word, the agent's "costing N credits?" approved only
   inside the reel's cap (`maxCreditsPerReel`, 400 ≈ 10 shots × 4 takes × 10), takes downloaded at 720p original as

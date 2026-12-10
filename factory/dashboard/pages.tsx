@@ -803,6 +803,7 @@ export function Keys() {
   return (
     <>
       <Head title="API keys" sub="Stored only on this laptop in .env.local. The dashboard never shows a full key; only the last 4 characters." right={<button className="btn primary" onClick={() => setForm({ mode: 'add', name: '', value: '' })}><I.plus /> Add key</button>} />
+      <FlowAccountCard />
       <InstagramCard keys={data} onSaved={reload} />
       <div className="grid g2">
         {data.map((k) => (
@@ -846,6 +847,41 @@ export function Keys() {
       )}
     </>
   );
+}
+
+/** Google Flow: the robot's own Chrome, signed in once by the owner (no password ever reaches the dashboard). */
+export function FlowAccountCard({ compact = false }: { compact?: boolean }) {
+  const toast = useToast();
+  const { data: st, reload } = useApi<any>('/flow/account');
+  const [busy, setBusy] = useState('');
+  const open = !!st?.loginOpen;
+  useEffect(() => { if (!open) return; const t = setInterval(reload, 3000); return () => clearInterval(t); }, [open]);
+  const signIn = async () => {
+    setBusy('login');
+    try { await api('/flow/login', { method: 'POST' }); toast('A Chrome window opened on this computer: sign in to Google there, then close it.'); reload(); }
+    catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(''); }
+  };
+  const check = async () => {
+    setBusy('check');
+    try { const r = await api<any>('/flow/account/check', { method: 'POST' }); toast(r.signedIn ? `Signed in${r.account ? ` as ${r.account.email}` : ''}` : 'Not signed in to Flow', r.signedIn ? 'ok' : 'err'); reload(); }
+    catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(''); }
+  };
+  const chip = open ? <span className="chip warn">Sign-in window open</span> : st?.signedIn ? <span className="chip ok">Signed in</span> : st?.checkedAt ? <span className="chip warn">Not signed in</span> : <span className="chip">Not checked</span>;
+  const body = <>
+    {!compact && <p className="muted" style={{ marginTop: 0, fontSize: 13.5, lineHeight: 1.6 }}>
+      The factory makes Flow clips in its <b>own Chrome window</b> on this computer, signed in to your Google account once.
+      You type your password into Google's own page there; the dashboard never sees it. It uses only your Flow credits.
+    </p>}
+    {st?.signedIn && st.account && <div className="dim" style={{ fontSize: 13, marginBottom: 10 }}>{st.account.name} · {st.account.email}{st.checkedAt ? ` · checked ${new Date(st.checkedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}</div>}
+    {open && <div className="note" style={{ marginBottom: 10 }}>A Chrome window is open on this computer. Press <b>Create with Google Flow</b>, sign in, wait for your Flow projects, then <b>close that window</b>. This card updates by itself.</div>}
+    <div className="row">
+      <button className="btn primary sm" disabled={open || !!busy || st?.robotBusy} onClick={signIn}>{busy === 'login' ? <Spinner /> : <I.key />} {st?.signedIn ? 'Sign in again / switch account' : 'Sign in to Google Flow'}</button>
+      <button className="btn sm" disabled={open || !!busy} onClick={check}>{busy === 'check' ? <Spinner /> : <I.test />} Check</button>
+    </div>
+    {st?.robotBusy && <div className="dim" style={{ fontSize: 12.5, marginTop: 8 }}>The robot is making clips right now; sign-in waits until it is done.</div>}
+  </>;
+  if (compact) return <div style={{ marginTop: 10 }}>{body}</div>;
+  return <div className="card" style={{ marginBottom: 18 }}><h3><I.film /> Google Flow {chip}</h3>{body}</div>;
 }
 
 /** Instagram, the official way: an access token from Meta (never the Instagram password). */
@@ -968,11 +1004,12 @@ function FlowStep({ r, onDone }: { r: any; onDone: () => void }) {
                 : robot?.state === 'stopped' ? null
                 : 'Makes every shot in your Google Flow account by itself (the factory\'s own Chrome, signed in once). Starts within a minute.'}
             </div>
-            {robot?.state === 'stopped' && <div style={{ fontSize: 12.5, color: 'var(--err, #e5484d)' }}>Stopped: {robot.error}{robot.needsOwner ? ' Open the robot\'s Chrome window, do what Google asks, then press Try again.' : ''}</div>}
+            {robot?.state === 'stopped' && <div style={{ fontSize: 12.5, color: 'var(--err, #e5484d)' }}>Stopped: {robot.error}{robot.needsOwner ? ' Sign in below (or do what Google asks in the robot\'s Chrome window), then press Try again.' : ''}</div>}
             {inbox?.waiting?.length > 0 && <div className="dim" style={{ fontSize: 12.5 }}>In Downloads but not matched to a shot: {inbox.waiting.join(', ')} (rename to the shot number, e.g. 03.mp4)</div>}
           </div>
           {robot?.state === 'stopped' && <button className="btn" disabled={busy} onClick={robotAgain}>Try again</button>}
         </div>
+        {robot?.state === 'stopped' && robot.needsOwner && <FlowAccountCard compact />}
       </div>
       <ol className="dim" style={{ fontSize: 13, margin: '0 0 12px', paddingLeft: 18 }}>
         <li>By hand instead: open <a href="https://flow.google.com" target="_blank" rel="noreferrer">flow.google.com</a>, new project, video defaults <b>Veo 3.1 Lite, 9:16, x4</b>.</li>
