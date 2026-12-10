@@ -19,8 +19,8 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
-import { CAPTIONS, FONT_PAIRS, LOOKS, TRANSITIONS, musicFor, musicUse, inSeason, topicGroup, recentGroups, nextGroupRule } from "../scripts/variety.mjs";
-import { flowShots, voiceLines, buildPrompt, checkPlan, conceptMarkdown } from "./flow.mjs";
+import { CAPTIONS, FONT_PAIRS, LOOKS, TRANSITIONS, musicFor, musicUse, musicFamily, recentMusicFamilies, MUSIC_FAMILIES, inSeason, topicGroup, recentGroups, nextGroupRule } from "../scripts/variety.mjs";
+import { flowShots, voiceLines, buildPrompt, checkPlan, conceptMarkdown, regenPrompt, shotIngredients } from "./flow.mjs";
 import { makeClip, omniCost, OMNI_DEFAULTS } from "./omni.mjs";
 import * as CLIP from "../scripts/clip_spec.mjs";
 import { soundProfile } from "../scripts/audio_profile.mjs";
@@ -922,6 +922,7 @@ const CLIP_FN = {
     if (!meta.flow || !fs.existsSync(path.join(dir, "flow.json"))) return { note: "not a Flow reel" };
     const q = flowQc(id);
     if (!q.ok) {
+      clipScan(id);
       fs.writeFileSync(path.join(dir, "qc-request.md"), qcRequest(id));
       setMeta(id, { status: "needs-qc", stage: "qc" }, q.why);
       return { stop: "needs-qc", note: `Claude checks every clip: factory/reels/${id}/qc-request.md` };
@@ -1204,6 +1205,23 @@ const QC_CHECKS = {
   child: "no child in danger (leaning, climbing, at the edge)",
 };
 const qcFile = (id) => path.join(reelDir(id), "qc.json");
+// 10 Dec 2026, "mistake chances should be only 1%": a machine scan (scripts/flow_clip_scan.py: faces with MediaPipe,
+// hidden cuts with PySceneDetect, sudden jumps) runs on every clip before Claude looks. On the 9 Dec clips it found all
+// 5 clips with a face and the hidden cut, with no false alarm on the clean clips. Its flags bind the edit: a "use"
+// window may never cross a cut flag, and may overlap a face / jump flag only when the check explains why in "machine".
+const scanFile = (id) => path.join(reelDir(id), "clip-scan.json");
+function clipScan(id) {
+  const dir = reelDir(id), out = scanFile(id), clips = clipList(id);
+  if (!clips.length) return null;
+  const newest = Math.max(...clips.map((c) => fs.statSync(path.join(dir, "clips", c)).mtimeMs));
+  const have = readJson(out, null);
+  if (have && fs.statSync(out).mtimeMs >= newest && clips.every((c) => have.clips?.some((x) => sameClip(x.file, c)))) return have;
+  log(id, `machine scan of ${clips.length} clip(s): faces, hidden cuts, jumps`);
+  const r = spawnSync(PY_FX(), ["-I", path.join(ROOT, "scripts", "flow_clip_scan.py"), path.join(dir, "clips"), out], { encoding: "utf8", timeout: 900_000 });
+  if (r.status !== 0) { log(id, `machine scan failed: ${(r.stderr || "").trim().split("\n").pop()}`); return null; }
+  return readJson(out, null);
+}
+const overlaps = (w, f) => w[0] < f.to && w[1] > f.from;
 function clipList(id) {
   const cdir = path.join(reelDir(id), "clips");
   return fs.existsSync(cdir) ? fs.readdirSync(cdir).filter((f) => VIDEO_RE.test(f)).sort() : [];
@@ -1223,6 +1241,7 @@ function checkQc(id) {
   const dir = reelDir(id), q = readJson(qcFile(id), null), errors = [];
   if (!q || !Array.isArray(q.clips)) return { errors: ["qc.json is missing or has no clips list"], usable: 0, missing: [] };
   const plan = readJson(path.join(dir, "flow.json"), { shots: [] }), a = readJson(path.join(dir, "analysis.json"), { clips: [] });
+  const scan = readJson(scanFile(id), null);
   for (const file of clipList(id)) {
     const c = q.clips.find((x) => sameClip(x.file, file));
     const tag = `clip ${file}`;
@@ -1237,6 +1256,12 @@ function checkQc(id) {
     if (c.verdict !== "reject") {
       if (!Array.isArray(c.use) || !c.use.length) errors.push(`${tag}: "use": [[in, out]] the clean seconds the edit may use`);
       for (const w of c.use ?? []) if (!(Array.isArray(w) && w[0] >= 0 && w[1] > w[0] + 0.3 && w[1] <= dur + 0.05)) errors.push(`${tag}: use window ${JSON.stringify(w)} must be [in, out] inside 0–${dur} s`);
+      // the machine scan's flags (clip-scan.json) bind the edit windows
+      const flags = scan?.clips?.find((k) => sameClip(k.file, file))?.flags ?? [];
+      for (const w of (c.use ?? []).filter(Array.isArray)) for (const f of flags.filter((x) => overlaps(w, x))) {
+        if (f.kind === "cut") errors.push(`${tag}: use window ${JSON.stringify(w)} crosses the ${f.note} (machine scan): split the window around it`);
+        else if (!String(c.machine ?? "").trim()) errors.push(`${tag}: use window ${JSON.stringify(w)} overlaps a machine flag (${f.kind} ${f.from}–${f.to} s: ${f.note}). Cut it out of "use", or say in "machine" why it is a false alarm (look at that moment in the clip first)`);
+      }
     }
   }
   const usable = q.clips.filter((c) => c.verdict !== "reject");
@@ -1246,7 +1271,14 @@ function checkQc(id) {
 /** The page Claude reads to check the clips. */
 function qcRequest(id) {
   const dir = reelDir(id), plan = readJson(path.join(dir, "flow.json"), { shots: [] });
-  const fence = "```";
+  const fence = "```", scan = readJson(scanFile(id), null);
+  const scanMd = scan ? `## Machine scan (clip-scan.json): look at every flagged moment first
+${scan.clips.map((c) => `- ${c.file}: ${c.flags.length ? c.flags.map((f) => `${f.kind} ${f.from}–${f.to} s (${f.note})`).join("; ") : "no flags"}`).join("\n")}
+
+A "use" window may never cross a cut flag. It may overlap a face or jump flag only when you looked and it is a false
+alarm: then say so in the clip's "machine" note (e.g. "1.2–1.8 s face flag: the back of his head, no face"). A real
+face (even in profile, even for half a second) fails the face check.
+` : "## Machine scan\nThe scan did not run: be extra careful with faces and hidden cuts.\n";
   return `# Clip check: ${id}
 
 Look at EVERY sheet in sheets/ (one frame every 0.5 s) and, for a doubtful moment, the clip itself. Write qc.json,
@@ -1255,8 +1287,10 @@ then run: node factory/run.mjs flow-qc ${id}
 ${fence}json
 { "clips": [ { "file": "clips/01-....mp4", "shot": 7, "verdict": "ok | partial | reject",
   "use": [[0.0, 5.5]], "checks": { ${Object.keys(QC_CHECKS).map((k) => `"${k}": true`).join(", ")} },
-  "problems": ["the ball turns yellow-black at 4 s", "hidden cut at 6.0 s"] } ] }
+  "problems": ["the ball turns yellow-black at 4 s", "hidden cut at 6.0 s"], "machine": "" } ] }
 ${fence}
+
+${scanMd}
 - shot: the flow.json shot it was made for (file numbers may not match shot numbers: go by what it shows).
 - use: only the seconds where every check passes; the edit can use nothing else.
 - reject when no clean 1.5 s is left, or the clip shows the opposite of the claim (something passing the cables).
@@ -1276,15 +1310,18 @@ ${plan.shots.map((sh) => `### Shot ${sh.n} · ${sh.beat} · voice line(s) ${JSON
 function cmdFlowQc(id) {
   const dir = reelDir(id ?? "");
   if (!id || !fs.existsSync(dir)) throw new Error(`no reel "${id}" in factory/reels`);
+  clipScan(id);
   const r = checkQc(id);
   if (r.errors.length) return { reel: id, ok: false, errors: r.errors };
   const plan = readJson(path.join(dir, "flow.json"), { shots: [] }), q = readJson(qcFile(id), { clips: [] });
   const fence = "```";
   if (r.missing.length) {
-    const md = `# Make these clips again: ${id}\n\nThe clip check found no clean clip for ${r.missing.length} shot(s). Paste each prompt into Flow again (the fix is added at the end), upload the new clip, and the reel continues.\n\n${r.missing.map((n) => {
-      const sh = plan.shots.find((x) => x.n === n);
-      const probs = q.clips.filter((c) => c.shot === n).flatMap((c) => c.problems ?? []);
-      return `## Shot ${n} · ${sh.beat}\n\n${fence}\n${sh.prompt ?? ""}${probs.length ? ` Important, the last try went wrong: ${probs.join("; ")}. Do not repeat that.` : ""}\n${fence}`;
+    const md = `# Make these clips again: ${id}\n\nThe clip check found no clean take for ${r.missing.length} shot(s). Each prompt below is changed where the last takes went wrong (for example a face → hands-only framing) and says what must happen instead. Make 4 takes of each (same ingredients), upload every take that looks right (\`05a.mp4\`, \`05b.mp4\` …), and the reel continues.\n\n${r.missing.map((n) => {
+      const sh = plan.shots.find((x) => x.n === n), mine = q.clips.filter((c) => c.shot === n);
+      const failed = [...new Set(mine.flatMap((c) => Object.keys(c.checks ?? {}).filter((k) => c.checks[k] === false)))];
+      const probs = mine.flatMap((c) => c.problems ?? []);
+      const g = regenPrompt(sh, plan, failed);
+      return `## Shot ${n} · ${sh.beat}\n\nLast takes: ${probs.join("; ") || "no clean seconds"}\n${g.rewrite ? "\n**Claude: the takes showed the wrong thing (must / topic / child failed), so the shot itself is rewritten in flow.json before it is made again.**\n" : ""}Ingredients: ${shotIngredients(g.shot, plan).join(", ") || "none (Text to Video)"}\n\n${fence}\n${g.prompt}\n${fence}`;
     }).join("\n\n")}\n`;
     fs.writeFileSync(path.join(dir, "regenerate.md"), md);
     if (!flag("accept")) {
@@ -1439,6 +1476,15 @@ function validateClips(id) {
   if (e.mode && !["music", "voice", "voice+music", "text"].includes(e.mode)) errors.push('mode must be "music", "voice", "voice+music" or "text"');
   if (e.captions && !CLIP.CAPTION_STYLES.includes(e.captions)) errors.push(`unknown captions "${e.captions}" (use: ${CLIP.CAPTION_STYLES.join(", ")})`);
   if (e.music && !fs.existsSync(path.join(ROOT, e.music))) errors.push(`music file ${e.music} does not exist (use a file from factory/music/library.json)`);
+  // owner, 10 Dec 2026: "there is only warm and smooth musics": the mood family changes from reel to reel. The
+  // owner's own choice (request.music) is never refused.
+  if (e.music && !readJson(path.join(dir, "meta.json"), {}).request?.music) {
+    const lib = readJson(F("music", "library.json"), { tracks: [] }).tracks;
+    const fam = musicFamily(lib.find((t) => path.basename(t.file) === path.basename(e.music)));
+    const prev = recentMusicFamilies(id, lib, 2);
+    const clash = prev.find((p) => p.family === fam);
+    if (fam && clash) errors.push(`music "${path.basename(e.music)}" is ${fam} (${MUSIC_FAMILIES[fam]}), the same family as reel ${clash.reel} (${clash.music}): the last reels were ${prev.map((p) => p.family).join(", ")}; pick another family so the reels stop sounding alike`);
+  }
   if (e.grade && !(e.grade in CLIP.GRADES)) errors.push(`unknown grade "${e.grade}"`);
   let secs = 0;
   shots.forEach((x, i) => {
@@ -1599,7 +1645,10 @@ ${voiceBriefBlock({})}
 ` : ""}
 ## Music (\`"music"\` in edit.json; bpm is used for beat cutting). Least used first: prefer a track that has NOT been
 used in recent reels (the same song again makes the page feel repetitive), unless the owner chose one.
-${tracks.map((t) => `- \`${t.file}\`: "${t.title}"${t.genre ? ` (${t.genre})` : ""} · ${t.sound?.bpm ? `${Math.round(t.sound.bpm)} bpm` : ""} · ${t.sound?.feel ?? ""} · ${(t.mood ?? []).join(", ")}${t.own ? " · the owner's own track" : ""} · ${mu[path.basename(t.file)] ? `used in ${mu[path.basename(t.file)]} recent reel(s)` : "not used recently"}`).join("\n")}
+**Mood family rule** (owner, 10 Dec 2026: "only warm and smooth musics"): the last reels used
+${recentMusicFamilies(id, tracks, 2).map((p) => `**${p.family}**`).join(" and ") || "nothing yet"}: pick a track of ANOTHER family (validate refuses the same one).
+Fit it to the footage: street / rock / dance for busy BTS and work, desi for festive, tension for danger, acoustic for kids.
+${tracks.map((t) => `- \`${t.file}\`: "${t.title}"${t.genre ? ` (${t.genre})` : ""} · family **${musicFamily(t)}** · ${t.sound?.bpm ? `${Math.round(t.sound.bpm)} bpm` : ""} · ${t.sound?.feel ?? ""} · ${(t.mood ?? []).join(", ")}${t.own ? " · the owner's own track" : ""} · ${mu[path.basename(t.file)] ? `used in ${mu[path.basename(t.file)]} recent reel(s)` : "not used recently"}`).join("\n")}
 
 ## What to write (in this folder)
 1. **edit.json**, for example:

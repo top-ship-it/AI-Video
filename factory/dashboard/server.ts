@@ -10,7 +10,7 @@ import dashboard from './index.html';
 import * as auth from './auth';
 import { logUsage } from '../../scripts/usage_log.mjs';
 import { logsApi } from './logs';
-import { musicUse } from '../../scripts/variety.mjs';
+import { musicUse, musicFamily } from '../../scripts/variety.mjs';
 import { omniCost, OMNI_DEFAULTS } from '../omni.mjs';
 import { dbStatus, startDbSync, syncDb } from './db';
 import { cancelLogin, claudeStatus, engineState, feed, loginState, logout, pauseFactory, resumeFactory, startClaude, startLogin, startRender, stopRun, submitLoginCode } from './engine';
@@ -486,7 +486,7 @@ async function api(req: Request, url: URL): Promise<Response> {
   // music library: list (with recent use), upload your own, switch tracks on / off, delete your own
   if (p === '/music' && m === 'GET') {
     const lib = readJson<any>(F('music', 'library.json'), { tracks: [] }), use = musicUse();
-    return json({ tracks: lib.tracks.filter((t: any) => fs.existsSync(path.join(ROOT, t.file))).map((t: any) => ({ ...t, uses: use[path.basename(t.file)] ?? 0 })) });
+    return json({ tracks: lib.tracks.filter((t: any) => fs.existsSync(path.join(ROOT, t.file))).map((t: any) => ({ ...t, family: musicFamily(t), uses: use[path.basename(t.file)] ?? 0 })) });
   }
   if (p === '/music' && m === 'POST') {
     const form = await req.formData(); const f = form.get('file');

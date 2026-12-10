@@ -4,6 +4,8 @@ import React, { useRef, useState } from 'react';
 import { api, Field, I, media, Spinner, Toggle, useApi, useConfirm, useToast } from './ui';
 import { Head } from './pages';
 
+// mood families (scripts/variety.mjs): a reel may not repeat the family of the two reels before it
+const FAMILIES = ['warm', 'bright', 'funk', 'street', 'rock', 'dance', 'tension', 'desi', 'acoustic'];
 const MOODS = ['energetic', 'upbeat', 'happy', 'warm', 'home', 'family', 'calm', 'chill', 'cinematic', 'epic', 'dramatic', 'inspiring', 'emotional', 'tech', 'bts', 'groovy', 'drums'];
 
 /** Upload a track; returns its library entry. Used by the Music page and the clip-edit window. */
@@ -31,22 +33,23 @@ export function Music() {
   const useNext = async (t: any) => { try { await api('/queue', { body: { style: { music: t.file, musicTitle: t.title }, note: `music: ${t.title}` } }); toast(`The next reel uses “${t.title}”. It is in the queue (Automation page).`); } catch (e) { toast((e as Error).message, 'err'); } };
   const del = async (t: any) => { if (await confirm({ title: `Delete “${t.title}”?`, text: 'Your uploaded file is removed from the music library.', ok: 'Delete', danger: true })) { try { await api(`/music/${encodeURIComponent(t.id)}`, { method: 'DELETE' }); reload(); } catch (e) { toast((e as Error).message, 'err'); } } };
   if (!data) return <div className="row" style={{ padding: 30 }}><Spinner /></div>;
-  const list = (data.tracks as any[]).filter((t) => filter === 'all' || (filter === 'own' ? t.own : filter === 'off' ? t.enabled === false : (t.mood ?? []).includes(filter)));
+  const list = (data.tracks as any[]).filter((t) => filter === 'all' || (filter === 'own' ? t.own : filter === 'off' ? t.enabled === false : filter.startsWith('family:') ? t.family === filter.slice(7) : (t.mood ?? []).includes(filter)));
   return (
     <>
-      <Head title="Music" sub={`${data.tracks.length} background tracks. The factory picks the least-used one that fits each reel; switch off what you don't like, or add your own.`}
+      <Head title="Music" sub={`${data.tracks.length} background tracks. The factory picks the least-used one that fits each reel, in a different family from the last two reels; switch off what you don't like, or add your own.`}
         right={<select className="select" style={{ width: 190 }} value={filter} onChange={(e) => setFilter(e.target.value)}>
-          <option value="all">All tracks</option><option value="own">My own uploads</option><option value="off">Switched off</option>{MOODS.map((m) => <option key={m} value={m}>{m}</option>)}</select>} />
+          <option value="all">All tracks</option><option value="own">My own uploads</option><option value="off">Switched off</option>{FAMILIES.map((f) => <option key={f} value={`family:${f}`}>Family: {f}</option>)}{MOODS.map((m) => <option key={m} value={m}>{m}</option>)}</select>} />
       <UploadCard onDone={reload} />
       <div className="card">
         <div style={{ overflowX: 'auto' }}>
           <table className="table">
-            <thead><tr><th></th><th>Track</th><th>Tempo</th><th>Mood</th><th>Used</th><th>On</th><th></th></tr></thead>
+            <thead><tr><th></th><th>Track</th><th>Tempo</th><th>Family</th><th>Mood</th><th>Used</th><th>On</th><th></th></tr></thead>
             <tbody>{list.map((t) => (
               <tr key={t.id} style={{ opacity: t.enabled === false ? 0.5 : 1 }}>
                 <td><button className={`btn sm ${playing === t.file ? 'primary' : ''}`} onClick={() => play(t)} title="Listen">{playing === t.file ? '❚❚' : <I.play />}</button></td>
                 <td><b>{t.title}</b>{t.own && <span className="chip acc" style={{ marginLeft: 6 }}>yours</span>}<div className="dim" style={{ fontSize: 12 }}>{[t.artist, t.genre, t.sound?.duration ? `${Math.round(t.sound.duration)} s` : ''].filter(Boolean).join(' · ')}</div></td>
                 <td className="mono" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{t.sound?.bpm ? `${Math.round(t.sound.bpm)} bpm` : '…'}{t.sound?.feel ? <div className="dim">{t.sound.feel}</div> : null}</td>
+                <td><span className="chip">{t.family ?? '—'}</span></td>
                 <td style={{ fontSize: 12 }}>{(t.mood ?? []).join(', ')}</td>
                 <td className="mono" style={{ fontSize: 12 }}>{t.uses ? `${t.uses} recent` : '—'}</td>
                 <td><Toggle on={t.enabled !== false} onChange={(v) => patch(t, { enabled: v })} label={`Use ${t.title}`} /></td>

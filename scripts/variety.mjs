@@ -74,6 +74,50 @@ export function musicFor(styleId, tracks, mUse = {}) {
   const score = (t) => (t.sound ? tempoGap(t.sound.bpm) + Math.abs((t.sound.energy ?? 0.5) - (prof.energy ?? 0.5)) : 9) + 0.3 * (mUse[path.basename(t.file)] ?? 0);
   return tracks.slice().sort((a, b) => score(a) - score(b))[0] ?? null;
 }
+// Owner, 10 Dec 2026: "there is only warm and smooth musics". Every track belongs to one mood family; a reel may not
+// use the family of either of the two reels before it, so the sound keeps changing (warm → street → rock → desi …).
+export const MUSIC_FAMILIES = {
+  warm: "warm, calm, soft, emotional",
+  bright: "happy, upbeat, inspiring pop",
+  funk: "funk, disco, groove",
+  street: "hip hop, trap, street beats",
+  rock: "rock, guitars",
+  dance: "EDM, house, trance, electronic",
+  tension: "epic drums, tension, trailer",
+  desi: "desi / world percussion",
+  acoustic: "cheerful acoustic, ukulele",
+};
+/** A track's mood family: its own "family", else from its moods and genre. */
+export function musicFamily(t) {
+  if (!t) return null;
+  if (t.family && MUSIC_FAMILIES[t.family]) return t.family;
+  const m = ` ${[].concat(t.mood ?? []).join(" ")} ${t.genre ?? ""} `.toLowerCase();
+  const rules = [
+    ["tension", /\b(epic|trailer|dramatic|tension|danger|suspense)\b/], ["desi", /\b(desi|world|percussion|indian)\b/],
+    ["street", /\b(street|hip|trap)\b/], ["rock", /\b(rock|sports?)\b/], ["funk", /\b(funk|groovy|groove|disco)\b/],
+    ["warm", /\b(warm|calm|soft|chill|emotional|home|evening|story|lofi)\b/],
+    ["dance", /\b(edm|house|trance|energetic|fast|electro)\b/], ["acoustic", /\b(acoustic|ukulele|folk)\b/],
+    ["warm", /\b(cinematic)\b/], ["bright", /./],
+  ];
+  return rules.find(([, re]) => re.test(m))[0];
+}
+/** The music families of the newest reels before `id` (newest first), from their edit.json / spec.json music. */
+export function recentMusicFamilies(id, tracks, n = 2) {
+  const dir = path.join(ROOT, "reels"), out = [];
+  const rj = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+  // creation order (two reels of the same day sort by their createdAt, not by name)
+  const born = (d) => rj(path.join(dir, d, "meta.json"))?.createdAt ?? `${d.slice(0, 10)}T00:00:00Z`;
+  const mine = id && fs.existsSync(path.join(dir, id)) ? born(id) : "9999";
+  const all = fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => !x.startsWith("_") && x !== id && fs.statSync(path.join(dir, x)).isDirectory()) : [];
+  for (const d of all.map((x) => [x, born(x)]).filter(([, b]) => b < mine).sort((a, b) => (a[1] < b[1] ? 1 : -1)).map(([x]) => x)) {
+    const m = rj(path.join(dir, d, "edit.json"))?.music ?? rj(path.join(dir, d, "spec.json"))?.music;
+    if (!m) continue;
+    const t = tracks.find((x) => path.basename(x.file) === path.basename(m));
+    out.push({ reel: d, family: musicFamily(t) ?? "?", music: path.basename(m) });
+    if (out.length >= n) break;
+  }
+  return out;
+}
 /** How many of the recent reels (motion reels and clip edits) used each music file, by file name. */
 export function musicUse(window = V.recentWindow) {
   const dir = path.join(ROOT, "reels"), u = {};

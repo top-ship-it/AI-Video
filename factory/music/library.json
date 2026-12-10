@@ -18,7 +18,8 @@
         "energy": 0.5,
         "feel": "steady",
         "duration": 100.13
-      }
+      },
+      "family": "bright"
     },
     {
       "id": "discover",
@@ -37,7 +38,8 @@
         "energy": 0.58,
         "feel": "steady",
         "duration": 144
-      }
+      },
+      "family": "warm"
     },
     {
       "id": "dreaming",
@@ -57,7 +59,8 @@
         "energy": 0.52,
         "feel": "steady",
         "duration": 110.38
-      }
+      },
+      "family": "warm"
     },
     {
       "id": "lofi04",
@@ -76,7 +79,8 @@
         "energy": 0.48,
         "feel": "steady",
         "duration": 164.36
-      }
+      },
+      "family": "warm"
     },
     {
       "id": "motivating",
@@ -96,7 +100,8 @@
         "energy": 0.57,
         "feel": "steady",
         "duration": 96.19
-      }
+      },
+      "family": "bright"
     },
     {
       "id": "smile",
@@ -116,7 +121,8 @@
         "energy": 0.74,
         "feel": "energetic",
         "duration": 96.59
-      }
+      },
+      "family": "bright"
     },
     {
       "id": "chill-bro",
@@ -135,7 +141,8 @@
         "energy": 0.73,
         "feel": "energetic",
         "duration": 99.86
-      }
+      },
+      "family": "warm"
     },
     {
       "id": "trap-electro",
@@ -155,7 +162,8 @@
         "energy": 0.58,
         "feel": "steady",
         "duration": 115.77
-      }
+      },
+      "family": "dance"
     },
     {
       "id": "need-for-speed",
@@ -175,7 +183,8 @@
         "energy": 0.42,
         "feel": "steady",
         "duration": 97.78
-      }
+      },
+      "family": "dance"
     },
     {
       "id": "infected-mushroom-vibes",
@@ -198,7 +207,8 @@
         "energy": 0.74,
         "feel": "energetic",
         "duration": 90.46
-      }
+      },
+      "family": "dance"
     },
     {
       "id": "k-o-games",
@@ -221,7 +231,8 @@
         "energy": 0.53,
         "feel": "steady",
         "duration": 92.97
-      }
+      },
+      "family": "dance"
     },
     {
       "id": "hip-hop-02",
@@ -244,7 +255,8 @@
         "energy": 0.46,
         "feel": "steady",
         "duration": 115.01
-      }
+      },
+      "family": "street"
     },
     {
       "id": "night-sky-hip-hop",
@@ -267,7 +279,8 @@
         "energy": 0.42,
         "feel": "steady",
         "duration": 257.14
-      }
+      },
+      "family": "street"
     },
     {
       "id": "what-about-action",
@@ -290,7 +303,8 @@
         "energy": 0.65,
         "feel": "steady",
         "duration": 117.03
-      }
+      },
+      "family": "bright"
     },
     {
       "id": "better-times-are-coming",
@@ -312,7 +326,8 @@
         "energy": 0.58,
         "feel": "steady",
         "duration": 100.07
-      }
+      },
+      "family": "warm"
     },
     {
       "id": "happy-times",
@@ -334,7 +349,8 @@
         "energy": 0.64,
         "feel": "steady",
         "duration": 100.1
-      }
+      },
+      "family": "bright"
     },
     {
       "id": "happy-home",
@@ -357,7 +373,8 @@
         "energy": 0.65,
         "feel": "steady",
         "duration": 109.96
-      }
+      },
+      "family": "warm"
     },
     {
       "id": "raising-me-higher",
@@ -379,7 +396,8 @@
         "energy": 0.49,
         "feel": "steady",
         "duration": 97.63
-      }
+      },
+      "family": "bright"
     },
     {
       "id": "it-s-love",
@@ -401,7 +419,8 @@
         "energy": 0.42,
         "feel": "steady",
         "duration": 96.62
-      }
+      },
+      "family": "warm"
     },
     {
       "id": "driving-ambition",
@@ -423,7 +442,8 @@
         "energy": 0.33,
         "feel": "calm",
         "duration": 102.15
-      }
+      },
+      "family": "warm"
     },
     {
       "id": "the-journey",
@@ -445,7 +465,8 @@
         "energy": 0.52,
         "feel": "steady",
         "duration": 108.16
-      }
+      },
+      "family": "warm"
     },
     {
       "id": "epic-games",
@@ -467,7 +488,8 @@
         "energy": 0.41,
         "feel": "steady",
         "duration": 98.57
-      }
+      },
+      "family": "tension"
     },
     {
       "id": "epical-drums-05",
@@ -490,7 +512,8 @@
         "energy": 0.48,
         "feel": "steady",
         "duration": 102.4
-      }
+      },
+      "family": "tension"
     },
     {
       "id": "epical-drums-02",
@@ -512,7 +535,8 @@
         "energy": 0.54,
         "feel": "steady",
         "duration": 123
-      }
+      },
+      "family": "tension"
     },
     {
       "id": "games-music",
@@ -534,7 +558,8 @@
         "energy": 0.75,
         "feel": "energetic",
         "duration": 118.33
-      }
+      },
+      "family": "tension"
     },
     {
       "id": "golden-beach",
@@ -557,7 +582,8 @@
         "energy": 0.57,
         "feel": "steady",
         "duration": 100.59
-      }
+      },
+      "family": "warm"
     },
     {
       "id": "beautiful-dream",
@@ -580,7 +606,8 @@
         "energy": 0.54,
         "feel": "steady",
         "duration": 97.01
-      }
+      },
+      "family": "warm"
     },
     {
       "id": "feel-alive",
@@ -602,7 +629,8 @@
         "energy": 0.6,
         "feel": "steady",
         "duration": 105.5
-      }
+      },
+      "family": "bright"
     },
     {
       "id": "sounds-good",
@@ -624,7 +652,8 @@
         "energy": 0.58,
         "feel": "steady",
         "duration": 96
-      }
+      },
+      "family": "funk"
     },
     {
       "id": "dirty-thinkin",
@@ -646,7 +675,8 @@
         "energy": 0.62,
         "feel": "steady",
         "duration": 89.15
-      }
+      },
+      "family": "funk"
     },
     {
       "id": "goa-trance-mantra",
@@ -668,7 +698,8 @@
         "energy": 0.7,
         "feel": "energetic",
         "duration": 104.38
-      }
+      },
+      "family": "dance"
     },
     {
       "id": "games-worldbeat",
@@ -690,7 +721,8 @@
         "energy": 0.57,
         "feel": "steady",
         "duration": 106.55
-      }
+      },
+      "family": "desi"
     },
     {
       "id": "river-flow",
@@ -712,7 +744,8 @@
         "energy": 0.51,
         "feel": "steady",
         "duration": 270
-      }
+      },
+      "family": "warm"
     },
     {
       "id": "drawing-the-sky",
@@ -734,7 +767,8 @@
         "energy": 0.28,
         "feel": "calm",
         "duration": 206.53
-      }
+      },
+      "family": "warm"
     },
     {
       "id": "sports-highlights",
@@ -756,7 +790,8 @@
         "energy": 0.62,
         "feel": "steady",
         "duration": 96.36
-      }
+      },
+      "family": "rock"
     },
     {
       "id": "i-can-hear-your-heartbeat",
@@ -778,6 +813,847 @@
         "energy": 0.63,
         "feel": "steady",
         "duration": 109.84
+      },
+      "family": "warm"
+    },
+    {
+      "id": "india",
+      "file": "audio/mixkit/music3/205-india.mp3",
+      "title": "India",
+      "artist": "Arulo",
+      "genre": "EDM House",
+      "mixkitId": 205,
+      "mood": [
+        "desi",
+        "energetic",
+        "festive",
+        "bold"
+      ],
+      "energy": 3,
+      "family": "desi",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 127,
+        "beatPhase": 0.24,
+        "energy": 0.53,
+        "feel": "steady",
+        "duration": 105.26
+      }
+    },
+    {
+      "id": "lazy-camel",
+      "file": "audio/mixkit/music3/1104-lazy-camel.mp3",
+      "title": "Lazy Camel",
+      "artist": "Michael Ramir C.",
+      "genre": "World",
+      "mixkitId": 1104,
+      "mood": [
+        "desi",
+        "lively",
+        "positive",
+        "groove"
+      ],
+      "energy": 2,
+      "family": "desi",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 119,
+        "beatPhase": 0.38,
+        "energy": 0.53,
+        "feel": "steady",
+        "duration": 138.33
+      }
+    },
+    {
+      "id": "let-s-play-africa",
+      "file": "audio/mixkit/music3/1084-let-s-play-africa.mp3",
+      "title": "Let's Play Africa",
+      "artist": "Michael Ramir C.",
+      "genre": "World",
+      "mixkitId": 1084,
+      "mood": [
+        "percussion",
+        "happy",
+        "lively",
+        "family"
+      ],
+      "energy": 2,
+      "family": "desi",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 115,
+        "beatPhase": 0.01,
+        "energy": 0.38,
+        "feel": "calm",
+        "duration": 114.46
+      }
+    },
+    {
+      "id": "percussions-04",
+      "file": "audio/mixkit/music3/736-percussions-04.mp3",
+      "title": "Percussions 04",
+      "artist": "Lily J",
+      "genre": "World",
+      "mixkitId": 736,
+      "mood": [
+        "percussion",
+        "drums",
+        "insistent",
+        "bts"
+      ],
+      "energy": 2,
+      "family": "desi",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 117,
+        "beatPhase": 0.02,
+        "energy": 0.64,
+        "feel": "steady",
+        "duration": 105.58
+      }
+    },
+    {
+      "id": "too-hot",
+      "file": "audio/mixkit/music3/858-too-hot.mp3",
+      "title": "Too Hot",
+      "artist": "Michael Ramir C.",
+      "genre": "World Funk",
+      "mixkitId": 858,
+      "mood": [
+        "hot",
+        "groove",
+        "festive",
+        "summer"
+      ],
+      "energy": 2,
+      "family": "desi",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 119,
+        "beatPhase": 0.02,
+        "energy": 0.6,
+        "feel": "steady",
+        "duration": 108.48
+      }
+    },
+    {
+      "id": "thunder",
+      "file": "audio/mixkit/music3/318-thunder.mp3",
+      "title": "Thunder",
+      "artist": "Arulo",
+      "genre": "Trap",
+      "mixkitId": 318,
+      "mood": [
+        "street",
+        "dark",
+        "bold",
+        "bts"
+      ],
+      "energy": 3,
+      "family": "street",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 95,
+        "beatPhase": 0.32,
+        "energy": 0.34,
+        "feel": "calm",
+        "duration": 101.23
+      }
+    },
+    {
+      "id": "sparta",
+      "file": "audio/mixkit/music3/370-sparta.mp3",
+      "title": "Sparta",
+      "artist": "Arulo",
+      "genre": "Trap",
+      "mixkitId": 370,
+      "mood": [
+        "street",
+        "serious",
+        "strength",
+        "proof"
+      ],
+      "energy": 3,
+      "family": "street",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 119,
+        "beatPhase": 0.03,
+        "energy": 0.41,
+        "feel": "steady",
+        "duration": 104.01
+      }
+    },
+    {
+      "id": "lord-knows",
+      "file": "audio/mixkit/music3/293-lord-knows.mp3",
+      "title": "Lord Knows",
+      "artist": "Arulo",
+      "genre": "Trap",
+      "mixkitId": 293,
+      "mood": [
+        "street",
+        "determined",
+        "bts",
+        "cool"
+      ],
+      "energy": 2,
+      "family": "street",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 87,
+        "beatPhase": 0.11,
+        "energy": 0.36,
+        "feel": "calm",
+        "duration": 102.94
+      }
+    },
+    {
+      "id": "head-bang",
+      "file": "audio/mixkit/music3/357-head-bang.mp3",
+      "title": "Head Bang",
+      "artist": "Arulo",
+      "genre": "Hip Hop",
+      "mixkitId": 357,
+      "mood": [
+        "street",
+        "beat",
+        "bold",
+        "action"
+      ],
+      "energy": 3,
+      "family": "street",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 149,
+        "beatPhase": 0.3,
+        "energy": 0.55,
+        "feel": "steady",
+        "duration": 97.31
+      }
+    },
+    {
+      "id": "c-b-p-d",
+      "file": "audio/mixkit/music3/400-c-b-p-d.mp3",
+      "title": "C.B.P.D",
+      "artist": "Arulo",
+      "genre": "Hip Hop",
+      "mixkitId": 400,
+      "mood": [
+        "street",
+        "beat",
+        "cool",
+        "bts"
+      ],
+      "energy": 2,
+      "family": "street",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 97,
+        "beatPhase": 0.09,
+        "energy": 0.44,
+        "feel": "steady",
+        "duration": 99.32
+      }
+    },
+    {
+      "id": "carry-on",
+      "file": "audio/mixkit/music3/1091-carry-on.mp3",
+      "title": "Carry On",
+      "artist": "Michael Ramir C.",
+      "genre": "Classic Rock",
+      "mixkitId": 1091,
+      "mood": [
+        "rock",
+        "confident",
+        "action",
+        "bts"
+      ],
+      "energy": 3,
+      "family": "rock",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 145,
+        "beatPhase": 0.01,
+        "energy": 0.77,
+        "feel": "energetic",
+        "duration": 95.1
+      }
+    },
+    {
+      "id": "punked-up-fun",
+      "file": "audio/mixkit/music3/47-punked-up-fun.mp3",
+      "title": "Punked Up Fun",
+      "artist": "Ahjay Stelino",
+      "genre": "Punk Rock",
+      "mixkitId": 47,
+      "mood": [
+        "rock",
+        "fast",
+        "fun",
+        "energetic"
+      ],
+      "energy": 3,
+      "family": "rock",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 130,
+        "beatPhase": 0.11,
+        "energy": 0.74,
+        "feel": "energetic",
+        "duration": 99.57
+      }
+    },
+    {
+      "id": "pick-it-up",
+      "file": "audio/mixkit/music3/1116-pick-it-up.mp3",
+      "title": "Pick it Up",
+      "artist": "Michael Ramir C.",
+      "genre": "Rock",
+      "mixkitId": 1116,
+      "mood": [
+        "rock",
+        "propulsive",
+        "work",
+        "action"
+      ],
+      "energy": 3,
+      "family": "rock",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 156,
+        "beatPhase": 0.22,
+        "energy": 0.85,
+        "feel": "energetic",
+        "duration": 124.82
+      }
+    },
+    {
+      "id": "lets-paint-the-town-red",
+      "file": "audio/mixkit/music3/1004-lets-paint-the-town-red.mp3",
+      "title": "Lets Paint the Town Red!",
+      "artist": "Michael Ramir C.",
+      "genre": "Rock",
+      "mixkitId": 1004,
+      "mood": [
+        "rock",
+        "propulsive",
+        "party",
+        "bold"
+      ],
+      "energy": 3,
+      "family": "rock",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 138,
+        "beatPhase": 0.15,
+        "energy": 0.7,
+        "feel": "energetic",
+        "duration": 121.85
+      }
+    },
+    {
+      "id": "rock-the-game",
+      "file": "audio/mixkit/music3/49-rock-the-game.mp3",
+      "title": "Rock the Game",
+      "artist": "Ahjay Stelino",
+      "genre": "Classic Rock",
+      "mixkitId": 49,
+      "mood": [
+        "rock",
+        "sport",
+        "strength",
+        "energetic"
+      ],
+      "energy": 3,
+      "family": "rock",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 119,
+        "beatPhase": 0.18,
+        "energy": 0.59,
+        "feel": "steady",
+        "duration": 102.37
+      }
+    },
+    {
+      "id": "techno-fest-vibes",
+      "file": "audio/mixkit/music3/124-techno-fest-vibes.mp3",
+      "title": "Techno Fest Vibes",
+      "artist": "Alejandro Magaña (A. M.)",
+      "genre": "EDM",
+      "mixkitId": 124,
+      "mood": [
+        "edm",
+        "powerful",
+        "festival",
+        "reveal"
+      ],
+      "energy": 3,
+      "family": "dance",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 124,
+        "beatPhase": 0.02,
+        "energy": 0.65,
+        "feel": "steady",
+        "duration": 133.8
+      }
+    },
+    {
+      "id": "house-fest",
+      "file": "audio/mixkit/music3/113-house-fest.mp3",
+      "title": "House Fest",
+      "artist": "Alejandro Magaña (A. M.)",
+      "genre": "EDM House",
+      "mixkitId": 113,
+      "mood": [
+        "edm",
+        "powerful",
+        "party",
+        "bts"
+      ],
+      "energy": 3,
+      "family": "dance",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 124,
+        "beatPhase": 0.02,
+        "energy": 0.64,
+        "feel": "steady",
+        "duration": 135.55
+      }
+    },
+    {
+      "id": "let-s-move",
+      "file": "audio/mixkit/music3/836-let-s-move.mp3",
+      "title": "Let's Move",
+      "artist": "Michael Ramir C.",
+      "genre": "EDM",
+      "mixkitId": 836,
+      "mood": [
+        "edm",
+        "driving",
+        "action",
+        "tips"
+      ],
+      "energy": 3,
+      "family": "dance",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 119,
+        "beatPhase": 0.36,
+        "energy": 0.52,
+        "feel": "steady",
+        "duration": 100.98
+      }
+    },
+    {
+      "id": "friday-routine",
+      "file": "audio/mixkit/music3/1062-friday-routine.mp3",
+      "title": "Friday Routine",
+      "artist": "Michael Ramir C.",
+      "genre": "EDM",
+      "mixkitId": 1062,
+      "mood": [
+        "edm",
+        "driving",
+        "lifestyle",
+        "positive"
+      ],
+      "energy": 2,
+      "family": "dance",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 124,
+        "beatPhase": 0.36,
+        "energy": 0.58,
+        "feel": "steady",
+        "duration": 101.05
+      }
+    },
+    {
+      "id": "loner",
+      "file": "audio/mixkit/music3/199-loner.mp3",
+      "title": "Loner",
+      "artist": "Arulo",
+      "genre": "EDM",
+      "mixkitId": 199,
+      "mood": [
+        "edm",
+        "powerful",
+        "dark",
+        "tech"
+      ],
+      "energy": 3,
+      "family": "dance",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 94,
+        "beatPhase": 0.01,
+        "energy": 0.55,
+        "feel": "steady",
+        "duration": 105.19
+      }
+    },
+    {
+      "id": "fright-night",
+      "file": "audio/mixkit/music3/871-fright-night.mp3",
+      "title": "Fright Night",
+      "artist": "Michael Ramir C.",
+      "genre": "Film Score",
+      "mixkitId": 871,
+      "mood": [
+        "tension",
+        "danger",
+        "mysterious",
+        "worry"
+      ],
+      "energy": 2,
+      "family": "tension",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 94,
+        "beatPhase": 0.28,
+        "energy": 0.3,
+        "feel": "calm",
+        "duration": 101.29
+      }
+    },
+    {
+      "id": "i-won-t-surrender",
+      "file": "audio/mixkit/music3/846-i-won-t-surrender.mp3",
+      "title": "I Won't Surrender",
+      "artist": "Michael Ramir C.",
+      "genre": "Film Score",
+      "mixkitId": 846,
+      "mood": [
+        "tension",
+        "dramatic",
+        "determined",
+        "proof"
+      ],
+      "energy": 3,
+      "family": "tension",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 113,
+        "beatPhase": 0.26,
+        "energy": 0.49,
+        "feel": "steady",
+        "duration": 114.42
+      }
+    },
+    {
+      "id": "epical-drums-04",
+      "file": "audio/mixkit/music3/679-epical-drums-04.mp3",
+      "title": "Epical Drums 04",
+      "artist": "Grigoriy Nuzhny",
+      "genre": "Orchestral Hybrid",
+      "mixkitId": 679,
+      "mood": [
+        "tension",
+        "drums",
+        "restless",
+        "danger"
+      ],
+      "energy": 3,
+      "family": "tension",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 124,
+        "beatPhase": 0.3,
+        "energy": 0.56,
+        "feel": "steady",
+        "duration": 120.96
+      }
+    },
+    {
+      "id": "shark-thank",
+      "file": "audio/mixkit/music3/270-shark-thank.mp3",
+      "title": "Shark Thank",
+      "artist": "Arulo",
+      "genre": "Orchestral Hybrid",
+      "mixkitId": 270,
+      "mood": [
+        "tension",
+        "suspense",
+        "danger",
+        "worry"
+      ],
+      "energy": 2,
+      "family": "tension",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 156,
+        "beatPhase": 0.36,
+        "energy": 0.66,
+        "feel": "steady",
+        "duration": 97.34
+      }
+    },
+    {
+      "id": "funkee-monkeee",
+      "file": "audio/mixkit/music3/1140-funkee-monkeee.mp3",
+      "title": "Funkee Monkeee",
+      "artist": "Michael Ramir C.",
+      "genre": "Disco",
+      "mixkitId": 1140,
+      "mood": [
+        "funk",
+        "disco",
+        "confident",
+        "fun"
+      ],
+      "energy": 3,
+      "family": "funk",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 119,
+        "beatPhase": 0.34,
+        "energy": 0.55,
+        "feel": "steady",
+        "duration": 98.07
+      }
+    },
+    {
+      "id": "gimme-that-groove",
+      "file": "audio/mixkit/music3/872-gimme-that-groove.mp3",
+      "title": "Gimme that Groove!",
+      "artist": "Michael Ramir C.",
+      "genre": "Funk",
+      "mixkitId": 872,
+      "mood": [
+        "funk",
+        "groove",
+        "insistent",
+        "bts"
+      ],
+      "energy": 2,
+      "family": "funk",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 111,
+        "beatPhase": 0.33,
+        "energy": 0.51,
+        "feel": "steady",
+        "duration": 88.39
+      }
+    },
+    {
+      "id": "funky-martian",
+      "file": "audio/mixkit/music3/1029-funky-martian.mp3",
+      "title": "Funky Martian",
+      "artist": "Michael Ramir C.",
+      "genre": "Jazz Funk",
+      "mixkitId": 1029,
+      "mood": [
+        "funk",
+        "lively",
+        "motivating",
+        "fun"
+      ],
+      "energy": 2,
+      "family": "funk",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 115,
+        "beatPhase": 0.34,
+        "energy": 0.6,
+        "feel": "steady",
+        "duration": 99.56
+      }
+    },
+    {
+      "id": "simon-says",
+      "file": "audio/mixkit/music3/1042-simon-says.mp3",
+      "title": "Simon Says",
+      "artist": "Michael Ramir C.",
+      "genre": "Funk",
+      "mixkitId": 1042,
+      "mood": [
+        "funk",
+        "lively",
+        "positive",
+        "playful"
+      ],
+      "energy": 2,
+      "family": "funk",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 119,
+        "beatPhase": 0.21,
+        "energy": 0.58,
+        "feel": "steady",
+        "duration": 147.1
+      }
+    },
+    {
+      "id": "on-parole",
+      "file": "audio/mixkit/music3/1188-on-parole.mp3",
+      "title": "On Parole",
+      "artist": "Michael Ramir C.",
+      "genre": "Funk Rock",
+      "mixkitId": 1188,
+      "mood": [
+        "funk",
+        "rock",
+        "cool",
+        "bts"
+      ],
+      "energy": 3,
+      "family": "funk",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 105,
+        "beatPhase": 0.12,
+        "energy": 0.53,
+        "feel": "steady",
+        "duration": 93.61
+      }
+    },
+    {
+      "id": "that-s-the-way-of-life",
+      "file": "audio/mixkit/music3/840-that-s-the-way-of-life.mp3",
+      "title": "That's the Way of Life",
+      "artist": "Michael Ramir C.",
+      "genre": "Folk Pop",
+      "mixkitId": 840,
+      "mood": [
+        "acoustic",
+        "happy",
+        "driving",
+        "family"
+      ],
+      "energy": 2,
+      "family": "acoustic",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 138,
+        "beatPhase": 0.16,
+        "energy": 0.73,
+        "feel": "energetic",
+        "duration": 147.56
+      }
+    },
+    {
+      "id": "walking-in-the-park",
+      "file": "audio/mixkit/music3/529-walking-in-the-park.mp3",
+      "title": "Walking in the Park",
+      "artist": "Diego Nava",
+      "genre": "Folk Pop",
+      "mixkitId": 529,
+      "mood": [
+        "acoustic",
+        "ukulele",
+        "happy",
+        "lifestyle"
+      ],
+      "energy": 2,
+      "family": "acoustic",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 85,
+        "beatPhase": 0.44,
+        "energy": 0.41,
+        "feel": "steady",
+        "duration": 95.34
+      }
+    },
+    {
+      "id": "holiday-fun",
+      "file": "audio/mixkit/music3/87-holiday-fun.mp3",
+      "title": "Holiday Fun",
+      "artist": "Ahjay Stelino",
+      "genre": "Contemporary Folk",
+      "mixkitId": 87,
+      "mood": [
+        "acoustic",
+        "holiday",
+        "cheerful",
+        "family"
+      ],
+      "energy": 2,
+      "family": "acoustic",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 130,
+        "beatPhase": 0.23,
+        "energy": 0.6,
+        "feel": "steady",
+        "duration": 94.84
+      }
+    },
+    {
+      "id": "feeling-happy",
+      "file": "audio/mixkit/music3/5-feeling-happy.mp3",
+      "title": "Feeling Happy",
+      "artist": "Ahjay Stelino",
+      "genre": "Children Pop",
+      "mixkitId": 5,
+      "mood": [
+        "acoustic",
+        "ukulele",
+        "happy",
+        "kids"
+      ],
+      "energy": 2,
+      "family": "acoustic",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 80,
+        "beatPhase": 0.56,
+        "energy": 0.48,
+        "feel": "steady",
+        "duration": 147.93
+      }
+    },
+    {
+      "id": "my-pride-and-joy",
+      "file": "audio/mixkit/music3/1069-my-pride-and-joy.mp3",
+      "title": "My Pride and Joy",
+      "artist": "Michael Ramir C.",
+      "genre": "Children",
+      "mixkitId": 1069,
+      "mood": [
+        "acoustic",
+        "ukulele",
+        "kids",
+        "warm"
+      ],
+      "energy": 2,
+      "family": "acoustic",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 130,
+        "beatPhase": 0,
+        "energy": 0.61,
+        "feel": "steady",
+        "duration": 129.27
+      }
+    },
+    {
+      "id": "baby-yohan",
+      "file": "audio/mixkit/music3/1052-baby-yohan.mp3",
+      "title": "Baby Yohan",
+      "artist": "Michael Ramir C.",
+      "genre": "Folk Pop",
+      "mixkitId": 1052,
+      "mood": [
+        "acoustic",
+        "playful",
+        "kids",
+        "light"
+      ],
+      "energy": 2,
+      "family": "acoustic",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 111,
+        "beatPhase": 0.05,
+        "energy": 0.61,
+        "feel": "steady",
+        "duration": 95.1
       }
     }
   ]
