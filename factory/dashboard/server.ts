@@ -115,7 +115,25 @@ async function flowTick() {
     const waiting = fs.readdirSync(F('reels')).filter((id) => { const m = readJson<any>(F('reels', id, 'meta.json'), {}); return m.flow && m.status === 'uploading'; });
     if (!waiting.length) return;
     if (s.flowRobot?.enabled && !flowRobotProc && !flowLoginProc) { // never while the sign-in window is open (same Chrome profile)
-      const id = waiting.find((x) => { const st = readJson<any>(F('reels', x, 'flow.json'), {}).robot?.state; return st !== 'stopped' && st !== 'done'; });
+      // which reel the robot works on: a new one; a robot that died mid-run; or one that stopped for a reason it can
+      // retry itself (a Flow error, a page glitch, shots still missing): restarted after restartAfterMinutes, at most
+      // autoRestarts times (owner, 10 Dec 2026: "if it failed it should automatically restart"). Sign-in, captcha and
+      // the credit cap wait for the owner.
+      const rc = { autoRestarts: 3, restartAfterMinutes: 3, ...(s.flowRobot ?? {}) };
+      const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as any).code === 'EPERM'; } };
+      const pick = (x: string) => {
+        const fp = F('reels', x, 'flow.json'), f = readJson<any>(fp, {}), r = f.robot ?? {};
+        if (!r.state) return true;
+        if (r.state === 'done') return false;
+        if (r.state === 'running') return !(r.pid && alive(r.pid)); // a robot that died: carry on (sent shots are collected, not paid again)
+        const retry = r.state === 'partial' || (r.state === 'stopped' && r.retryable);
+        if (!retry || (r.restarts ?? 0) >= rc.autoRestarts) return false;
+        if (Date.now() - Date.parse(r.stoppedAt ?? r.at ?? 0) < rc.restartAfterMinutes * 60000) return false;
+        f.robot = { ...r, state: null, restarts: (r.restarts ?? 0) + 1, note: `restarted by itself (${(r.restarts ?? 0) + 1} of ${rc.autoRestarts}) after: ${r.error ?? r.note ?? ''}` };
+        writeJson(fp, f);
+        return true;
+      };
+      const id = waiting.find(pick);
       if (id) {
         flowRobotProc = Bun.spawn(['node', 'factory/flow-robot.mjs', 'make', id], { cwd: ROOT, stdout: 'ignore', stderr: 'pipe' });
         flowRobotProc.exited.then(async () => {

@@ -133,6 +133,8 @@ const GRILL_TEXT = {
   none: "The balcony has only its low open railing, with open air above it",
   invisible: INVISIBLE,
   iron: "The balcony is covered by an old heavy rusty iron grill like a cage, flaking dark paint, the view chopped into small boxes",
+  // 10 Dec 2026, "glass vs invisible" reel: the before-picture is a balcony sealed with glass, not an open railing
+  glass: "The balcony opening is fully closed from the wall up to the ceiling by tall clear sliding glass panels in slim dark-grey aluminium frames, shut tight",
 };
 /** How people are framed: decided per shot so a face cannot get into the picture (owner: no faces, ever). */
 export const FRAMING = {
@@ -240,7 +242,7 @@ export function checkPlan(plan, banned = []) {
     if (s.grill === "invisible" && /\b(through|between|into)\b[^.;]{0,30}\b(cables?|wires?|gap)\b/i.test(s.action ?? "") && !/\b(cannot|can't|never|does not|doesn't|fails? to|stops?|blocked|bounces?)\b/i.test(s.action ?? "")) errors.push(`${tag}: the action puts something through/between the cables without saying it is stopped; Flow will draw it passing. Write that it is pushed AGAINST the cables and stays on the room side`);
     if (!Array.isArray(s.lines) || !s.lines.length) errors.push(`${tag}: "lines" (which voice lines it plays under) is missing`);
     for (const id of s.cast ?? []) if (!cast.some((c) => c.id === id)) errors.push(`${tag}: cast "${id}" is not in the cast list`);
-    if (!["none", "invisible", "iron"].includes(s.grill)) errors.push(`${tag}: grill must be none, invisible or iron`);
+    if (!["none", "invisible", "iron", "glass"].includes(s.grill)) errors.push(`${tag}: grill must be none, invisible, iron or glass`);
     // the worry shows the open balcony; a process reel (installation) may show the grill before the brand is named
     if (turn >= 0 && i < turn && s.grill === "invisible" && s.beat === "worry") errors.push(`${tag}: a worry shot before Top Grills is named shows the open balcony (grill "none")`);
     if (turn >= 0 && i >= turn && s.grill === "none" && s.beat !== "cta") warnings.push(`${tag}: after the turn the balcony should show the invisible grill`);

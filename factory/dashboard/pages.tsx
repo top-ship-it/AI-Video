@@ -873,7 +873,15 @@ export function FlowAccountCard({ compact = false }: { compact?: boolean }) {
       You type your password into Google's own page there; the dashboard never sees it. It uses only your Flow credits.
     </p>}
     {st?.signedIn && st.account && <div className="dim" style={{ fontSize: 13, marginBottom: 10 }}>{st.account.name} · {st.account.email}{st.checkedAt ? ` · checked ${new Date(st.checkedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}</div>}
-    {open && <div className="note" style={{ marginBottom: 10 }}>A Chrome window is open on this computer. Press <b>Create with Google Flow</b>, sign in, wait for your Flow projects, then <b>close that window</b>. This card updates by itself.</div>}
+    {open && <div className="note" style={{ marginBottom: 10 }}>
+      <b>A Chrome window is open on this computer, showing Google Flow.</b>
+      <ul style={{ margin: '6px 0 0', paddingLeft: 18, lineHeight: 1.6 }}>
+        <li>It shows <b>your Flow projects</b>? You are already signed in: just <b>close that Chrome window</b>.</li>
+        <li>It shows Flow's start page? Press <b>Create with Google Flow</b>, sign in, and when your projects appear, <b>close the window</b>.</li>
+        <li>Want another account? Click your photo (top right) there, switch or add the account, then close the window.</li>
+      </ul>
+      <div className="dim" style={{ marginTop: 6 }}>The card checks again as soon as the window is closed (a few seconds).</div>
+    </div>}
     <div className="row">
       <button className="btn primary sm" disabled={open || !!busy || st?.robotBusy} onClick={signIn}>{busy === 'login' ? <Spinner /> : <I.key />} {st?.signedIn ? 'Sign in again / switch account' : 'Sign in to Google Flow'}</button>
       <button className="btn sm" disabled={open || !!busy} onClick={check}>{busy === 'check' ? <Spinner /> : <I.test />} Check</button>
@@ -1002,9 +1010,10 @@ function FlowStep({ r, onDone }: { r: any; onDone: () => void }) {
               {robot?.state === 'running' ? `Making the clips in Google Flow… ${robot.done ?? 0} of ${robot.total ?? shots.length} shots${robot.note ? ` · ${robot.note}` : ''}`
                 : robot?.state === 'done' ? `Every shot made in Flow (${robot.spent ?? 0} credits).`
                 : robot?.state === 'stopped' ? null
+                : robot?.state === 'partial' ? `Some shots have no clip yet (${robot.note ?? ''}); the robot tries them again by itself in a few minutes.`
                 : 'Makes every shot in your Google Flow account by itself (the factory\'s own Chrome, signed in once). Starts within a minute.'}
             </div>
-            {robot?.state === 'stopped' && <div style={{ fontSize: 12.5, color: 'var(--err, #e5484d)' }}>Stopped: {robot.error}{robot.needsOwner ? ' Sign in below (or do what Google asks in the robot\'s Chrome window), then press Try again.' : ''}</div>}
+            {robot?.state === 'stopped' && <div style={{ fontSize: 12.5, color: 'var(--err, #e5484d)' }}>Stopped: {robot.error}{robot.needsOwner ? ' Sign in below (or do what Google asks in the robot\'s Chrome window), then press Try again.' : robot.retryable && (robot.restarts ?? 0) < 3 ? ' It restarts by itself in a few minutes.' : ''}</div>}
             {inbox?.waiting?.length > 0 && <div className="dim" style={{ fontSize: 12.5 }}>In Downloads but not matched to a shot: {inbox.waiting.join(', ')} (rename to the shot number, e.g. 03.mp4)</div>}
           </div>
           {robot?.state === 'stopped' && <button className="btn" disabled={busy} onClick={robotAgain}>Try again</button>}

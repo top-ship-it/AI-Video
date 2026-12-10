@@ -60,7 +60,8 @@ Each shot in `flow.json`:
 - `light`: time of day and quality; keep the day consistent (morning → noon is fine, not night → noon).
 - `grill`: `none` (open railing) on worry shots before the line that names Top Grills; `invisible` from then on (a
   process reel, e.g. installation, may show the grill earlier); `iron` only for an
-  old-cage comparison. flow-check adds the exact product description for `invisible`.
+  old-cage comparison; `glass` only for a glass-closed-balcony comparison (sliding glass panels, shut). flow-check
+  adds the exact product description for `invisible`.
 - **Never a child in danger.** Flow refuses it ("harmful content related to minors", owner's Holi shot, 5 Dec 2026):
   no child leaning over, climbing, standing on a stool, slipping, falling or at the edge. Show the risk WITHOUT the
   child: the empty stool pushed against the open railing, balloons or toys rolling to the edge, small footprints leading
@@ -116,6 +117,13 @@ so these designs are now refused before a credit is spent:
   `clips/NN<a-d>-<Flow title>.mp4`. Then clips-uploaded → Claude runs the clip check, edit, render, self-check.
   It never types a password or solves a captcha: it stops (`flow.json` robot.needsOwner) and the dashboard shows
   "Try again". A shot already sent is collected, never paid twice (`robot.pending`). No third-party service.
+  **Failures retry by themselves:** a take that shows "Failed" gets Flow's Retry button (up to `takeRetries` 3 per shot,
+  10 credits each, inside the cap; failed takes are refunded); a shot with no usable take is sent again (up to
+  `shotAttempts` 3); a stopped robot is restarted by the dashboard after `restartAfterMinutes` 3, up to `autoRestarts` 3
+  times (a crashed one at once). Sign-in, captcha and the credit cap never auto-restart: they wait for the owner.
+  **Works in the background:** the robot's Chrome sits off-screen (settings `flowRobot.background`, default true) with
+  Chrome's background slow-down switched off, so the PC stays free. It comes on screen by itself only when Google
+  wants the owner; to watch it, `node factory/flow-robot.mjs show` (the next run hides it again).
 - **Downloads pickup** (`node factory/run.mjs flow-inbox`, every 15 s from the dashboard): clips made by hand and
   downloaded from Flow go into the waiting reel by themselves; a file named "03.mp4" keeps its number, else Flow's file
   name (a short title of the prompt) is matched to the shot's words, else the "making now" shot (`--shot N`). Downloads

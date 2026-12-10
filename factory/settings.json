@@ -167,7 +167,8 @@
     "takes": 4,
     "creditsPerTake": 10,
     "maxCreditsPerReel": 400,
-    "waitMinutes": 12
+    "waitMinutes": 12,
+    "background": true
   },
   "flowInbox": {
     "enabled": true,
