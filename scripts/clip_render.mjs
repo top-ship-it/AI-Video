@@ -34,6 +34,13 @@ function ff(args, what) {
   const r = spawnSync("ffmpeg", ["-hide_banner", "-v", "error", "-y", ...args], { encoding: "utf8", maxBuffer: 1 << 26 });
   if (r.status !== 0) throw new Error(`${what}: ${(r.stderr || "").trim().split("\n").filter((l) => !/Task finished|Terminating thread|Nothing was written/.test(l)).slice(-4).join(" | ")}`);
 }
+/** Integrated loudness (LUFS) of a file, optionally through a filter chain and from a start for a length. */
+function lufsOf(f, chain = "", ss = 0, t = 0) {
+  const args = ["-hide_banner", "-nostats", ...(ss ? ["-ss", String(ss)] : []), ...(t ? ["-t", String(t)] : []), "-i", f, "-af", `${chain ? `${chain},` : ""}ebur128`, "-f", "null", "-"];
+  const out = spawnSync("ffmpeg", args, { encoding: "utf8", maxBuffer: 1 << 26 }).stderr ?? "";
+  const m = [...out.matchAll(/\bI:\s+(-?[\d.]+) LUFS/g)].pop();
+  return m ? +m[1] : NaN;
+}
 const probeDur = (f) => +spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f], { encoding: "utf8" }).stdout.trim() || 0;
 
 import { GRADES, TRANSITIONS, expandLayout } from "./clip_spec.mjs";
@@ -260,7 +267,7 @@ if (voiceFile && fs.existsSync(path.join(dir, "alignment.json"))) {
 }
 const ts = (t) => { t = Math.max(0, t); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60; return `${h}:${String(m).padStart(2, "0")}:${s.toFixed(2).padStart(5, "0")}`; };
 const clean = (s) => String(s).replace(/[{}\\]/g, "").replace(/\n/g, "\\N");
-const capStyle = E.captions ?? (words.length ? (HOUSE ? "house" : "bold-stroke") : "none");
+const capStyle = E.captions ?? (words.length ? (HOUSE ? "house" : "pop") : "none");
 const accent = assColor(ACCENT), white = "&H00FFFFFF", black = "&H00000000";
 const S = (n) => Math.round(n * K);
 const styles = [
@@ -268,6 +275,8 @@ const styles = [
   `Style: CapClean,Poppins ExtraBold,${S(70)},${white},${white},${black},&H78000000,0,0,0,0,100,100,0,0,1,${S(4)},${S(3)},2,${S(70)},${S(70)},${S(440)},1`,
   `Style: CapBox,Poppins ExtraBold,${S(64)},${white},${white},&H50000000,&H50000000,0,0,0,0,100,100,0,0,3,${S(14)},0,2,${S(80)},${S(80)},${S(440)},1`,
   `Style: CapWord,Poppins ExtraBold,${S(66)},${white},${white},${black},&H70000000,0,0,0,0,100,100,0,0,1,0,${S(3)},5,${S(40)},${S(40)},0,1`,
+  `Style: CapPop,Poppins Black,${S(108)},${white},${white},${black},&H50000000,0,0,0,0,100,100,0,0,1,${S(7)},${S(4)},2,${S(60)},${S(60)},${S(470)},1`,
+  `Style: CapGlow,Poppins Black,${S(108)},&HFF000000,&HFF000000,${accent.replace(/^&H00/i, "&H80")},&HFF000000,0,0,0,0,100,100,0,0,1,${S(14)},0,2,${S(60)},${S(60)},${S(470)},1`,
   `Style: CapGiant,Anton,${S(150)},${white},${white},${black},&H64000000,0,0,0,0,100,100,0,0,1,${S(8)},${S(4)},2,${S(40)},${S(40)},${S(520)},1`,
   `Style: Title,Anton,${S(150)},${white},${white},${black},&H64000000,0,0,0,0,100,100,1,0,1,${S(7)},${S(4)},8,${S(60)},${S(60)},${S(330)},1`,
   `Style: Hook,Anton,${S(170)},${white},${white},${black},&H64000000,0,0,0,0,100,100,1,0,1,${S(8)},${S(5)},8,${S(50)},${S(50)},${S(300)},1`,
@@ -285,7 +294,7 @@ const lockWins = shots.flatMap((s) => [].concat(s.behind ?? []).filter((b) => Ar
 const pop = "{\\fad(70,110)\\fscx70\\fscy70\\t(0,170,\\fscx100\\fscy100)}";
 // captions: phrases of 2–4 words; the spoken word highlighted
 if (capStyle !== "none" && capStyle !== "house" && words.length) {
-  const maxN = capStyle === "bold-stroke" ? 3 : 4, chunks = [];
+  const maxN = capStyle === "bold-stroke" || capStyle === "pop" ? 3 : 4, chunks = [];
   let c = [];
   for (const w of words) { c.push(w); if (c.length >= maxN || /[.,?!…:।—]$/.test(w.w)) { chunks.push(c); c = []; } }
   if (c.length) chunks.push(c);
@@ -302,6 +311,21 @@ if (capStyle !== "none" && capStyle !== "house" && words.length) {
         const n = normW(w.w);
         if (lockWins.some((L) => a < L.b && b > L.a && L.words.has(n))) return;
         ev.push(`Dialogue: 1,${ts(a)},${ts(b)},CapWord,,0,0,0,,{\\an5\\pos(${W / 2},${y})\\fscx88\\fscy88\\t(0,90,\\fscx100\\fscy100)}${clean(w.w.replace(/[,…:]+$/, ""))}`);
+      });
+      return;
+    }
+    if (capStyle === "pop") {
+      // 10 Dec 2026, owner: "not a stylish captions". The trending karaoke look, drawn by libass so Gujarati and Hindi
+      // letters join correctly: 2–3 heavy words slide up into place over a soft accent glow, the spoken word turns the
+      // accent colour and pops, starred key words stay coloured once said.
+      const X = W / 2, Y = Math.round(H - S(470)), up = (t) => (/[a-z]/i.test(t) && !/[\u0900-\u0DFF]/.test(t) ? t.toUpperCase() : t);
+      const plain = ch.map((x) => clean(up(x.w))).join(" ");
+      ev.push(`Dialogue: 0,${ts(ch[0].start - 0.05)},${ts(end)},CapGlow,,0,0,0,,{\\an2\\move(${X},${Y + S(26)},${X},${Y},0,140)\\blur${S(10)}\\fad(120,120)}${plain}`);
+      ch.forEach((w, k) => {
+        const a = k === 0 ? ch[0].start - 0.05 : w.start, b = Math.min(ch[k + 1]?.start ?? end, end);
+        if (b <= a) return;
+        const txt = ch.map((x, j) => (j === k ? `{\\c${accent}\\fscx118\\fscy118\\t(0,140,\\fscx106\\fscy106)}${clean(up(x.w))}{\\r}` : x.key && j < k ? `{\\c${accent}}${clean(up(x.w))}{\\r}` : clean(up(x.w)))).join(" ");
+        ev.push(`Dialogue: 1,${ts(a)},${ts(b)},CapPop,,0,0,0,,${k === 0 ? `{\\an2\\move(${X},${Y + S(26)},${X},${Y},0,140)\\fad(120,0)}` : `{\\an2\\pos(${X},${Y})}`}${txt}`);
       });
       return;
     }
@@ -486,9 +510,10 @@ if (HOUSE) {
   if (outroStart !== null && (OUTRO_TR === "leak" || OUTRO_TR === "leak-long")) hev.push({ type: "leak", t: outroStart, long: OUTRO_TR === "leak-long" });
   if (HO.logo !== false) hev.push({ type: "logo", a: 0, b: capEnd });
   if (END_CARD && outroStart !== null) {
-    const addr = HO.address ?? (() => { const p = String(company.address ?? "").toUpperCase().split(","); return p.length > 1 ? [p.slice(0, -1).join(",").trim(), p.at(-1).trim()] : [p[0]]; })();
+    // the owner's rule: no office / street address in a reel; the end card carries the handle, the website and the phone
+    const addr = HO.lines ?? [company.instagram, company.website];
     const phone = HO.phone ?? String(company.phone ?? "").replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "");
-    hev.push({ type: "end", a: outroStart, b: TOTAL + 0.1, address: addr.filter(Boolean), phone });
+    hev.push({ type: "end", a: outroStart, b: TOTAL + 0.1, address: addr.filter(Boolean), phone, pin: false });
   }
   if (hev.length) {
     const hs = path.join(SHOTS, "house.json"), hm = path.join(SHOTS, "house.mov");
@@ -553,8 +578,18 @@ if (musicFile) {
   const needs = musicStart + TOTAL + 0.5, mlen = probeDur(musicFile);
   if (mlen > 0 && mlen < needs) { ins.push("-stream_loop", "-1"); log(`music is ${mlen.toFixed(1)} s, the reel needs ${needs.toFixed(1)} s: looping it`); }
   ins.push("-i", musicFile); const m = idx++;
-  const mdb = E.musicDb ?? (voiceFile ? settings.audio?.musicDb ?? -21 : -9);
-  fx.push(`[${m}:a]aresample=48000,atrim=${musicStart}:${(musicStart + TOTAL + 0.5).toFixed(3)},asetpts=PTS-STARTPTS,volume=${mdb}dB,afade=t=in:d=0.3,afade=t=out:st=${Math.max(0, TOTAL - 1.8).toFixed(3)}:d=1.8${voiceFile ? "[m0];[m0][vkey]sidechaincompress=threshold=0.04:ratio=4:attack=20:release=400[mu]" : "[mu]"}`);
+  // 10 Dec 2026, owner: "no bg music" in the glass reel. A fixed -17 dB on a quiet documentary track put the bed 11 LU
+  // under the voice before the ducking took more: on a phone speaker it was gone. Under a voice the level now comes
+  // from the measured loudness of both: the music sits "musicUnder" LU under the polished voice before the dip (default 4: about 7 LU under once the
+  // ducking dips it while a word is spoken, like the trending reels the team sends).
+  let mdb = E.musicDb ?? -9;
+  if (voiceFile) {
+    const under = +(E.musicUnder ?? settings.audio?.musicUnderVoice ?? 4);
+    const vL = lufsOf(voiceFile, voiceChain), mL = lufsOf(musicFile, "", musicStart, Math.min(TOTAL, 60));
+    mdb = Number.isFinite(vL) && Number.isFinite(mL) ? Math.max(-30, Math.min(6, vL - under - mL)) : (settings.audio?.musicDb ?? -12);
+    log(`music level: voice ${vL?.toFixed?.(1)} LUFS, track ${mL?.toFixed?.(1)} LUFS → ${mdb.toFixed(1)} dB (${under} LU under the voice)${E.musicDb !== undefined ? "; edit.json musicDb is ignored under a voice (use musicUnder)" : ""}`);
+  }
+  fx.push(`[${m}:a]aresample=48000,atrim=${musicStart}:${(musicStart + TOTAL + 0.5).toFixed(3)},asetpts=PTS-STARTPTS,volume=${mdb}dB,afade=t=in:d=0.3,afade=t=out:st=${Math.max(0, TOTAL - 1.8).toFixed(3)}:d=1.8${voiceFile ? "[m0];[m0][vkey]sidechaincompress=threshold=0.06:ratio=2.5:attack=30:release=500[mu]" : "[mu]"}`);
   mixLabels.push("[mu]");
 } else if (voiceFile) fx.push("[vkey]anullsink");
 shots.forEach((s) => {

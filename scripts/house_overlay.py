@@ -548,12 +548,16 @@ def render_card(ev, t, key):
                 pill = str(it.get("pill", "")).upper()
                 if pill:
                     col = ACC if ok else (224, 86, 106)
-                    pl = text_img(pill + ("  ✓" if ok else "  ×"), SMALL_FONT, S(22), fill=col, shadow=0)
+                    # the UI fonts have no ✓ glyph (it drew an empty box): the tick is drawn as a line, like the checklist's
+                    pl = text_img(pill + ("" if ok else "  ×"), SMALL_FONT, S(22), fill=col, shadow=0)
                     tw, th = pl[1][2] - pl[1][0], pl[1][3] - pl[1][1]
+                    tick = S(30) if ok else 0
                     x1 = o + w - S(24)
-                    x0 = x1 - tw - S(30)
+                    x0 = x1 - tw - S(30) - tick
                     dr.rounded_rectangle((x0, cy - S(21), x1, cy + S(21)), S(21), fill=(20, 30, 32, int(255 * vis)), outline=col + (int(255 * vis),), width=max(1, S(2)))
                     put(pl, x0 + S(15), cy - th / 2, vis)
+                    if ok:
+                        check(dr, x1 - S(15) - S(12), cy, S(14), col + (int(255 * vis),), max(2, S(3)))
     return im
 
 
@@ -648,7 +652,7 @@ def draw_end(frame, ev, t):
     fa = font(SMALL_FONT, S(40))
     chars = max(0.0, (t - a - 0.25) * FPS * 1.5)
     ya = H * 0.64
-    if chars > 0:  # pin
+    if chars > 0 and ev.get("pin", True):  # pin (only for an address; the reels carry handle + website instead)
         px, py, pr = W / 2, ya - S(52), S(17)
         dr.ellipse((px - pr, py - pr * 1.6, px + pr, py + pr * 0.4), fill=(43, 43, 43))
         dr.polygon([(px - pr * 0.85, py - pr * 0.3), (px + pr * 0.85, py - pr * 0.3), (px, py + pr * 1.25)], fill=(43, 43, 43))

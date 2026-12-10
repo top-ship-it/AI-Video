@@ -26,10 +26,11 @@ node factory/run.mjs clips-new --from <folder of clips> --title "Install day" --
 {
   "mode": "music",                       // music | text | voice | voice+music
   "music": "audio/mixkit/trap-electro-vibes.mp3",   // from factory/music/library.json
-  "musicStart": 0, "musicDb": -9,        // optional
+  "musicStart": 0, "musicDb": -9,        // optional; music-only reels. Under a voice the level comes from the measured
+                                         // loudness: "musicUnder": 4 (LU under the voice before the dip; lower = louder music)
   "beatSync": true, "cutEvery": "2",     // cuts snap to the beat; "half" | "1" | "2" beats
   "keepAudio": 0.2,                      // the clips' own sound under the music (0–1), per shot too
-  "captions": "bold-stroke",             // voice edits: bold-stroke | clean | boxed | giant | word | none
+  "captions": "pop",                     // voice edits: pop (default: karaoke pop with glow, Gujarati-safe) | bold-stroke | clean | boxed | giant | word | house | none
                                          // word = ONE small white word at chest height (the pro look; use it with
                                          // lockups below; "captionY": 0.56 moves it). Words a lockup shows are skipped.
   "numbers": [{ "say": "baarah", "show": "12" }],   // "show": "" leaves those spoken words out of the captions
@@ -139,7 +140,7 @@ colours and frame timings, is in `factory/IG-EFFECTS.md` and the reels themselve
     "entry": "wipe",                     // how the big word lands: wipe (most reels) | letters | pop | slide
     "scripts": [{ "after": "invisible", "text": "Grill" }],  // handwritten word under that hero ("INVISIBLE Grill")
     "heroes": ["installer"],             // extra words that may be the big word (starred words always are)
-    "logo": true, "endCard": true,       // lion + TOPGRILLS top-right; cream end card, address + phone typed on
+    "logo": true, "endCard": true,       // lion + TOPGRILLS top-right; cream end card, @handle + website + phone typed on (never the address)
     "titles": [{ "shot": 4, "lead": "camera", "hero": "ROLLING", "entry": "pop", "y": 0.68 }]
                                          // music edits: a three-row title held over shot 4 (or "at"/"until" in reel s)
   },

@@ -554,6 +554,10 @@ export function tick() {
       // rendered reels waiting at the final check: Claude reviews them (also after a usage limit or a crash)
       const fc = reels.find((d) => readJson<any>(F('reels', d, 'meta.json'), {}).status === 'needs-final-check');
       if (fc && selfCheck(fc)) return;
+      // the owner's "request changes": Claude re-makes the reel now, not at the next scheduled run (10 Dec 2026)
+      const fix = fs.existsSync(F('queue')) ? fs.readdirSync(F('queue')).filter((f) => f.endsWith('.json')).map((f) => readJson<any>(F('queue', f), {}))
+        .find((j) => j.type === 'fix' && ['queued', 'needs-claude'].includes(j.status) && readJson<any>(F('reels', j.reel, 'meta.json'), {}).status === 'changes-requested') : null;
+      if (fix && selfCheck(`fix:${fix.reel}`, 'fix')) return; // its own 40-min window, apart from the reel's self-check
     }
     // 2. the scheduled Claude run
     const want = s.engine?.keepAwake !== false;

@@ -1075,7 +1075,7 @@ function ClipEditModal({ go, onClose }: { go: Go; onClose: () => void }) {
   const { data: looks } = useApi<any>('/looks');
   const [files, setFiles] = useState<File[]>([]);
   const [title, setTitle] = useState(''); const [note, setNote] = useState('');
-  const [mode, setMode] = useState('music'); const [len, setLen] = useState('45-60'); const [music, setMusic] = useState(''); const [captions, setCaptions] = useState('bold-stroke');
+  const [mode, setMode] = useState('music'); const [len, setLen] = useState('45-60'); const [music, setMusic] = useState(''); const [captions, setCaptions] = useState('pop');
   const [busy, setBusy] = useState(false); const [prog, setProg] = useState<{ i: number; pct: number } | null>(null);
   const [ownMusic, setOwnMusic] = useState<File | null>(null); const [ownRights, setOwnRights] = useState(false); const musicRef = useRef<HTMLInputElement>(null);
   const ref = useRef<HTMLInputElement>(null); const [over, setOver] = useState(false);
@@ -1129,7 +1129,7 @@ function ClipEditModal({ go, onClose }: { go: Go; onClose: () => void }) {
             <input ref={musicRef} type="file" accept=".mp3,.wav,.m4a,.aac,audio/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) { setOwnMusic(f); setMusic(''); } e.target.value = ''; }} />
             {ownMusic && <label className="row dim" style={{ gap: 6, fontSize: 12, marginTop: 6 }}><input type="checkbox" checked={ownRights} onChange={(e) => setOwnRights(e.target.checked)} /> I have the right to use this music</label>}
           </Field>
-          {/voice/.test(mode) && <Field label="Captions"><select className="select" value={captions} onChange={(e) => setCaptions(e.target.value)}><option value="bold-stroke">Bold with outline (trending)</option><option value="clean">Clean</option><option value="boxed">In a box</option><option value="giant">One big word at a time</option><option value="word">One small word at chest height (pro, with word groups)</option><option value="none">No captions</option></select></Field>}
+          {/voice/.test(mode) && <Field label="Captions"><select className="select" value={captions} onChange={(e) => setCaptions(e.target.value)}><option value="pop">Pop karaoke with glow (trending, default)</option><option value="bold-stroke">Bold with outline</option><option value="clean">Clean</option><option value="boxed">In a box</option><option value="giant">One big word at a time</option><option value="word">One small word at chest height (pro, with word groups)</option><option value="none">No captions</option></select></Field>}
         </div>
         <Field label="What should the reel show? (Claude reads this)" hint="E.g. 'Installation day: start with the finished balcony, then the drilling and cable work, end with the happy family. Energetic.'"><textarea className="input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <div className="row between">

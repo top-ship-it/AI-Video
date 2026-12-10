@@ -1367,7 +1367,9 @@ function reelStyle(id) {
   const dir = reelDir(id), spec = readJson(path.join(dir, "spec.json"), {}), edit = readJson(path.join(dir, "edit.json"), {});
   const sid = spec.kind === "clips" ? edit.style ?? null : spec.style ?? edit.style ?? null;
   // the house edit (captions "house" / edit.house) is checked against the account's newest reel unless the edit names one
-  const houseRef = edit.house || edit.captions === "house" ? "factory/house/refs/Dgrp_PhmUTo.mp4" : null;
+  // owner, 10 Dec 2026: only the full house template (house captions) is held to the warehouse reference; a reel that
+  // just borrows the house layer (logo, leaks, cards, callouts) keeps its own look and captions
+  const houseRef = edit.captions === "house" ? "factory/house/refs/Dgrp_PhmUTo.mp4" : null;
   return { sid, reference: edit.reference ?? spec.reference ?? (houseRef && fs.existsSync(path.join(ROOT, houseRef)) ? houseRef : null), spec, edit, kind: spec.kind === "clips" || fs.existsSync(path.join(dir, "edit.json")) ? "clips" : "motion" };
 }
 /** Frames of a reference video (a reel the owner sent, not a style pack): 1 frame every 2 s, cached. */
@@ -1557,6 +1559,26 @@ function validateClips(id) {
     if (!(Array.isArray(b.shots) && b.shots.length) && (b.from === undefined || b.to === undefined)) errors.push(`bubble ${k + 1}: needs "shots" (shot numbers it sits over) or from/to`);
   });
   if (HOUSE_E && (e.cards ?? []).length && !e.house?.theme) warnings.push('house edit: set house.theme ("mint" like the newest reels, or "cyan")');
+  // 10 Dec 2026, owner: "clips are not having much effects … very simple". A plain cut is refused: every reel layers
+  // effects (CLIPS.md), counted once each, across enough kinds.
+  {
+    const kinds = new Set(); let n = 0;
+    const count = (k, c = 1) => { if (c > 0) { n += c; kinds.add(k); } };
+    (e.shots ?? []).forEach((x) => {
+      for (const f of [].concat(x.fx ?? [])) count(`fx:${f?.type}`);
+      count("callout", [].concat(x.callouts ?? []).length); count("behind", [].concat(x.behind ?? []).length);
+      if (x.layout) count(`layout:${x.layout.kind}`); if (x.big) count("big");
+    });
+    count("card", (e.cards ?? []).length); count("title", [].concat(e.house?.titles ?? []).length); count("bubble", (e.bubbles ?? []).length);
+    const needN = lo >= 30 ? 8 : 4, needK = lo >= 30 ? 4 : 3;
+    if (n < needN || kinds.size < needK) errors.push(`only ${n} effect moment(s) of ${kinds.size} kind(s) (${[...kinds].join(", ") || "none"}): a ${lo >= 30 ? "30 s+" : "short"} reel needs ${needN}+ of ${needK}+ kinds (fx, cards, callouts, house titles, words behind, layouts, big moments: brief "Effects")`);
+    // the house layer and the fx are drawn with PIL, which cannot join Indian letters (no text shaping here)
+    const IND = /[ऀ-෿]/, bad = [];
+    (e.cards ?? []).forEach((c) => [c.title, ...(c.items ?? []).flatMap((i) => [i.text, i.pill])].forEach((t) => IND.test(t ?? "") && bad.push(t)));
+    (e.shots ?? []).forEach((x) => { [].concat(x.callouts ?? []).forEach((c) => IND.test(c?.label ?? "") && bad.push(c.label)); for (const f of [].concat(x.fx ?? [])) [f?.tag, f?.name, ...(f?.items ?? []).map((i) => i.t)].forEach((t) => IND.test(t ?? "") && bad.push(t)); });
+    [].concat(e.house?.titles ?? []).forEach((t) => [t.lead, t.hero, t.tail].forEach((w) => IND.test(w ?? "") && bad.push(w)));
+    if (bad.length) errors.push(`cards, callouts, house titles and fx words are drawn without Indian-letter shaping: write them in English or digits (${bad.slice(0, 4).join(", ")})`);
+  }
   if (!HOUSE_E && !e.hook?.text && !shots[0]?.text) warnings.push("no hook text on the first shot: a short line in the first second stops the scroll");
   const trs = shots.slice(1).map((x) => x.transition ?? "cut");
   if (trs.length >= 5 && new Set(trs).size < 3) warnings.push("fewer than 3 different transitions: mix hard cuts with a few chosen transitions");
@@ -1647,6 +1669,29 @@ ${(B.facts.rules ?? []).map((x) => `- ${x}`).join("\n")}
 - **Text on screen:** \`text\` per shot: a string (big title) or \`{ "text": "...", "style": "title" | "label" | "number",
   "at": 0.1, "until": 1.5 }\`. Short (2–5 words), in the reel's language or English.
 - Horizontal clips: \`"fit": "crop"\` with \`"focus": 0–1\` (where to crop) or \`"fit": "blur"\` (blurred background).
+
+## Effects: required (owner, 10 Dec 2026: "clips are not having much effects … made them very simple")
+A cut with only push / drift, grades and a few titles looks plain next to the reels the team sends. Every reel layers
+effects on top of the cut (factory/CLIPS.md has every field). validate refuses an edit with fewer than
+**${lo >= 30 ? 8 : 4} effect moments of at least ${lo >= 30 ? 4 : 3} kinds** (each \`fx\` entry, card, callout, house title, \`behind\` word group,
+\`layout\` shot and \`big\` moment counts once).
+- **The house layer** \`"house": { "theme": "mint" }\`${q.house ? " (this request asks for it)" : ""}: the TOPGRILLS logo, light-leak cuts
+  (\`"transition": "leak"\`, 2–4 a reel), the cream end card with phone and address, plus:
+  - \`cards\`: dark glass cards that build item by item on the spoken words (\`checklist\`, \`stepper\`, \`equation\`,
+    \`status\`): the facts, the steps, glass vs grill. 1–3 a reel.
+  - \`callouts\` per shot: a line from a point in the frame to a label ("AISI 316", "2 INCH", "430 KGF") on the cable,
+    the panel, the detail.
+- **Per-shot \`fx\`** (\`[{ "type", "at", "until" }]\`, seconds inside the shot): \`rgb\` (split + shake on a hit) · \`burst\`
+  (light reveal) · \`bw-pop\` (B&W, then a flash into colour: before → after) · \`freeze\` (freeze frame + tag) ·
+  \`zoom-in\` / \`spin-in\` (energy) · \`iris-in\` / \`iris-out\` · \`defocus\` (opens from a blur) · \`neon\` (a glowing box around
+  a detail) · \`rec\` (viewfinder) · \`words\` (big words placed in the frame) · \`bars\` (highlight bars) · \`grain\`.
+- **Words behind the person** (\`behind\` on a shot, CLIPS.md): one or two key words standing behind a person, the
+  trending look; only on shots with a clear person in front.
+- **Reel look:** \`"letterbox": 0.06\` (cinema bars) on story reels, \`"grain": 8–14\`, \`"shade": 0.35\` under captions.
+- Spread them: one effect every 4–6 s, the strongest on the hook, the reveal and the proof; never the same effect twice
+  in a row. Text drawn by the house layer and \`fx\` (cards, callouts, titles, words, freeze tags) is **English or
+  digits only**: that layer cannot join Gujarati or Hindi letters (captions, \`text\` and the hook can).
+
 ${/voice/.test(mode) ? `
 ## Voice-over (mode ${mode})
 Write script.md \`## Voice\` (it must fit inside the video, ~2.2 words per second) and add \`"captions"\`
@@ -1665,7 +1710,7 @@ ${tracks.map((t) => `- \`${t.file}\`: "${t.title}"${t.genre ? ` (${t.genre})` : 
 \`\`\`json
 {
   "mode": "${mode}", "music": "${q.music ?? tracks[0]?.file ?? ""}", "beatSync": true, "cutEvery": "2", "keepAudio": 0.2,
-  "captions": "${/voice/.test(mode) ? "bold-stroke" : "none"}", "length": [${lo}, ${hi}],
+  "captions": "${/voice/.test(mode) ? "pop" : "none"}", "length": [${lo}, ${hi}],
   "hook": { "text": "Shoot day", "until": 1.5 },
   "shots": [
     { "clip": "clips/01-xxxx.mov", "in": 0.5, "out": 2.0, "move": "punch", "grade": "cinematic" },
@@ -1727,7 +1772,7 @@ function cmdFlowPlan() {
     "These clips must look like a real phone shoot (FLOW.md §7): use only each clip's qc.json \"use\" windows, 2–4 s per take, cut on an action (a step, a turn, a hand reaching), 100% speed (no slow motion or speed ramps on people), one grade over the whole reel plus light grain, no punch-in past 110% on a face, no cage / net instead of thin steel cables.",
     "Show each line's own clip while it is spoken. Brand rules and confirmed facts apply to every text on screen."].filter(Boolean).join(" ");
   setMeta(id, { id, kind: "clips", flow: true, topic: topic.id, title, createdAt: now(), stage: "flow-prompts", status: "needs-flow-prompts",
-    request: { note, mode: rec ? "voice+music" : "music", length: rec ? [Math.max(8, Math.floor(seconds) - 1), Math.ceil(seconds) + 3] : [45, 60], captions: "bold-stroke", topic: topic.id, flow: true } }, `Flow reel: ${lines.length} voice lines; Claude writes the shots (FLOW.md)`);
+    request: { note, mode: rec ? "voice+music" : "music", length: rec ? [Math.max(8, Math.floor(seconds) - 1), Math.ceil(seconds) + 3] : [45, 60], captions: "pop", house: true, topic: topic.id, flow: true } }, `Flow reel: ${lines.length} voice lines; Claude writes the shots (FLOW.md)`);
   return { reel: id, status: "needs-flow-prompts", topic: topic.id, recording: rec?.audio ?? null, seconds: +seconds.toFixed(1), lines: lines.length, next: `Claude writes flow.json shots (factory/FLOW.md), then flow-check ${id}` };
 }
 
@@ -2258,7 +2303,10 @@ async function cmdQueue() {
       return { job: f, ...res };
     }
     if (job.type === "continue") { fs.unlinkSync(p); return { job: f, ...(await cmdContinue(job.reel)) }; }
-    if (job.type === "fix") { writeJson(p, { ...job, status: "needs-claude" }); setMeta(job.reel, { status: "changes-requested" }, job.note); return { job: f, type: "fix", reel: job.reel, note: job.note, status: "needs-claude" }; }
+    if (job.type === "fix") {
+      // the fix is edited against today's rules: a clip reel's brief is written again first (effects, captions, music)
+      if (readJson(path.join(reelDir(job.reel), "meta.json"), {}).kind === "clips") fs.writeFileSync(path.join(reelDir(job.reel), "brief.md"), clipBrief(job.reel));
+      writeJson(p, { ...job, status: "needs-claude" }); setMeta(job.reel, { status: "changes-requested" }, job.note); return { job: f, type: "fix", reel: job.reel, note: job.note, status: "needs-claude" }; }
     if (job.type === "research") {
       const res = cmdResearch(job.query || undefined);
       writeJson(p, { ...job, status: "needs-claude", research: res.research, startedAt: now() });
@@ -2591,6 +2639,7 @@ try {
     const vc = vo ? null : chooseVoice(`preview:${t.id}`, language);
     console.log(brief("preview", { ...sug, topic: t.id, topicTitle: t.title, angle: t.angle, category: t.category, hook: t.hook, language, ...(vo ? { voiceover: vo } : {}), ...(vc ? { voice: { id: vc.id, name: vc.name, model: vc.model } } : {}) }, t)); process.exit(0);
   }
+  else if (cmd === "clip-brief") { fs.writeFileSync(path.join(reelDir(id ?? ""), "brief.md"), clipBrief(id)); out = { reel: id, brief: `factory/reels/${id}/brief.md` }; }
   else if (cmd === "style-sound") out = cmdStyleSound(id);
   else if (cmd === "cleanup") out = cmdCleanup();
   else if (cmd === "research") out = cmdResearch();
