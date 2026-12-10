@@ -500,8 +500,9 @@ export function startRender(reel: string, trigger = 'worker'): Run {
 /** A rendered reel waits at the factory's own final check: start a Claude run that reviews (and fixes) it now,
  *  instead of waiting for the next scheduled slot. At most once every 40 min per reel (owner, 9 Dec 2026). */
 function selfCheck(reel: string, why = 'self-check') {
-  const s = settings();
-  if (s.automation?.runner !== 'dashboard' || paused || current || factoryBusy()) return false;
+  // 10 Dec 2026, owner: "that process should be automate". The check finishes a reel already made, like the Flow
+  // robot's hand-off, so it starts whichever runner the schedule uses (the busy lock keeps runs from overlapping).
+  if (paused || current || factoryBusy()) return false;
   const st = readJson<any>(schedFile, {}), last = st.selfCheck?.[reel];
   if (last && Date.now() - Date.parse(last) < 40 * 60e3) return false;
   writeJson(schedFile, { ...st, selfCheck: { ...(st.selfCheck ?? {}), [reel]: nowIso() } });

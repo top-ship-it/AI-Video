@@ -971,8 +971,9 @@
         "breakingLoadKgfPerLine",
         "warrantyYears"
       ],
-      "status": "new",
-      "note": "The owner's finalised recording: used exactly as recorded, nothing cut or changed (owner, 5 Dec 2026)."
+      "status": "used",
+      "note": "The owner's finalised recording: used exactly as recorded, nothing cut or changed (owner, 5 Dec 2026).",
+      "usedOn": "2026-12-10"
     },
     {
       "id": "gu-windows-not-balcony",
