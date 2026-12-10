@@ -32,7 +32,10 @@ node factory/run.mjs clips-new --from <folder of clips> --title "Install day" --
   "captions": "bold-stroke",             // voice edits: bold-stroke | clean | boxed | giant | word | none
                                          // word = ONE small white word at chest height (the pro look; use it with
                                          // lockups below; "captionY": 0.56 moves it). Words a lockup shows are skipped.
-  "numbers": [{ "say": "baarah", "show": "12" }],
+  "numbers": [{ "say": "baarah", "show": "12" }],   // "show": "" leaves those spoken words out of the captions
+                                         // (an owner recording that says a banned phrase, e.g. ચારસો કિલો, સો ટકા)
+  "unmark": [566, 1126, 70, 70],         // AI clips: paint out the Flow/Veo sparkle mark (x, y, w, h in the clip's own
+                                         // pixels; this is the spot on 720x1280 Flow clips); per shot, false turns it off
   "length": [45, 60],                    // seconds before the outro; owner wants 45–60 s so there is room for effects
   "hook": { "text": "Shoot day", "until": 1.5 },
   "grade": "natural",                    // default grade

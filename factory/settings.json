@@ -160,5 +160,17 @@
       "IMG_6640"
     ],
     "rule": "He is the star of every BTS / clip reel: most shots, the hook, the end shot and every word-behind shot centre on him. Crew (white shirt, white check shirt, camera operators) are B-roll only. Owner, 2026-12-09."
+  },
+  "flowRobot": {
+    "enabled": true,
+    "model": "Veo 3.1 - Lite",
+    "takes": 4,
+    "creditsPerTake": 10,
+    "maxCreditsPerReel": 400,
+    "waitMinutes": 12
+  },
+  "flowInbox": {
+    "enabled": true,
+    "quietSeconds": 90
   }
 }

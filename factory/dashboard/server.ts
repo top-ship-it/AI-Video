@@ -102,6 +102,37 @@ function flowSummary(d: string) {
   return { ...f, autoPlan: { left, seconds: cfg.seconds, resolution: cfg.resolution, model: cfg.model, estimate: omniCost(left, cfg.seconds, cfg.resolution, cfg), cap: cfg.maxDollarsPerReel ?? 5, key: !!(getEnv('GEMINI_API_KEY') || getEnv('GOOGLE_GEMINI_API_KEY')) } };
 }
 
+// Free Flow automation (10 Dec 2026), checked every 15 s while the dashboard runs:
+//  1. the Flow robot (factory/flow-robot.mjs, settings.flowRobot.enabled) makes the clips of a waiting Flow reel in
+//     the factory's own signed-in Chrome; one reel at a time;
+//  2. flow-inbox picks up Flow downloads from the Downloads folder (clips made by hand) and names them by shot;
+// when every shot has a clip the reel is clips-uploaded and Claude checks the takes, edits and renders it.
+let flowRobotProc: ReturnType<typeof Bun.spawn> | null = null, flowTickBusy = false;
+async function flowTick() {
+  if (flowTickBusy) return; flowTickBusy = true;
+  try {
+    const s = readJson<any>(F('settings.json'), {});
+    const waiting = fs.readdirSync(F('reels')).filter((id) => { const m = readJson<any>(F('reels', id, 'meta.json'), {}); return m.flow && m.status === 'uploading'; });
+    if (!waiting.length) return;
+    if (s.flowRobot?.enabled && !flowRobotProc) {
+      const id = waiting.find((x) => { const st = readJson<any>(F('reels', x, 'flow.json'), {}).robot?.state; return st !== 'stopped' && st !== 'done'; });
+      if (id) {
+        flowRobotProc = Bun.spawn(['node', 'factory/flow-robot.mjs', 'make', id], { cwd: ROOT, stdout: 'ignore', stderr: 'pipe' });
+        flowRobotProc.exited.then(async () => {
+          flowRobotProc = null;
+          if (readJson<any>(F('reels', id, 'meta.json'), {}).status === 'clips-uploaded') await startClaude('flow-robot').catch((e) => console.error(`flow-robot ${id}: ${(e as Error).message}`));
+        }).catch(() => { flowRobotProc = null; });
+      }
+    }
+    if (s.flowInbox?.enabled !== false) {
+      const r = Bun.spawnSync(['node', 'factory/run.mjs', 'flow-inbox'], { cwd: ROOT });
+      let o: any = null; try { o = JSON.parse(r.stdout.toString()); } catch {}
+      if (o?.completed) await startClaude('flow-inbox').catch((e) => console.error(`flow-inbox: ${(e as Error).message}`));
+    }
+  } catch (e) { console.error(`flow tick: ${(e as Error).message}`); } finally { flowTickBusy = false; }
+}
+setInterval(flowTick, 15000);
+
 // ------------------------------------------------------------------ .env.local (API keys)
 const SECRET_RE = /(KEY|TOKEN|SECRET|PASSWORD|DATABASE_URL)/;
 type EnvLine = { kind: 'kv'; name: string; value: string } | { kind: 'raw'; text: string };
@@ -559,6 +590,18 @@ async function api(req: Request, url: URL): Promise<Response> {
       } catch (e) { console.error(`flow-auto ${id}: ${(e as Error).message}`); }
     }).catch(() => {});
     return json({ ok: true, started: true });
+  }
+  // the Flow robot stopped (sign-in, captcha, credit cap, Flow error): "Try again" clears the stop; flowTick restarts it
+  mm = p.match(/^\/reels\/([a-z0-9-]+)\/flow\/robot$/);
+  if (mm && m === 'POST') {
+    const id = mm[1]!; if (!safeId(id) || !fs.existsSync(F('reels', id))) return bad('reel not found', 404);
+    const meta = readJson<any>(F('reels', id, 'meta.json'), {});
+    if (!meta.flow || meta.status !== 'uploading') return bad('this reel is not a Flow reel waiting for clips');
+    if (flowRobotProc) return bad('the Flow robot is already working');
+    const fp = F('reels', id, 'flow.json'), f = readJson<any>(fp, {});
+    f.robot = { ...(f.robot ?? {}), state: null, error: null, needsOwner: false }; writeJson(fp, f);
+    flowTick();
+    return json({ ok: true });
   }
   // clip edits: create → upload each clip → done (Claude edits them like a real editor)
   if (p === '/clips/new' && m === 'POST') {

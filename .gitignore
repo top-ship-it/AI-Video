@@ -45,3 +45,7 @@ out/
 
 # Python bytecode
 __pycache__/
+
+# the Flow robot's own Chrome profile (holds the Google login)
+factory/.flow-chrome/
+factory/runs/flow-robot/

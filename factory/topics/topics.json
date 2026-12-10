@@ -830,9 +830,10 @@
         "breakingLoadKgfPerLine",
         "warrantyYears"
       ],
-      "status": "new",
+      "status": "used",
       "note": "The owner's finalised recording: used exactly as recorded, nothing cut or changed (owner, 5 Dec 2026).",
-      "group": "buyer"
+      "group": "buyer",
+      "usedOn": "2026-12-10"
     },
     {
       "id": "gu-possession-first",

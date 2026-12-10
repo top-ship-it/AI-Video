@@ -96,7 +96,20 @@ function moveFilter(s) {
   // smaller than the crop and ffmpeg crashed (segfault, empty error) on 2026-12-08-clips-bts-big-words shot 8
   return `,scale=w='trunc(${W}*max(1,${z})/2)*2':h=-2:eval=frame,crop=${W}:${H}:x='${x}':y='${y}'`;
 }
+// AI clips (Google Flow / Veo) carry a small sparkle mark: edit.json "unmark": [x, y, w, h] in the clip's own pixels
+// (or per shot) paints it out with delogo before anything else; false on a shot turns it off
+function unmarkFilter(s, ci) {
+  const m = s.unmark === false ? null : (s.unmark ?? E.unmark);
+  if (!Array.isArray(m) || m.length !== 4 || !ci.width) return "";
+  const [x, y, w, h] = m.map((v) => Math.round(v));
+  if (x < 1 || y < 1 || x + w >= ci.width || y + h >= ci.height) return "";
+  return `delogo=x=${x}:y=${y}:w=${w}:h=${h},`;
+}
 function fitFilter(s, ci) {
+  const um = unmarkFilter(s, ci);
+  return um + fitFilterBase(s, ci);
+}
+function fitFilterBase(s, ci) {
   const horizontal = ci.width && ci.height && ci.width > ci.height * 1.1;
   if (horizontal && s.fit === "blur") return `split[bg][fg];[bg]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},gblur=sigma=${(40 * K).toFixed(0)},eq=brightness=-0.15[bgb];[fg]scale=${W}:-2[fgs];[bgb][fgs]overlay=(W-w)/2:(H-h)/2`;
   const fx = Math.max(0, Math.min(1, s.focus ?? 0.5));
@@ -232,11 +245,13 @@ if (voiceFile && fs.existsSync(path.join(dir, "alignment.json"))) {
   });
   if (cur) words.push({ w: cur, start: s0, end: e0 });
   words.forEach((w) => { w.start += VOICE_AT; w.end += VOICE_AT; w.key = keys.has(norm(w.w)); });
-  // spoken numbers → digits (edit.numbers: [{ say: "baarah", show: "12" }])
+  // spoken numbers → digits (edit.numbers: [{ say: "baarah", show: "12" }]); show "" leaves the words out of the
+  // captions (an owner recording that says a phrase the brand rules ban on screen, e.g. ચારસો કિલો)
   for (const n of E.numbers ?? []) {
     const q = String(n.say).toLowerCase().split(/\s+/);
     for (let i = 0; i + q.length <= words.length; i++) {
       if (q.every((x, j) => norm(x) && norm(words[i + j].w) === norm(x))) {
+        if (n.show === "") { words.splice(i, q.length); i--; continue; }
         const tail = words[i + q.length - 1].w.match(/[.,?!…:]+$/)?.[0] ?? "";
         words.splice(i, q.length, { w: n.show + tail, start: words[i].start, end: words[i + q.length - 1].end, key: words.slice(i, i + q.length).some((x) => x.key) });
       }

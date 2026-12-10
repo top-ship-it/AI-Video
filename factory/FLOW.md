@@ -106,6 +106,21 @@ so these designs are now refused before a credit is spent:
   three has a mistake, four takes leave about a 1 % chance that none is clean, and the clip check keeps only clean
   seconds.
 
+### 3d. How the clips are made: automatically and free (10 Dec 2026)
+- **Flow robot** (`factory/flow-robot.mjs`, settings `flowRobot`): Google has no Flow API, so the factory drives the
+  Flow website in its OWN Chrome (profile `factory/.flow-chrome`, signed in once with `node factory/flow-robot.mjs
+  login`). For each Flow reel in "uploading" the dashboard runs `flow-robot make <reel>`: one Flow project per reel,
+  video defaults Veo 3.1 Lite · 9:16 · x4, prompt pasted word for word, the agent's "costing N credits?" approved only
+  inside the reel's cap (`maxCreditsPerReel`, 400 ≈ 10 shots × 4 takes × 10), takes downloaded at 720p original as
+  `clips/NN<a-d>-<Flow title>.mp4`. Then clips-uploaded → Claude runs the clip check, edit, render, self-check.
+  It never types a password or solves a captcha: it stops (`flow.json` robot.needsOwner) and the dashboard shows
+  "Try again". A shot already sent is collected, never paid twice (`robot.pending`). No third-party service.
+- **Downloads pickup** (`node factory/run.mjs flow-inbox`, every 15 s from the dashboard): clips made by hand and
+  downloaded from Flow go into the waiting reel by themselves; a file named "03.mp4" keeps its number, else Flow's file
+  name (a short title of the prompt) is matched to the shot's words, else the "making now" shot (`--shot N`). Downloads
+  are copied, never moved. All shots in + 90 s quiet → clips-uploaded.
+- If Flow changes its page, the robot fails with a clear step name; remap with `node factory/flow-robot.mjs inspect`.
+
 ## 4. Product truth (flow-check adds this; never contradict it)
 The invisible grill = thin (2.5 mm) vertical stainless-steel (SS 316) cables about 2 inches apart, floor to ceiling
 (or rail to ceiling), held in slim silver aluminium tracks, almost invisible against the sky. Never a net, mesh, cage,

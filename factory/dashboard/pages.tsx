@@ -943,6 +943,13 @@ function FlowStep({ r, onDone }: { r: any; onDone: () => void }) {
       setMsg(''); toast(`${files.length} clips uploaded`); onDone();
     } catch (e) { toast((e as Error).message, 'err'); setMsg(''); } finally { setBusy(false); }
   };
+  const robot = r.flow?.robot, inbox = r.flow?.inbox;
+  useEffect(() => { if (robot?.state !== 'running') return; const t = setInterval(onDone, 8000); return () => clearInterval(t); }, [robot?.state]);
+  const robotAgain = async () => {
+    setBusy(true);
+    try { await api(`/reels/${r.id}/flow/robot`, { method: 'POST' }); toast('The Flow robot starts again in a few seconds.'); onDone(); }
+    catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(false); }
+  };
   const done = async () => {
     setBusy(true);
     try { const d = await api<any>(`/reels/${r.id}/clips/done`, { method: 'POST' }); toast(d.started ? 'Claude is editing your Flow clips now.' : `Claude edits them on the next run${d.note ? ` (${d.note})` : ''}.`); onDone(); }
@@ -951,10 +958,26 @@ function FlowStep({ r, onDone }: { r: any; onDone: () => void }) {
   return (
     <div className="card">
       <h3><I.film /> Make the clips in Google Flow <small>{shots.length} shots{r.flow?.recording ? ' · voice: your own recording' : ''}</small></h3>
+      <div className="card" style={{ padding: 12, marginBottom: 12 }}>
+        <div className="row between" style={{ gap: 8 }}>
+          <div>
+            <b>Flow robot</b>
+            <div className="dim" style={{ fontSize: 12.5 }}>
+              {robot?.state === 'running' ? `Making the clips in Google Flow… ${robot.done ?? 0} of ${robot.total ?? shots.length} shots${robot.note ? ` · ${robot.note}` : ''}`
+                : robot?.state === 'done' ? `Every shot made in Flow (${robot.spent ?? 0} credits).`
+                : robot?.state === 'stopped' ? null
+                : 'Makes every shot in your Google Flow account by itself (the factory\'s own Chrome, signed in once). Starts within a minute.'}
+            </div>
+            {robot?.state === 'stopped' && <div style={{ fontSize: 12.5, color: 'var(--err, #e5484d)' }}>Stopped: {robot.error}{robot.needsOwner ? ' Open the robot\'s Chrome window, do what Google asks, then press Try again.' : ''}</div>}
+            {inbox?.waiting?.length > 0 && <div className="dim" style={{ fontSize: 12.5 }}>In Downloads but not matched to a shot: {inbox.waiting.join(', ')} (rename to the shot number, e.g. 03.mp4)</div>}
+          </div>
+          {robot?.state === 'stopped' && <button className="btn" disabled={busy} onClick={robotAgain}>Try again</button>}
+        </div>
+      </div>
       <ol className="dim" style={{ fontSize: 13, margin: '0 0 12px', paddingLeft: 18 }}>
-        <li>Open <a href="https://labs.google/flow" target="_blank" rel="noreferrer">labs.google/flow</a>, new project, <b>Text to Video</b>, frame <b>9:16</b>.</li>
-        <li>Copy each prompt, generate, download the best take as <b>01.mp4, 02.mp4…</b> in this order.</li>
-        <li>Upload them below, then press <b>Done</b>. Claude checks every clip and edits them to the voice.</li>
+        <li>By hand instead: open <a href="https://flow.google.com" target="_blank" rel="noreferrer">flow.google.com</a>, new project, video defaults <b>Veo 3.1 Lite, 9:16, x4</b>.</li>
+        <li>Copy each prompt, generate, and download the takes. Downloads are picked up by themselves (matched to the shot by Flow's file name).</li>
+        <li>Or upload them below and press <b>Done</b>. Claude checks every take and edits them to the voice.</li>
       </ol>
       {plan && <div className="card" style={{ padding: 12, marginBottom: 12 }}>
         <div className="row between" style={{ gap: 8 }}>

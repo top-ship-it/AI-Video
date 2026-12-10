@@ -254,7 +254,9 @@ export function checkPlan(plan, banned = []) {
     // ---- 10 Dec 2026: the shot designs that failed in Flow are refused before a credit is spent
     const act = String(s.action ?? ""), ids = s.cast ?? [];
     // pulling out a measuring tape is not force on the cables
-    const body = `${s.subject ?? ""} ${act}`.replace(/\b(pull\w*|draw\w*|stretch\w*) (out )?(the |a |his |her )?(measuring )?tape( out)?/gi, "extends the tape");
+    const body = `${s.subject ?? ""} ${act}`.replace(/\b(pull\w*|draw\w*|stretch\w*) (out )?(the |a |his |her )?(measuring )?tape( out)?/gi, "extends the tape")
+      // a camera move ("the camera slowly pushes in / pulls out") is not force on the cables
+      .replace(/\b(camera|lens|view)( \w+){0,2} (push(es|ing)?|pull(s|ing)?)[- ](in|out|back|forward)\b/gi, "the camera moves");
     // framing: decided per shot, so a face cannot get into the picture (5 of 9 clips on 9 Dec showed a face)
     if (ids.length && !["hands", "feet", "back", "far"].includes(s.framing)) errors.push(`${tag}: "framing" must be hands, feet, back or far for a shot with people (it decides where the camera may be, so no face gets in)`);
     if (!ids.length && s.framing && s.framing !== "product") errors.push(`${tag}: framing "${s.framing}" needs people in "cast" (a shot without people is "product")`);

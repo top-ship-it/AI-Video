@@ -1,0 +1,295 @@
+// Flow robot (owner, 10 Dec 2026: "factory should automatically generate clips from flow and make a complete reel").
+// Google has no Flow API, so the factory drives the Flow website itself in its OWN Chrome window (a separate profile in
+// factory/.flow-chrome, never the owner's everyday Chrome). The owner signs in to Google there once (`login`); the
+// login stays in that profile. Free: no third-party service, only the owner's own Flow credits.
+// It never types a password and never solves a captcha: if Google asks for either, the robot stops, shows the window
+// and tells the owner, and the reel waits (clips can still come in by hand through flow-inbox).
+//
+//   node factory/flow-robot.mjs login            open the robot's Chrome on Flow; sign in, then close the window
+//   node factory/flow-robot.mjs inspect [--new]  save a screenshot + page map of Flow (for fixing the robot's steps)
+//   node factory/flow-robot.mjs make <reel>      make every missing shot's takes (the dashboard runs this by itself)
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawn } from "node:child_process";
+import { chromium } from "playwright-core";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+export const PROFILE = path.join(ROOT, "factory", ".flow-chrome");
+export const FLOW_URL = "https://flow.google.com/";
+const OUT = path.join(ROOT, "factory", "runs", "flow-robot");
+const CHROME = ["C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe", `${process.env.LOCALAPPDATA}/Google/Chrome/Application/chrome.exe`].find((p) => fs.existsSync(p));
+
+const PORT = 9333;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Starts the robot's own Chrome as a normal Chrome (its own profile), optionally with a local debugging port. */
+export function startChrome({ debug = true, url = FLOW_URL } = {}) {
+  if (!CHROME) throw new Error("Google Chrome is not installed (the robot uses the installed Chrome)");
+  fs.mkdirSync(PROFILE, { recursive: true });
+  const args = [`--user-data-dir=${PROFILE}`, "--no-first-run", "--no-default-browser-check", "--start-maximized", ...(debug ? [`--remote-debugging-port=${PORT}`, "--remote-debugging-address=127.0.0.1"] : []), url];
+  return spawn(CHROME, args, { stdio: "ignore", detached: false });
+}
+
+/** Opens Flow in the robot's Chrome and attaches to it: { browser, ctx, page, proc }. */
+export async function openFlow() {
+  let browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch(() => null), proc = null;
+  if (!browser) {
+    proc = startChrome();
+    for (let i = 0; i < 40 && !browser; i++) { await sleep(500); browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`).catch(() => null); }
+    if (!browser) throw new Error("the robot's Chrome did not start (is another copy of it open without the robot?)");
+  }
+  const ctx = browser.contexts()[0];
+  const page = ctx.pages().find((p) => /flow\.google\.com|labs\.google/.test(p.url())) ?? ctx.pages()[0] ?? await ctx.newPage();
+  if (!/flow\.google\.com\/(?!about)/.test(page.url())) await page.goto(FLOW_URL, { waitUntil: "domcontentloaded" });
+  await page.waitForLoadState("networkidle", { timeout: 20000 }).catch(() => {});
+  return { browser, ctx, page, proc };
+}
+
+/** Signed in? Flow sends signed-out visitors to /about or Google's sign-in page. */
+export async function signedIn(page) {
+  if (/accounts\.google\.com|flow\.google\.com\/about/.test(page.url())) return false;
+  return !(await page.getByRole("button", { name: /create with google flow|sign in/i }).first().isVisible().catch(() => false));
+}
+
+async function login() {
+  console.log("The robot's own Chrome is opening on Google Flow. Sign in with the Google account that has your Flow\ncredits (press 'Create with Google Flow'), wait for Flow's projects page, then close that Chrome window.");
+  const proc = startChrome({ debug: false });
+  await new Promise((r) => proc.on("exit", r));
+  const { browser, page, proc: p2 } = await openFlow();
+  const ok = await signedIn(page);
+  await browser.close().catch(() => {}); p2?.kill();
+  console.log(ok ? "Signed in: the robot can use Flow now." : "Not signed in yet: run login again.");
+  process.exit(ok ? 0 : 1);
+}
+
+async function inspect() {
+  fs.mkdirSync(OUT, { recursive: true });
+  const { browser, page, proc } = await openFlow();
+  await page.waitForTimeout(5000);
+  const tag = process.argv.includes("--new") ? "new" : "home";
+  if (tag === "new") {
+    await page.getByRole("button", { name: /new project/i }).first().click().catch((e) => console.log("no New project button:", e.message));
+    await page.waitForTimeout(6000);
+  }
+  await page.screenshot({ path: path.join(OUT, `${tag}.png`) });
+  fs.writeFileSync(path.join(OUT, `${tag}.aria.yml`), await page.locator("body").ariaSnapshot().catch((e) => `aria failed: ${e.message}`));
+  console.log(JSON.stringify({ url: page.url(), signedIn: await signedIn(page), files: [`factory/runs/flow-robot/${tag}.png`, `factory/runs/flow-robot/${tag}.aria.yml`] }));
+  if (proc) { await browser.close().catch(() => {}); proc.kill(); }
+}
+
+// ------------------------------------------------------------------ make: every shot of a Flow reel
+// Flow's page as mapped on 10 Dec 2026 (factory/runs/flow-robot/*.aria.yml): a project has an agent panel; its
+// "Agent settings → Video defaults" hold model / aspect / outputs for THAT project; the agent repeats the prompt,
+// asks "…costing N credits?" with Approve / Always approve in project / Reject, then puts the takes in the grid as
+// tiles named by a short title; a tile's More options → Download → "720p Original size" saves the mp4.
+export const ROBOT_DEFAULTS = { model: "Veo 3.1 - Lite", takes: 4, maxCreditsPerReel: 400, waitMinutes: 12 };
+const readJson = (p, d) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return d; } };
+const writeJson = (p, v) => fs.writeFileSync(p, JSON.stringify(v, null, 2) + "\n");
+const nowIso = () => new Date().toISOString();
+
+/** The credits the agent asks for: "…costing 40 credits?" → 40 (null if it does not say). */
+export function askedCredits(text) {
+  const m = String(text).match(/costing\s+([\d,]+)\s+credits?/i);
+  return m ? Number(m[1].replace(/,/g, "")) : null;
+}
+/** Google wants a person (sign-in, "verify it's you", a captcha): the robot must stop and call the owner. */
+export function needsOwner(url, text) {
+  if (/accounts\.google\.com|flow\.google\.com\/about/.test(url)) return "Google wants you to sign in again";
+  if (/unusual traffic|verify it'?s you|i'?m not a robot|captcha/i.test(text)) return "Google is asking to check that a person is there (captcha)";
+  return null;
+}
+
+class OwnerNeeded extends Error {}
+
+async function setDefaults(page, takes, model) {
+  for (let i = 0; i < 3 && await page.getByRole("button", { name: "Back" }).isVisible().catch(() => false); i++) { await page.getByRole("button", { name: "Back" }).click(); await sleep(500); }
+  await page.getByRole("button", { name: "Agent settings" }).click(); await sleep(800);
+  await page.getByRole("button", { name: /^Video defaults/ }).click(); await sleep(800);
+  for (const n of [model, "9:16", `x${takes}`]) {
+    const radio = page.getByRole("radio", { name: n, exact: true });
+    let ok = false;
+    for (let i = 0; i < 4 && !ok; i++) {
+      if (!(await radio.isChecked().catch(() => false))) await radio.locator("xpath=..").click();
+      await sleep(700); // Flow saves the default and redraws the panel
+      ok = await radio.isChecked().catch(() => false);
+    }
+    if (!ok) throw new Error(`could not set Flow's video default "${n}"`);
+  }
+  for (let i = 0; i < 3 && await page.getByRole("button", { name: "Back" }).isVisible().catch(() => false); i++) { await page.getByRole("button", { name: "Back" }).click(); await sleep(500); }
+}
+
+const closeMenus = async (page) => { for (let i = 0; i < 3; i++) { await page.keyboard.press("Escape"); await sleep(250); } };
+// video tiles of the project grid, newest first (uploaded ingredient images have no play icon; the agent panel's
+// "Media options gallery" is not a grid tile)
+const tiles = (page) => page.locator("flow-grid-tile-container").filter({ hasText: "play_circle" });
+
+async function attachIngredient(page, file) {
+  await page.getByRole("button", { name: "Add ingredients to the prompt box" }).click(); await sleep(1200);
+  const fc = page.waitForEvent("filechooser", { timeout: 15000 });
+  await page.getByRole("button", { name: "Upload media" }).click();
+  await (await fc).setFiles(file);
+  const opt = page.getByRole("listbox", { name: "Asset list" }).getByRole("option", { name: new RegExp(`^image ${path.basename(file).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) });
+  await opt.first().waitFor({ timeout: 90000 }); // "Uploading x.png" becomes "image x.png" when it is in
+  await opt.first().click(); await sleep(600);
+  await page.getByRole("button", { name: "Add to prompt" }).click(); await sleep(1000);
+}
+
+async function downloadTile(page, tile, out) {
+  await closeMenus(page);
+  await tile.hover(); await sleep(400);
+  await tile.getByRole("button", { name: "More options" }).click({ force: true }); await sleep(800);
+  await page.getByRole("menuitem", { name: "Download" }).click(); await sleep(800);
+  const dl = page.waitForEvent("download", { timeout: 180000 });
+  await page.getByRole("menuitem", { name: /720p/ }).click();
+  const d = await dl;
+  await d.saveAs(out);
+  await closeMenus(page);
+  return d.suggestedFilename();
+}
+
+/**
+ * Makes the clips of reel `id` in Google Flow: one Flow project per reel, every shot without a clip gets `takes`
+ * takes, each saved as clips/NN<a-d>-<Flow title>.mp4. Progress in flow.json "robot". When every shot has a clip the
+ * reel becomes clips-uploaded (the dashboard then starts Claude: clip check, edit, render, self-check).
+ */
+export async function make(id, opts = {}) {
+  const dir = path.join(ROOT, "factory", "reels", id), mp = path.join(dir, "meta.json"), fp = path.join(dir, "flow.json");
+  const meta = readJson(mp, {}), flow = readJson(fp, null);
+  if (!flow || !meta.flow || meta.status !== "uploading") throw new Error(`reel "${id}" is not a Flow reel waiting for clips (status ${meta.status})`);
+  const cfg = { ...ROBOT_DEFAULTS, ...(readJson(path.join(ROOT, "factory", "settings.json"), {}).flowRobot ?? {}), ...opts };
+  const { takeName, missingShots, VIDEO_EXT } = await import("./flow-inbox.mjs");
+  const { shotIngredients } = await import("./flow.mjs");
+  const cdir = path.join(dir, "clips"); fs.mkdirSync(cdir, { recursive: true });
+  const r = { ...(flow.robot ?? {}) };
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
+  if (r.state === "running" && r.pid && r.pid !== process.pid && alive(r.pid)) throw new Error(`the Flow robot is already making this reel (pid ${r.pid})`);
+  const save = (patch) => { Object.assign(r, patch, { at: nowIso() }); const f = readJson(fp, flow); f.robot = r; writeJson(fp, f); };
+  const note = (text, status) => { const m = readJson(mp, {}); if (status) m.status = status; m.statusHistory = [...(m.statusHistory ?? []), { at: nowIso(), status: status ?? m.status, note: text }]; writeJson(mp, m); };
+  const todo = flow.shots.filter((s) => missingShots(cdir, [s]).length).filter((s) => !opts.shots || opts.shots.includes(s.n));
+  if (!todo.length) { save({ state: "done" }); return { reel: id, done: 0, note: "every shot already has a clip" }; }
+  r.spent ??= 0;
+  save({ state: "running", pid: process.pid, takes: cfg.takes, model: cfg.model, error: null, total: todo.length });
+  const { browser, page } = await openFlow();
+  try {
+    await sleep(3000);
+    const who = needsOwner(page.url(), await page.locator("body").innerText().catch(() => ""));
+    if (who || !(await signedIn(page))) throw new OwnerNeeded(who ?? "Google wants you to sign in again");
+    // one Flow project per reel
+    if (r.project) await page.goto(r.project, { waitUntil: "domcontentloaded" });
+    else {
+      await page.goto(FLOW_URL, { waitUntil: "domcontentloaded" }); await sleep(3000);
+      await page.getByRole("button", { name: "New project" }).click();
+      await page.waitForURL(/\/project\//, { timeout: 30000 }); await sleep(3000);
+      const title = page.getByRole("textbox", { name: "Editable text" });
+      if (await title.isVisible().catch(() => false)) { await title.click(); await title.fill(id.slice(0, 60)); await title.press("Enter").catch(() => {}); }
+      save({ project: page.url().replace(/\/(tools|trash)$/, "") });
+    }
+    await page.waitForLoadState("networkidle", { timeout: 20000 }).catch(() => {});
+    await setDefaults(page, cfg.takes, cfg.model);
+    let done = 0;
+    for (const s of todo) {
+      save({ shot: s.n, note: `shot ${s.n}: sending` });
+      await closeMenus(page);
+      if (await page.getByRole("button", { name: "Clear prompt" }).isVisible().catch(() => false)) await page.getByRole("button", { name: "Clear prompt" }).click();
+      // ingredient images the owner made: factory/reels/<id>/ingredients/<name>.png|jpg|webp
+      const idir = path.join(dir, "ingredients");
+      for (const name of shotIngredients(s, flow)) {
+        const f = fs.existsSync(idir) && fs.readdirSync(idir).find((x) => path.parse(x).name === name && /\.(png|jpe?g|webp)$/i.test(x));
+        if (f) await attachIngredient(page, path.join(idir, f));
+      }
+      // a shot sent before the robot stopped is not sent (and paid for) again: its takes are collected
+      let before;
+      if (r.pending?.shot === s.n && Date.now() - Date.parse(r.pending.at) < 60 * 60000) before = r.pending.before;
+      else {
+        const est = cfg.takes * (cfg.creditsPerTake ?? 10);
+        if (r.spent + est > cfg.maxCreditsPerReel) throw new Error(`shot ${s.n} would use about ${est} credits: over this reel's ${cfg.maxCreditsPerReel}-credit cap (settings.flowRobot.maxCreditsPerReel), ${r.spent} already used`);
+        before = await tiles(page).count();
+        const asks0 = await page.getByRole("radiogroup", { name: "Permission options" }).count();
+        const started = (t) => (t.match(/generations? (has|have) started/gi) ?? []).length;
+        const started0 = started(await page.locator("body").innerText());
+        const box = page.getByRole("textbox", { name: "What do you want to create?" });
+        await box.click(); await box.fill(s.prompt); await sleep(600);
+        await page.getByRole("button", { name: "Start generation" }).click();
+        save({ pending: { shot: s.n, before, at: nowIso() } });
+        // the agent answers with a NEW "…costing N credits?" question, or (when approval is on for the project)
+        // just starts: "Video generation(s) has/have started"
+        let asked = null, t0 = Date.now();
+        for (;;) {
+          await sleep(2000);
+          const panel = await page.locator("body").innerText();
+          const who2 = needsOwner(page.url(), panel); if (who2) throw new OwnerNeeded(who2);
+          if (await page.getByRole("radiogroup", { name: "Permission options" }).count() > asks0) {
+            const ask = page.getByRole("radiogroup", { name: "Permission options" }).last();
+            asked = askedCredits(panel.slice(Math.max(0, panel.lastIndexOf("costing") - 300))) ?? est;
+            if (r.spent + asked > cfg.maxCreditsPerReel) {
+              await ask.getByRole("radio", { name: "Reject", exact: true }).click(); save({ pending: null });
+              throw new Error(`shot ${s.n} would use ${asked} credits: over this reel's ${cfg.maxCreditsPerReel}-credit cap (settings.flowRobot.maxCreditsPerReel), ${r.spent} already used`);
+            }
+            await ask.getByRole("radio", { name: "Approve", exact: true }).click();
+            break;
+          }
+          if (started(panel) > started0) { asked = est; break; }
+          const busy = await page.getByRole("button", { name: "Stop" }).isVisible().catch(() => false);
+          if ((!busy && Date.now() - t0 > 15000) || Date.now() - t0 > 180000) { save({ pending: null }); throw new Error(`shot ${s.n}: Flow's agent did not start the video (it said: ${panel.slice(-300).replace(/\s+/g, " ")})`); }
+        }
+        save({ spent: r.spent + asked, note: `shot ${s.n}: generating ${cfg.takes} takes (about ${asked} credits)` });
+      }
+      // wait for the new tiles
+      const t0 = Date.now();
+      // a tile shows up as soon as a take starts; it is finished when it has its "More options" menu
+      const ready = async () => { const n = (await tiles(page).count()) - before; let k = 0; for (let i = 0; i < n; i++) if (await tiles(page).nth(i).locator("button[aria-label=\"More options\"]").count()) k++; return { n, k }; };
+      for (let q = await ready(); q.k < cfg.takes; q = await ready()) {
+        if (Date.now() - t0 > cfg.waitMinutes * 60000) break;
+        await sleep(10000);
+        const txt = await page.locator("body").innerText().catch(() => "");
+        const w = needsOwner(page.url(), txt); if (w) throw new OwnerNeeded(w);
+        const q2 = await ready();
+        save({ note: `shot ${s.n}: waiting for Flow (${Math.round((Date.now() - t0) / 1000)} s, ${q2.k} of ${cfg.takes} takes ready)` });
+      }
+      const made = (await ready()).k;
+      if (made < 1) throw new Error(`shot ${s.n}: no take came back from Flow in ${cfg.waitMinutes} minutes (blocked prompt or Flow busy)`);
+      await sleep(4000);
+      // the newest tiles come first in the grid
+      const files = [], newTiles = (await tiles(page).count()) - before;
+      for (let i = 0; i < newTiles; i++) {
+        const tile = tiles(page).nth(i);
+        if (!(await tile.locator("button[aria-label=\"More options\"]").count())) continue; // a take that failed
+        const tmp = path.join(cdir, `.robot-${s.n}-${i}.mp4`);
+        const title = await downloadTile(page, tile, tmp);
+        const out = path.join(cdir, takeName(cdir, s.n, title || `flow-${i}.mp4`));
+        fs.renameSync(tmp, out); files.push(path.basename(out));
+      }
+      done++;
+      save({ done, pending: null, note: `shot ${s.n}: ${files.length} takes saved (${files.join(", ")})` });
+      note(`Flow robot: shot ${s.n} → ${files.length} takes`);
+    }
+    const missing = missingShots(cdir, flow.shots);
+    if (!missing.length) { save({ state: "done", note: `all ${flow.shots.length} shots have takes` }); note(`Flow robot made every shot (${r.spent} credits)`, "clips-uploaded"); }
+    else save({ state: "partial", note: `shots ${missing.join(", ")} still have no clip` });
+    return { reel: id, done, missing, spent: r.spent, status: missing.length ? "uploading" : "clips-uploaded" };
+  } catch (e) {
+    const owner = e instanceof OwnerNeeded;
+    save({ state: "stopped", error: e.message, needsOwner: owner });
+    note(`Flow robot stopped: ${e.message}${owner ? " (open the robot's Chrome window and do it, then run it again)" : ""}`);
+    if (owner) await page.bringToFront().catch(() => {});
+    throw e;
+  } finally {
+    for (const f of fs.readdirSync(cdir).filter((x) => x.startsWith(".robot-"))) fs.rmSync(path.join(cdir, f), { force: true });
+    await browser.close().catch(() => {}); // disconnects only: the robot's Chrome stays open for the next reel
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const cmd = process.argv[2];
+  const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : undefined; };
+  if (cmd === "login") await login();
+  else if (cmd === "inspect") await inspect();
+  else if (cmd === "make") {
+    const o = {}; if (arg("takes")) o.takes = Number(arg("takes")); if (arg("shots")) o.shots = arg("shots").split(",").map(Number); if (arg("max-credits")) o.maxCreditsPerReel = Number(arg("max-credits"));
+    try { console.log(JSON.stringify(await make(process.argv[3], o))); process.exit(0); }
+    catch (e) { console.error(`flow-robot: ${e.message}`); process.exit(1); }
+  }
+  else { console.log("usage: node factory/flow-robot.mjs login | inspect [--new] | make <reel> [--takes N] [--shots 1,2] [--max-credits N]"); process.exit(1); }
+}

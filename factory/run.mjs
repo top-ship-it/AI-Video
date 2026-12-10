@@ -22,6 +22,7 @@ import { createHash } from "node:crypto";
 import { CAPTIONS, FONT_PAIRS, LOOKS, TRANSITIONS, musicFor, musicUse, musicFamily, recentMusicFamilies, MUSIC_FAMILIES, inSeason, topicGroup, recentGroups, nextGroupRule } from "../scripts/variety.mjs";
 import { flowShots, voiceLines, buildPrompt, checkPlan, conceptMarkdown, regenPrompt, shotIngredients } from "./flow.mjs";
 import { makeClip, omniCost, OMNI_DEFAULTS } from "./omni.mjs";
+import { scanInbox, inboxDir, missingShots } from "./flow-inbox.mjs";
 import * as CLIP from "../scripts/clip_spec.mjs";
 import { soundProfile } from "../scripts/audio_profile.mjs";
 import { logUsage } from "../scripts/usage_log.mjs";
@@ -1790,6 +1791,43 @@ async function cmdFlowAuto(id) {
   return { reel: id, done, failed, clips, status: ready ? "clips-uploaded" : "uploading" };
 }
 
+/**
+ * flow-inbox [id] [--shot N] [--assign <file> --to N] [--folder <dir>]: picks up Google Flow downloads for the
+ * waiting Flow reel (factory/flow-inbox.mjs). Without an id it takes the Flow reel in "uploading" whose shot was
+ * marked "making now" last, else the newest one. When every shot has a take and nothing new came for
+ * settings.flowInbox.quietSeconds (default 90), the reel moves to clips-uploaded and Claude edits it.
+ */
+function cmdFlowInbox(id) {
+  const cfg = settings().flowInbox ?? {};
+  const waitingReels = () => fs.readdirSync(F("reels")).filter((r) => { const m = readJson(path.join(reelDir(r), "meta.json"), {}); return m.flow && m.status === "uploading" && fs.existsSync(path.join(reelDir(r), "flow.json")); });
+  if (!id) {
+    const list = waitingReels().map((r) => ({ r, f: readJson(path.join(reelDir(r), "flow.json"), {}) }))
+      .sort((a, b) => String(b.f.inbox?.activeAt ?? b.f.inbox?.since ?? "").localeCompare(String(a.f.inbox?.activeAt ?? a.f.inbox?.since ?? "")) || b.r.localeCompare(a.r));
+    if (!list.length) return { ok: true, reel: null, note: "no Flow reel is waiting for clips" };
+    id = list[0].r;
+  }
+  const dir = reelDir(id), meta = readJson(path.join(dir, "meta.json"), {});
+  if (!meta.flow || meta.status !== "uploading") throw new Error(`reel "${id}" is not a Flow reel waiting for clips (status ${meta.status})`);
+  const fp = path.join(dir, "flow.json"), flow = readJson(fp, { shots: [] });
+  const st = { ...(flow.inbox ?? {}) };
+  // only downloads made after the reel started waiting for clips count (old Downloads are left alone)
+  st.since ??= [...(meta.statusHistory ?? [])].reverse().find((h) => h.status === "uploading")?.at ?? now();
+  if (opt("shot") !== undefined) { const n = Number(opt("shot")); st.active = n > 0 && n <= flow.shots.length ? n : null; st.activeAt = now(); }
+  const assign = opt("assign") ? { [opt("assign")]: Number(opt("to")) } : {};
+  const cdir = path.join(dir, "clips");
+  const r = scanInbox({ dir: inboxDir({ dir: opt("folder") ?? cfg.dir }), cdir, shots: flow.shots, state: st, assign });
+  flow.inbox = r.state; writeJson(fp, flow);
+  for (const a of r.added) setMeta(id, {}, `Flow download ${a.file} → shot ${a.n} (${a.how})`);
+  const missing = missingShots(cdir, flow.shots);
+  const quiet = (Date.now() - Date.parse(r.state.lastAdded ?? 0)) / 1000;
+  let completed = false;
+  if (!missing.length && r.state.lastAdded && quiet >= Number(cfg.quietSeconds ?? 90) && !flag("no-finish")) {
+    setMeta(id, { status: "clips-uploaded" }, `every shot has a Flow clip (picked up from Downloads)`);
+    completed = true;
+  }
+  return { ok: true, reel: id, added: r.added, waiting: r.waiting, active: r.state.active ?? null, missing, completed, error: r.error ?? null };
+}
+
 function cmdClipsNew() {
   const from = opt("from"), title = opt("title", "Clip edit");
   if (from && !fs.existsSync(from)) throw new Error(`no folder ${from}`);
@@ -2524,6 +2562,7 @@ try {
   else if (cmd === "clips-new") out = cmdClipsNew();
   else if (cmd === "flow-plan") out = cmdFlowPlan();
   else if (cmd === "flow-auto") out = await cmdFlowAuto(id);
+  else if (cmd === "flow-inbox") out = cmdFlowInbox(id);
   else if (cmd === "style-check") { out = styleCheck(id); if (!out.ok) { console.log(JSON.stringify(out, null, 2)); process.exit(1); } }
   else if (cmd === "flow-qc") { out = cmdFlowQc(id); if (!out.ok) { console.log(JSON.stringify(out, null, 2)); process.exit(1); } }
   else if (cmd === "flow-check") { out = cmdFlowCheck(id); if (!out.ok) { console.log(JSON.stringify(out, null, 2)); process.exit(1); } }
