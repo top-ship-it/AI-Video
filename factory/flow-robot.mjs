@@ -210,6 +210,24 @@ const closeMenus = async (page) => { for (let i = 0; i < 3; i++) { await page.ke
 // video tiles of the project grid, newest first (uploaded ingredient images have no play icon; the agent panel's
 // "Media options gallery" is not a grid tile)
 const tiles = (page) => page.locator("flow-grid-tile-container").filter({ hasText: /play_circle|Failed/ });
+/** The titles of the tiles, newest first. Flow keeps only about 32 tiles on the page, so COUNTING them stops working in
+ *  a big project (shot 7 of the glass reel: 4 takes made, robot saw none, sent it again). New takes are found as the
+ *  tiles above the titles that were at the top before the shot was sent. */
+const tileLabels = (page) => tiles(page).evaluateAll((ts) => ts.map((t) => t.getAttribute("aria-label") ?? ""));
+/** How many tiles are newer than `mark` (the top titles before sending); null when the mark left the page. A number
+ *  is an old-style tile count (runs before 10 Dec 2026). */
+export function newSince(now, mark) {
+  if (typeof mark === "number") return Math.max(0, now.length - mark);
+  if (!mark?.length) return now.length;
+  const need = Math.min(mark.length, 3);
+  for (let k = 0; k < now.length; k++) {
+    const m = Math.min(mark.length, now.length - k); if (m < need) break;
+    let ok = true; for (let j = 0; j < m && ok; j++) ok = now[k + j] === mark[j];
+    if (ok) return k;
+  }
+  return null;
+}
+const newTileCount = async (page, mark) => newSince(await tileLabels(page), mark) ?? 0;
 const MORE = 'button[aria-label="More options"]', RETRY = 'button[aria-label="Retry"]';
 /** State of one video tile: "ready" (has its menu), "failed" (Flow's "Sorry, this video failed…" with Retry), "making". */
 async function tileState(tile) {
@@ -246,7 +264,7 @@ async function downloadTile(page, tile, out) {
         if (e.state === "completed") res(path.join(dir, guid));
         if (e.state === "canceled") rej(new Error("Chrome cancelled the download"));
       });
-      timer = setTimeout(() => rej(new Error("the download did not finish in 3 minutes")), 180000);
+      timer = setTimeout(() => rej(new Error("the download did not finish in 90 seconds")), 90000); // an 8 s clip takes seconds
     });
     await closeMenus(page);
     await tile.hover(); await sleep(400);
@@ -280,6 +298,8 @@ export async function make(id, opts = {}) {
   const meta = readJson(mp, {}), flow = readJson(fp, null);
   if (!flow || !meta.flow || meta.status !== "uploading") throw new Error(`reel "${id}" is not a Flow reel waiting for clips (status ${meta.status})`);
   const cfg = { ...ROBOT_DEFAULTS, ...(readJson(path.join(ROOT, "factory", "settings.json"), {}).flowRobot ?? {}), ...opts };
+  // one reel may get its own cap: flow.json "maxCredits" (top level, so the robot's own saves never overwrite it)
+  if (flow.maxCredits && opts.maxCreditsPerReel == null) cfg.maxCreditsPerReel = flow.maxCredits;
   const { takeName, missingShots, VIDEO_EXT } = await import("./flow-inbox.mjs");
   const { shotIngredients } = await import("./flow.mjs");
   const cdir = path.join(dir, "clips"); fs.mkdirSync(cdir, { recursive: true });
@@ -332,8 +352,8 @@ export async function make(id, opts = {}) {
         if (r.pending?.shot === s.n && Date.now() - Date.parse(r.pending.at) < 7 * 24 * 60 * 60000) before = r.pending.before;
         else {
           const est = cfg.takes * (cfg.creditsPerTake ?? 10);
-          if (r.spent + est > cfg.maxCreditsPerReel) throw new Error(`shot ${s.n} would use about ${est} credits: over this reel's ${cfg.maxCreditsPerReel}-credit cap (settings.flowRobot.maxCreditsPerReel), ${r.spent} already used`);
-          before = await tiles(page).count();
+          if (r.spent + est > cfg.maxCreditsPerReel) throw new Error(`shot ${s.n} would use about ${est} credits: over this reel's ${cfg.maxCreditsPerReel}-credit cap (settings.flowRobot.maxCreditsPerReel, or flow.json maxCredits for one reel), ${r.spent} already used`);
+          before = (await tileLabels(page)).slice(0, 8); // the titles on top now; new takes come in above them
           const asks0 = await page.getByRole("radiogroup", { name: "Permission options" }).count();
           const started = (t) => (t.match(/generations? (has|have) started/gi) ?? []).length;
           const started0 = started(await page.locator("body").innerText());
@@ -353,7 +373,7 @@ export async function make(id, opts = {}) {
               asked = askedCredits(panel.slice(Math.max(0, panel.lastIndexOf("costing") - 300))) ?? est;
               if (r.spent + asked > cfg.maxCreditsPerReel) {
                 await ask.getByRole("radio", { name: "Reject", exact: true }).click(); save({ pending: null });
-                throw new Error(`shot ${s.n} would use ${asked} credits: over this reel's ${cfg.maxCreditsPerReel}-credit cap (settings.flowRobot.maxCreditsPerReel), ${r.spent} already used`);
+                throw new Error(`shot ${s.n} would use ${asked} credits: over this reel's ${cfg.maxCreditsPerReel}-credit cap (settings.flowRobot.maxCreditsPerReel, or flow.json maxCredits for one reel), ${r.spent} already used`);
               }
               await ask.getByRole("radio", { name: "Approve", exact: true }).click();
               break;
@@ -367,11 +387,11 @@ export async function make(id, opts = {}) {
           // wait for the takes; failed ones are retried in place
           const t0 = Date.now();
           let retries = 0, lastRetry = 0;
-          const states = async () => { const n = (await tiles(page).count()) - before, st = []; for (let i = 0; i < n; i++) st.push(await tileState(tiles(page).nth(i))); return st; };
+          const states = async () => { const n = await newTileCount(page, before), st = []; for (let i = 0; i < n; i++) st.push(await tileState(tiles(page).nth(i))); return st; };
           for (;;) {
             const st = await states();
             const ready = st.filter((x) => x === "ready").length, making = st.filter((x) => x === "making").length, failed = st.filter((x) => x === "failed").length;
-            save({ note: `shot ${s.n}: waiting for Flow (${Math.round((Date.now() - t0) / 1000)} s, ${ready} of ${cfg.takes} takes ready${failed ? `, ${failed} failed` : ""}${retries ? `, ${retries} retried` : ""})` });
+            save({ note: `shot ${s.n}: waiting for Flow (${Math.round((Date.now() - t0) / 1000)} s, ${ready} take${ready === 1 ? "" : "s"} ready, ${cfg.takes} wanted${failed ? `, ${failed} failed` : ""}${retries ? `, ${retries} retried` : ""})` });
             if (ready >= cfg.takes) break;
             if (failed && retries < (cfg.takeRetries ?? 3) && Date.now() - lastRetry > 20000) {
               const est1 = cfg.creditsPerTake ?? 10;
@@ -389,8 +409,9 @@ export async function make(id, opts = {}) {
               }
             }
             const gaveUp = failed && (retries >= (cfg.takeRetries ?? 3) || r.spent + (cfg.creditsPerTake ?? 10) > cfg.maxCreditsPerReel);
-            if (!making && (ready || gaveUp) && (gaveUp || !failed)) break;       // nothing more will come
-            if (!making && !ready && st.length && failed === st.length && gaveUp) break;
+            // a take still generating has no play/failed mark yet, so it is not in `st` at all: wait for every take
+            // (shot 6 of the glass reel kept 1 take of 4 because the robot stopped at the first finished one)
+            if (!making && ready + failed >= cfg.takes && (!failed || gaveUp)) break; // nothing more will come
             if (Date.now() - t0 > cfg.waitMinutes * 60000) break;
             await sleep(10000);
             const txt = await page.locator("body").innerText().catch(() => "");
@@ -398,10 +419,11 @@ export async function make(id, opts = {}) {
           }
           await sleep(3000);
           // the newest tiles come first in the grid; failed tiles are skipped
-          const newTiles = (await tiles(page).count()) - before;
+          const newTiles = await newTileCount(page, before);
           for (let i = 0; i < newTiles; i++) {
             const tile = tiles(page).nth(i);
             if (await tileState(tile) !== "ready") continue;
+            save({ note: `shot ${s.n}: downloading take ${i + 1} of ${newTiles} (${files.length} saved)` });
             const tmp = path.join(cdir, `.robot-${s.n}-${i}.mp4`);
             const title = await downloadTake(page, tile, tmp).catch((e) => { save({ note: `shot ${s.n}: take ${i + 1} would not download (${e.message}), skipped` }); return null; });
             if (title === null) continue;

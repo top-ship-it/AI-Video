@@ -22,8 +22,14 @@ low railing; after the invisible grill he plays the same game safely behind thin
   look word for word into every prompt the person appears in, so Flow draws the same person each time.
 - `place`: the one setting, concrete: floor, balcony size, railing type and height, floor tiles, plants, what is below
   (society courtyard, street), city view, time of day.
-- People are always seen from behind, from the side at a distance, or as hands / feet. **No close-up faces** (AI
-  faces look fake and change between clips). Never the red-kurta presenter.
+- **Real shoot, real people (owner, 10 Dec 2026):** "i want it like real shooting videos not AI generated so human
+  body and structure should be in there like face, body, hands, legs, fingers, walking, running, playing, enjoying,
+  laughing, worrying". People are shown like a phone camera filmed a real family: faces, bodies, hands and feet, at
+  every shot size. The old "no faces" rule is gone; §3b is what keeps them looking real. Never the red-kurta presenter.
+- Each human's `look` is at least 16 words and names the skin tone and one face feature (flow-check refuses it
+  otherwise): "a Gujarati man about 40, medium-brown skin, short black hair, a trimmed moustache, rectangular glasses,
+  slim build, a navy-blue checked shirt with the sleeves rolled, beige trousers". It is copied word for word into every
+  prompt, the same way every time; Flow keeps a person only as well as the words and the reference images agree.
 
 ## 3. One shot per beat (4–10 shots, each an 8 s Flow clip; the editor uses its best 2–5 s)
 Every voice line gets at least one shot that shows **exactly what the words say**. Every concrete thing in the line
@@ -57,6 +63,8 @@ Each shot in `flow.json`:
 - `action`: what HAPPENS during 8 s, start → end, with real verbs. One action per shot. No "showing", "depicting".
 - `camera`: shot size (wide / medium / close / macro / POV / top-down), angle, ONE movement (static, slow push-in,
   pull-out, pan, tilt, dolly, handheld). Vary them through the reel.
+- `emotion` (shots with a visible face): the feeling as a small physical action, "her brows draw together and she
+  presses her lips"; see §3b.
 - `light`: time of day and quality; keep the day consistent (morning → noon is fine, not night → noon).
 - `grill`: `none` (open railing) on worry shots before the line that names Top Grills; `invisible` from then on (a
   process reel, e.g. installation, may show the grill earlier); `iron` only for an
@@ -75,37 +83,68 @@ Each shot in `flow.json`:
   (flow-check refuses them: Flow turns two actions into a hidden cut inside the clip).
 - Never write that something goes "through / between / into" the cables unless the same sentence says it is stopped:
   Flow draws it passing (9 Dec 2026: the cables bent apart and the ball dropped out).
-- Close shots frame hands, feet or the product, never a person's head.
+- Close shots of a face are fine for one person (`close`); two people share a shot only from `medium` outward.
 
-### 3b. The 1 % rules (10 Dec 2026, flow-check refuses each of these)
-Owner: "mistake chances should be only 1% in clips". On 9 Dec, 5 of 9 clips showed a face, 1 had a hidden cut, 1 a
-hand jump, 1 a ball that changed colour and 1 cables that bent apart. Every one of those came from the shot design,
-so these designs are now refused before a credit is spent:
-- `framing` (every shot with people): `hands` (cropped below the shoulders), `feet` (cropped at the waist), `back`
-  (camera directly behind, they look straight ahead) or `far` (small, under a quarter of the frame). A shot without
-  people is `product`. The prompt opens with the framing, so a face cannot be in the picture at all.
-- Back / far shots: no head turns, looking at someone, talking, nodding, smiling, comparing (the face turns to the
-  camera). A back shot's camera is behind, never "side" or "front".
-- Two people in one shot only as `hands` or `far` (together they turn to each other); never 3+.
-- A `hands` shot needs the cast's `hands` look ("light-brown skin, navy-blue sleeves, a steel watch"), a `feet` shot
-  its `feet` look: the prompt then never mentions hair, which invites a head.
-- No force on the cables at all: no push, press, pull, kick, throw, bounce, lean on. The object RESTS still against
-  them ("the hands hold the ball firmly against two straight cables; it stays still on the room side"). Strength is
-  for the voice and the product shots, not for Flow physics.
-- Slow and steady: no quick / fast / sudden / rush / jump / throw / spin; the camera has ONE movement, never shaky or
-  whip. A `light` for every shot (the same time of day).
-- At most 1 prop per shot; props and clothes name their colours. Nothing with writing (screens, newspapers, labels).
-- The prompt stays under 2,000 characters (under 1,700 is followed best).
-- `avoid` is written as what must happen instead ("the ball stays on the room side"), never the mistake itself:
-  naming a mistake puts it into the video.
+### 3b. Real-shoot rules (10 Dec 2026, flow-check refuses or warns each of these)
+Owner: "mistake chances should be only 1% in clips", and now: people must look filmed, not generated. Most bad takes
+come from the shot design, so these are checked before a credit is spent. Sources: Google's Veo prompt guide (shot
+size, camera, light and a fixed character description in every prompt; ingredients for identity), and the clip checks
+of the 8–10 Dec reels.
+
+**Framing** (every shot with people; the prompt opens with it): `close` (face and shoulders, one person only),
+`medium` (waist up), `full` (head to feet), `wide` (people in their place), `hands`, `feet`, `back`, `far`,
+`silhouette`; `product` for no people. Pick the size the line needs: an emotion → `close` / `medium`; walking,
+running, playing → `full` / `wide`; holding or fitting something → `hands`.
+
+**Faces** - the face is where viewers spot AI first:
+- Nobody looks into the lens, takes a selfie or vlogs (refused): eyes stay on what they are doing or on each other.
+- No talking (refused): moving lips without the voice look dubbed. The reel's voice tells the story.
+- Emotion as a small physical action, never a label (a bare "happy" / "worried" is refused): "her brows draw together
+  and she presses her lips", "a wide-eyed smile with his lips closed", "he lets out a slow breath and his shoulders
+  drop". A `close` / `medium` shot without an `emotion` is warned.
+- Small expressions only: no yelling, sobbing, wailing (refused); a laugh is warned unless soft ("a quiet laugh, lips
+  parted"): open-mouth laughs give AI teeth.
+- The prompt adds: faces natural and steady, blinking and breathing normally, eyes on the task.
+
+**Bodies and motion**:
+- One person per shot is best; at most 2 (refused above that); 2 people never `close`.
+- Walking, stepping, dancing: the prompt adds that each step lands flat and firm with the weight moving foot to foot
+  (no sliding feet).
+- Running only as a gentle jog / small running steps (refused otherwise), filmed `full` / `wide` from the side or
+  behind, never toward the camera and never `close` / `medium` (refused): fast limbs break first.
+- Hugs, holding hands, a child in arms (touching bodies merge) and eating / drinking are warned: if the line needs
+  them, keep them still and brief. No mirrors (refused: the reflection never matches).
+- No detailed finger work (counting, pointing, thumbs up, typing, knots): refused. Hands keep a simple relaxed grip;
+  the prompt adds five fingers and real weight in arms and legs.
+- A child close-up is warned: Google's filter may refuse it (no credits lost, but the shot must be written again).
+  A child is never in danger on screen (leaning out, climbing, at the edge): refused.
+
+**Camera and light** - a real phone shoot:
+- The camera says how it moves (refused otherwise): `static`, `handheld` (a slight natural sway), `slowly follows`,
+  `slow push-in`: ONE move, never shaky or whip. Handheld at eye level reads most like a real phone.
+- A `light` for every shot from a real source (window daylight, late-afternoon sun, a warm ceiling bulb), the same
+  time of day in every shot.
+- The prompt opens with "Real phone-camera footage of a real family home … true skin tones with visible skin texture",
+  which keeps Veo away from the glossy "AI" look.
+
+**Still true from before:**
+- One continuous action per shot, ONE sentence of at most 35 words, no "then / later / again / suddenly" (hidden cuts).
+- No force on the cables: objects REST still against them. Nothing goes "through / between" unless stopped.
+- At most 1 prop per shot with its colours; nothing with writing. A big object moving (a door, a panel) is warned.
+- The prompt adds by itself: objects, walls and buildings keep their shape; every cable equally hair-thin; a curtain
+  only sways gently on the room side; a pet stays whole with the same markings.
+- `avoid` is written as what must happen instead, never the mistake itself: naming a mistake puts it into the video.
+- The prompt stays under 2,000 characters.
 
 ### 3c. Ingredients and takes (the owner's page explains both)
-- flow-check lists **ingredient images**: each cast member from BEHIND on a plain background, each prop on white, and
-  the empty place. The owner makes them first and attaches them to every shot (Flow *Ingredients to Video*, at most 3
-  per shot, listed under each prompt), so people and props look the same in every clip.
-- **4 takes per shot** (outputs per prompt), every good-looking take uploaded as `03a.mp4`, `03b.mp4` …: if one take in
-  three has a mistake, four takes leave about a 1 % chance that none is clean, and the clip check keeps only clean
-  seconds.
+- flow-check lists **ingredient images** in `ingredients/`: per person a front **face** reference (`mother-face.png`:
+  head and shoulders, facing the camera, neutral, mouth closed) and a **full-body** reference (`mother.png`: head to
+  feet, front, the story's clothes), both on a plain light-grey background in soft daylight; each prop on white; the
+  empty place when the grill is invisible. The robot attaches them (Flow *Ingredients to Video*, at most 3 per shot):
+  a `close` / `medium` / `full` shot of one person gets the face and the body reference, so the same face comes back
+  in every clip; `hands` / `feet` shots skip the person.
+- **4 takes per shot**, every good-looking take uploaded as `03a.mp4`, `03b.mp4` …: if one take in three has a
+  mistake, four takes leave about a 1 % chance that none is clean, and the clip check keeps only clean seconds.
 
 ### 3d. How the clips are made: automatically and free (10 Dec 2026)
 - **Flow robot** (`factory/flow-robot.mjs`, settings `flowRobot`): Google has no Flow API, so the factory drives the
@@ -113,7 +152,8 @@ so these designs are now refused before a credit is spent:
   **Sign in**, or `node factory/flow-robot.mjs
   login`). For each Flow reel in "uploading" the dashboard runs `flow-robot make <reel>`: one Flow project per reel,
   video defaults Veo 3.1 Lite · 9:16 · x4, prompt pasted word for word, the agent's "costing N credits?" approved only
-  inside the reel's cap (`maxCreditsPerReel`, 400 ≈ 10 shots × 4 takes × 10), takes downloaded at 720p original as
+  inside the reel's cap (`maxCreditsPerReel`, 400 ≈ 10 shots × 4 takes × 10; one reel can get its own cap with a
+  top-level `"maxCredits"` in its flow.json, then Try again), takes downloaded at 720p original as
   `clips/NN<a-d>-<Flow title>.mp4`. Then clips-uploaded → Claude runs the clip check, edit, render, self-check.
   It never types a password or solves a captcha: it stops (`flow.json` robot.needsOwner) and the dashboard shows
   "Try again". A shot already sent is collected, never paid twice (`robot.pending`). No third-party service.
@@ -121,6 +161,8 @@ so these designs are now refused before a credit is spent:
   10 credits each, inside the cap; failed takes are refunded); a shot with no usable take is sent again (up to
   `shotAttempts` 3); a stopped robot is restarted by the dashboard after `restartAfterMinutes` 3, up to `autoRestarts` 3
   times (a crashed one at once). Sign-in, captcha and the credit cap never auto-restart: they wait for the owner.
+  **Finding new takes:** Flow keeps only about 32 tiles on the page, so the robot never counts tiles; it notes the titles
+  on top of the grid before sending a shot and takes every tile above them, still-generating ones included.
   **Works in the background:** the robot's Chrome sits off-screen (settings `flowRobot.background`, default true) with
   Chrome's background slow-down switched off, so the PC stays free. It comes on screen by itself only when Google
   wants the owner; to watch it, `node factory/flow-robot.mjs show` (the next run hides it again).
@@ -136,24 +178,44 @@ The invisible grill = thin (2.5 mm) vertical stainless-steel (SS 316) cables abo
 thick rope, horizontal wires or glass. Facts on screen only from factory/brand/facts.json.
 
 ## 5. What flow-check adds to every prompt
-"Vertical 9:16 video, 8 seconds, photorealistic, shot on a phone-like cinema camera …", the cast looks, the place, the
-grill text, and the rules: no text, captions, logos or watermarks; no close-up faces; no dialogue and no music
-(ambient sound only, the reel has its own voice). Keep each field short and concrete; the whole prompt stays under
-~1,600 characters.
+"Vertical 9:16 video, 8 seconds. Real phone-camera footage …", the framing, the cast looks (word for word, tied to the
+reference images), the emotion, the place, the grill text, the walk / curtain / animal locks when needed, and the
+rules: one unbroken take at a natural pace, the same clothes and objects throughout, no writing, ambient sound only
+(no speech, no music: the reel has its own voice), and for people: natural steady faces, eyes off the lens, five
+fingers, planted feet.
 
 ## 6. The clip check (after Flow, before the edit)
 When the clips are in, `continue` stops at **needs-qc**. First a **machine scan** (scripts/flow_clip_scan.py →
-clip-scan.json) marks every moment with a face (MediaPipe, also turned profiles), a hidden cut (PySceneDetect) or a
-sudden jump; on the 9 Dec clips it found all 5 clips with a face, the hidden cut, and one face the eye-check had
-missed. Then it writes `qc-request.md` with those flags. A `use` window never crosses a cut flag, and overlaps a face
-or jump flag only with a `machine` note saying why it is a false alarm (the back of a head). Claude looks at every sheet
-(`sheets/clip_NN.jpg`, a frame every 0.5 s) and writes `qc.json`: per clip the shot it belongs to (go by what it
-shows, not the file number), a verdict (`ok` · `partial` · `reject`), the clean seconds in `use`, every check
-(must, topic, face, cut, props, cast, physics, grill, hands, text, child) as true/false, and the `problems`. Then
-`node factory/run.mjs flow-qc <reel>`:
-- a shot with no clean clip → `regenerate.md`: the prompt is CHANGED where the takes failed (a face → hands-only
-  framing, a cut or a jump → a static camera) plus the positive version of each failed check, never the mistake in
-  words; when must / topic / child failed, Claude rewrites the shot in flow.json first. The reel goes back to
-  **uploading** for a new clip; `--accept` edits with what is there instead.
+clip-scan.json) marks every face (MediaPipe), hidden cut (PySceneDetect) and sudden jump. Then it writes
+`qc-request.md` with those flags. A `use` window never crosses a cut flag and overlaps a jump flag only with a
+`machine` note saying why it is a false alarm. Faces are wanted now, so a face flag only marks the seconds to step
+through closest. Claude looks at every sheet (`sheets/clip_NN.jpg`, a frame every 0.5 s) and writes `qc.json`: per
+clip the shot it belongs to (go by what it shows), a verdict (`ok` · `partial` · `reject`), the clean seconds in `use`
+(never the first or last 0.3 s of a take: AI takes warp as they start and settle), every check as true/false and the
+`problems`. The checks:
+- must, topic, cut, props, physics, grill, text, child: as before;
+- **face**: real people (skin texture, steady eyes and teeth, no warping or plastic skin), the same person as the
+  references for the whole take, nobody looking into the lens, no talking lips;
+- **body**: whole and in proportion, no extra / merging limbs, joints bend right, feet planted (no sliding or
+  floating), real weight and a natural pace;
+- **hands**: 5 fingers, a natural grip, nothing through a hand;
+- **cast**: same clothes, build and hair as the cast looks.
+The test for each: would a viewer believe a phone filmed this? Then `node factory/run.mjs flow-qc <reel>`:
+- a shot with no clean clip → `regenerate.md`: the prompt is CHANGED where the takes failed (a broken face or body →
+  one shot size wider on a still camera; a cut or jump → a still camera) plus the positive version of each failed
+  check; when must / topic / child failed, Claude rewrites the shot in flow.json first. The reel goes back to
+  **uploading**; `--accept` edits with what is there instead.
 - validate then refuses any edit shot from a rejected clip or outside its `use` windows.
-Be strict: the team rejects a reel for one wrong frame (a face, a different ball, an arm through the cables).
+Be strict: the team rejects a reel for one wrong frame (a changing face, an extra finger, a sliding foot).
+
+## 7. Editing like a real shoot
+The edit hides what is left of the AI look:
+- Only `use` windows, **2–4 s per take**: AI people drift the longer a take runs.
+- **Cut on an action** (a step lands, a head turns, a hand reaches): the cut hides in the movement, like a real edit.
+- **100 % speed** on people: no slow motion or speed ramps (slowed AI motion looks floaty). Ramps only on product shots.
+- **One grade over the whole reel** (the same white balance and contrast) plus light film grain: clips from different
+  takes then look like one camera; grain also hides smooth AI skin. Per-scene looks stay subtle (reel-editing-colour).
+- **No punch-in past 110 % on a face**: zooming shows the AI skin. Punch in on hands, products and cables instead.
+- Mix in the owner's real footage and product shots where the story allows: real frames next to generated ones make the
+  generated ones read as real.
+- Captions and words never cover a face's eyes and mouth.

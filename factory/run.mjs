@@ -1195,13 +1195,16 @@ async function cmdFinalCheck(id) {
 const QC_CHECKS = {
   must: "shows every item of the shot's \"must\" list, clearly",
   topic: "matches the meaning of its voice line (not just the same objects)",
-  face: "no close-up / readable face, nobody looks into the camera",
+  // 10 Dec 2026, owner: "real shooting videos, not AI generated": people with faces, bodies and hands are wanted now,
+  // so these checks ask whether they look like a real shoot, not whether they are hidden
+  face: "faces look like real people (skin texture, steady eyes and teeth, no warping, melting or plastic skin) and stay the same person as the cast references for the whole take; nobody looks into the lens; no talking lips",
+  body: "bodies whole and in proportion: no extra, missing or merging arms and legs, joints bend the right way, feet planted (no sliding or floating), movement has real weight and a natural pace",
   cut: "one continuous take: no hidden cut, jump, teleport or morph",
   props: "props keep the same design, colour and size as in the other clips",
   cast: "people keep the same clothes, build and hair as the cast looks",
   physics: "nothing passes between / through the cables; the cables do not bend, vanish or move",
   grill: "the grill is thin vertical cables, evenly 2 inches apart (no net, mesh, cage, horizontal wires, glass)",
-  hands: "hands and fingers look normal (5 fingers, no melting)",
+  hands: "hands and fingers look real: 5 fingers, natural grip, nothing passes through a hand, no melting",
   text: "no garbled text, logos or watermarks",
   child: "no child in danger (leaning, climbing, at the edge)",
 };
@@ -1209,7 +1212,8 @@ const qcFile = (id) => path.join(reelDir(id), "qc.json");
 // 10 Dec 2026, "mistake chances should be only 1%": a machine scan (scripts/flow_clip_scan.py: faces with MediaPipe,
 // hidden cuts with PySceneDetect, sudden jumps) runs on every clip before Claude looks. On the 9 Dec clips it found all
 // 5 clips with a face and the hidden cut, with no false alarm on the clean clips. Its flags bind the edit: a "use"
-// window may never cross a cut flag, and may overlap a face / jump flag only when the check explains why in "machine".
+// window may never cross a cut flag, and may overlap a jump flag only when the check explains why in "machine".
+// Since the real-shoot rule (10 Dec 2026) faces are wanted: face flags only point at the seconds to look at closest.
 const scanFile = (id) => path.join(reelDir(id), "clip-scan.json");
 function clipScan(id) {
   const dir = reelDir(id), out = scanFile(id), clips = clipList(id);
@@ -1257,9 +1261,11 @@ function checkQc(id) {
     if (c.verdict !== "reject") {
       if (!Array.isArray(c.use) || !c.use.length) errors.push(`${tag}: "use": [[in, out]] the clean seconds the edit may use`);
       for (const w of c.use ?? []) if (!(Array.isArray(w) && w[0] >= 0 && w[1] > w[0] + 0.3 && w[1] <= dur + 0.05)) errors.push(`${tag}: use window ${JSON.stringify(w)} must be [in, out] inside 0–${dur} s`);
+      // a real shoot never shows the first and last frames of an AI take: they warp and settle there
+      for (const w of (c.use ?? []).filter(Array.isArray)) if (w[0] < 0.3 || w[1] > dur - 0.3) errors.push(`${tag}: use window ${JSON.stringify(w)} must leave out the first and last 0.3 s of the take (${0.3}–${+(dur - 0.3).toFixed(2)} s)`);
       // the machine scan's flags (clip-scan.json) bind the edit windows
       const flags = scan?.clips?.find((k) => sameClip(k.file, file))?.flags ?? [];
-      for (const w of (c.use ?? []).filter(Array.isArray)) for (const f of flags.filter((x) => overlaps(w, x))) {
+      for (const w of (c.use ?? []).filter(Array.isArray)) for (const f of flags.filter((x) => x.kind !== "face" && overlaps(w, x))) {
         if (f.kind === "cut") errors.push(`${tag}: use window ${JSON.stringify(w)} crosses the ${f.note} (machine scan): split the window around it`);
         else if (!String(c.machine ?? "").trim()) errors.push(`${tag}: use window ${JSON.stringify(w)} overlaps a machine flag (${f.kind} ${f.from}–${f.to} s: ${f.note}). Cut it out of "use", or say in "machine" why it is a false alarm (look at that moment in the clip first)`);
       }
@@ -1276,10 +1282,11 @@ function qcRequest(id) {
   const scanMd = scan ? `## Machine scan (clip-scan.json): look at every flagged moment first
 ${scan.clips.map((c) => `- ${c.file}: ${c.flags.length ? c.flags.map((f) => `${f.kind} ${f.from}–${f.to} s (${f.note})`).join("; ") : "no flags"}`).join("\n")}
 
-A "use" window may never cross a cut flag. It may overlap a face or jump flag only when you looked and it is a false
-alarm: then say so in the clip's "machine" note (e.g. "1.2–1.8 s face flag: the back of his head, no face"). A real
-face (even in profile, even for half a second) fails the face check.
-` : "## Machine scan\nThe scan did not run: be extra careful with faces and hidden cuts.\n";
+A "use" window may never cross a cut flag. It may overlap a jump flag only when you looked and it is a false alarm:
+then say so in the clip's "machine" note. Faces are wanted (real-shoot reels): a face flag only marks the seconds to
+look at closest. Step through them frame by frame: the face must stay the same person as the cast reference, with
+steady eyes, teeth and skin, no warping. One bad frame fails the face check for that window.
+` : "## Machine scan\nThe scan did not run: be extra careful with faces, bodies and hidden cuts.\n";
   return `# Clip check: ${id}
 
 Look at EVERY sheet in sheets/ (one frame every 0.5 s) and, for a doubtful moment, the clip itself. Write qc.json,
@@ -1293,7 +1300,9 @@ ${fence}
 
 ${scanMd}
 - shot: the flow.json shot it was made for (file numbers may not match shot numbers: go by what it shows).
-- use: only the seconds where every check passes; the edit can use nothing else.
+- use: only the seconds where every check passes, never the first or last 0.3 s of a take; the edit can use nothing else.
+- Real shoot test: would a viewer believe a phone filmed this? Faces, bodies, hands, feet and their motion are checked
+  as strictly as the grill: an extra finger, a sliding foot, a face that changes, a too-smooth "AI" glide all fail.
 - reject when no clean 1.5 s is left, or the clip shows the opposite of the claim (something passing the cables).
 - Be strict: the team rejects reels for one wrong frame.
 
@@ -1317,7 +1326,7 @@ function cmdFlowQc(id) {
   const plan = readJson(path.join(dir, "flow.json"), { shots: [] }), q = readJson(qcFile(id), { clips: [] });
   const fence = "```";
   if (r.missing.length) {
-    const md = `# Make these clips again: ${id}\n\nThe clip check found no clean take for ${r.missing.length} shot(s). Each prompt below is changed where the last takes went wrong (for example a face → hands-only framing) and says what must happen instead. Make 4 takes of each (same ingredients), upload every take that looks right (\`05a.mp4\`, \`05b.mp4\` …), and the reel continues.\n\n${r.missing.map((n) => {
+    const md = `# Make these clips again: ${id}\n\nThe clip check found no clean take for ${r.missing.length} shot(s). Each prompt below is changed where the last takes went wrong (for example a broken face → one shot size wider on a still camera) and says what must happen instead. Make 4 takes of each (same ingredients), upload every take that looks right (\`05a.mp4\`, \`05b.mp4\` …), and the reel continues.\n\n${r.missing.map((n) => {
       const sh = plan.shots.find((x) => x.n === n), mine = q.clips.filter((c) => c.shot === n);
       const failed = [...new Set(mine.flatMap((c) => Object.keys(c.checks ?? {}).filter((k) => c.checks[k] === false)))];
       const probs = mine.flatMap((c) => c.problems ?? []);
@@ -1715,7 +1724,7 @@ function cmdFlowPlan() {
   writeJson(path.join(dir, "recipe.json"), { topic: topic.id, topicTitle: topic.title, language: topic.language ?? "hinglish", flow: true, ...(rec ? { voiceover: { ...rec } } : {}) });
   const note = [`Google Flow reel: the clips in clips/ were made in Google Flow (or automatically by Gemini Omni Flash: clips/NN-omni.mp4) from flow-prompts.md (Omni clips carry their own AI sound: mute it; clip NN = shot NN; the voice line is next to each prompt in flow.json).`,
     rec ? `The voice is the owner's own recording (voice.mp3, ${seconds.toFixed(0)} s): keep script.md ## Voice word for word (stars and line splits only); the owner finalised it, so never cut, shorten or change the audio or the words, even ones the brand rules ban (those apply only to text added on screen). Comment keyword: ${rec.commentKeyword ?? "from the recording"}.` : "",
-    "These are AI clips: check every one and drop any shot with a close-up face, broken hands, garbled text or a cage / net instead of thin steel cables.",
+    "These clips must look like a real phone shoot (FLOW.md §7): use only each clip's qc.json \"use\" windows, 2–4 s per take, cut on an action (a step, a turn, a hand reaching), 100% speed (no slow motion or speed ramps on people), one grade over the whole reel plus light grain, no punch-in past 110% on a face, no cage / net instead of thin steel cables.",
     "Show each line's own clip while it is spoken. Brand rules and confirmed facts apply to every text on screen."].filter(Boolean).join(" ");
   setMeta(id, { id, kind: "clips", flow: true, topic: topic.id, title, createdAt: now(), stage: "flow-prompts", status: "needs-flow-prompts",
     request: { note, mode: rec ? "voice+music" : "music", length: rec ? [Math.max(8, Math.floor(seconds) - 1), Math.ceil(seconds) + 3] : [45, 60], captions: "bold-stroke", topic: topic.id, flow: true } }, `Flow reel: ${lines.length} voice lines; Claude writes the shots (FLOW.md)`);

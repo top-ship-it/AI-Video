@@ -117,18 +117,34 @@ export function voiceLines(text, seconds) {
   return ls.map((line, i) => { const d = seconds * (line.length / total); const o = { n: i + 1, line, from: +t.toFixed(1), to: +(t + d).toFixed(1) }; t += d; return o; });
 }
 
-// Owner + team, 9 Dec 2026: Flow clips came back with a football that changed design between clips, a hidden cut inside
-// a clip, a side close-up of the father's face, an arm reaching THROUGH the cables (the opposite of the reel's claim)
-// and cable spacing that changed from clip to clip. Each of those now has its own sentence in every prompt.
-// 10 Dec 2026 ("mistake chances should be only 1%"): the 9 Dec clips failed on a face in 5 of 9 clips (the person
-// turned the head or the camera stood at the side), 1 hidden cut ("he pushes again"), 1 hand jump (a fast move), a
-// prop that changed colour and cables that bent apart under a push. The prompt now (1) fixes the FRAMING first, so a
-// face cannot be in the picture at all, (2) says what we want in positive words (a list of "no net, no cage" puts
-// nets and cages into the video model's head) and (3) asks for slow, steady motion. checkPlan refuses the shot
-// designs that failed: head turns, side cameras on people, force on the cables, two actions, fast moves.
-const RULES = "One continuous 8-second take with slow, smooth, steady movement; the same people, clothes and objects from the first frame to the last. Faces stay out of view for the whole clip. A clean picture without any writing on screen. Hands look natural with five fingers. Sound: quiet natural ambience only, without speech or music.";
+// History. 9 Dec 2026: Flow clips came back with a football that changed design, a hidden cut, an arm reaching THROUGH
+// the cables (the opposite of the reel's claim) and cable spacing that changed between clips: each has its own
+// sentence in every prompt. 10 Dec 2026 morning ("mistake chances should be only 1%"): one action, slow, one camera
+// move, positive words only (a list of "no net, no cage" puts nets and cages into the model's head).
+//
+// 10 Dec 2026 evening, the owner: "I want it like real shooting videos, not AI generated: face, body, hands, legs,
+// fingers, walking, running, playing, enjoying, laughing, worrying". The no-faces rule is gone. People are shown like
+// a real phone / camera shoot, and every prompt is written the way Google's Veo guide and practitioners make people
+// read as real (FLOW.md §3b, sources there):
+//  - the SAME person in every clip: a fixed description pasted word for word + reference images of the face and the
+//    full body from the front (Flow "Ingredients"), and the prompt says the person is the one in those images;
+//  - real-camera language: a named shot size, an eye-level or handheld camera with one slow move or none, real light
+//    sources, a lived-in home, visible skin texture (not "ultra realistic", which gives plastic skin);
+//  - emotions as small physical actions ("her brow tightens, she pulls him closer"), never big ones (screams, big
+//    laughs: teeth and faces break); natural blinking and breathing; nobody looks into the lens (it is not a vlog);
+//  - motion at a natural pace with weight: feet planted on every step, a gentle jog at most, filmed from the side;
+//  - every object, wall and building keeps its shape; hands in a simple relaxed grip; quiet ambience, no speech.
+const REAL = "Real phone-camera footage of a real family home: natural light from the windows and sky, true skin tones with visible skin texture.";
+const REAL_PLACE = "Real phone-camera footage of a real home: natural light from the windows and sky.";
+const RULES = "One unbroken 8-second take at a natural pace; the same clothes and objects throughout, every object, wall, door and building keeping its exact shape and size. A clean picture without writing. Sound: quiet natural ambience, no speech or music.";
+/** only when people are in the shot: what makes a filmed person read as real */
+const PEOPLE_RULES = "Faces stay natural and steady, blinking and breathing normally, eyes on what they are doing, never on the lens. Natural hands with five fingers in a relaxed grip; arms and legs move with real weight, feet planted on every step.";
 const PHYSICS = "The cables are fixed, taut and perfectly straight and never move; every hand and object stays on the room side of them";
-const INVISIBLE = "The invisible grill: only thin, straight, vertical stainless-steel cables, evenly 2 inches apart (about 20 across one metre), running from the railing up to the ceiling in slim silver tracks, with open air between them, almost invisible against the sky";
+const INVISIBLE = "The invisible grill: only thin, straight, vertical stainless-steel cables, each equally hair-thin, evenly 2 inches apart, running from the railing up to the ceiling in slim silver tracks, with open air between them, almost invisible against the sky";
+/** Locks for things Flow changes on its own: added only when the shot shows them. */
+const CURTAIN = "The curtain only sways gently on the room side, keeping its folds";
+const WALK = "Each step lands flat and firm, with the body's weight moving naturally from foot to foot";
+const ANIMAL = /\b(cat|dog|puppy|kitten|bird|parrot|pigeon|sparrow|rabbit|tortoise|pet)\b/i;
 const GRILL_TEXT = {
   none: "The balcony has only its low open railing, with open air above it",
   invisible: INVISIBLE,
@@ -136,39 +152,62 @@ const GRILL_TEXT = {
   // 10 Dec 2026, "glass vs invisible" reel: the before-picture is a balcony sealed with glass, not an open railing
   glass: "The balcony opening is fully closed from the wall up to the ceiling by tall clear sliding glass panels in slim dark-grey aluminium frames, shut tight",
 };
-/** How people are framed: decided per shot so a face cannot get into the picture (owner: no faces, ever). */
+/** Shot sizes, like a real shoot. Faces are welcome; the size decides how much of the person Flow has to draw. */
 export const FRAMING = {
-  hands: "Framing: a tight shot of hands and forearms only, cropped below the shoulders; heads stay above the top edge of the frame from the first frame to the last",
-  feet: "Framing: a low shot at floor level of legs and feet only, cropped at the waist; everything above the waist stays out of frame",
-  back: "Framing: the camera stays directly behind {who} for the whole clip; {who} face away from the camera toward the view, head still and looking straight ahead, so only the back of the head and shoulders are seen",
-  far: "Framing: a wide shot; {who} are small and far from the camera (under a quarter of the frame height) and face away from it",
+  close: "Framing: a close-up of {who}'s face and shoulders at eye level, the face sharp and natural",
+  medium: "Framing: a medium shot of {who} from the waist up at eye level",
+  full: "Framing: a full shot of {who} from head to feet, with the floor under the feet in the frame",
+  wide: "Framing: a wide shot of {who} in the whole space, with room around {who}",
+  hands: "Framing: a close insert shot of the hands, forearms and what they touch",
+  feet: "Framing: a low shot at floor level of the legs and feet",
+  back: "Framing: the camera stays behind {who}, looking past {who} toward the view",
+  far: "Framing: a wide shot; {who} are small and far from the camera (under a quarter of the frame height)",
+  silhouette: "Framing: {who} are between the camera and the bright sky, lit from behind, so {who} read as a dark silhouette",
   product: "Framing: the product and the place only, with no people in the picture",
 };
+const PEOPLE_FRAMINGS = ["close", "medium", "full", "wide", "hands", "feet", "back", "far", "silhouette"];
+/** shot sizes that show a face: these attach the person's face reference */
+const FACE_FRAMINGS = ["close", "medium", "full"];
 const cap = (s) => String(s ?? "").trim().replace(/^./, (c) => c.toUpperCase()).replace(/[.;,\s]+$/, "");
 const whoText = (ids) => (ids.length > 1 ? `the ${ids.slice(0, -1).join(", the ")} and the ${ids.at(-1)}` : ids.length ? `the ${ids[0]}` : "the people");
 const framingText = (shot) => {
   const f = shot.framing ?? ((shot.cast ?? []).length ? null : "product");
   if (!f || !FRAMING[f]) return "";
   const ids = shot.cast ?? [];
-  // "the father face away" reads wrong for one person: one person gets singular verbs
   let t = FRAMING[f].split("{who}").join(whoText(ids));
-  if (ids.length === 1) t = t.replace(" face away", " faces away").replace(" are small", " is small");
+  // "the father are small" reads wrong for one person: one person gets singular verbs
+  if (ids.length === 1) t = t.replace(" are small", " is small").replace(" are between", " is between").replace(" read as", " reads as");
   return t;
 };
+const isAnimal = (c) => ANIMAL.test(`${c?.id ?? ""} ${c?.look ?? ""}`);
 
-/** One shot's Flow prompt: fixed opening, framing, the shot's own fields, the cast looks word for word, place, grill, rules. */
+/** One shot's Flow prompt: real-footage opening, framing, the shot's own fields, the cast looks word for word (the
+ *  same person as the reference images), the emotion as a small action, place, grill, camera, light, rules. */
 export function buildPrompt(shot, plan) {
   const who = (shot.cast ?? []).map((id) => plan.cast?.find((c) => c.id === id)).filter(Boolean);
   const things = (shot.props ?? []).map((id) => plan.props?.find((c) => c.id === id)).filter(Boolean);
+  const people = who.filter((c) => !isAnimal(c));
+  const refs = shotIngredients(shot, plan);
+  const look = (c) => String(c.look ?? "").replace(/[.\s]+$/, "");
   const parts = [
-    "Vertical 9:16 video, 8 seconds, photorealistic, natural colours, real-life documentary feel.",
+    "Vertical 9:16 video, 8 seconds.",
+    people.length ? REAL : REAL_PLACE,
     framingText(shot) ? `${framingText(shot)}.` : "",
     `${cap(shot.subject)}. ${cap(shot.action)}.`,
-    // a hands / feet shot describes only what is in the frame: the hair in the look invites the model to show a head
+    // emotion: a small physical action of the face and body, not a label ("worried")
+    shot.emotion ? `${cap(shot.emotion)}.` : "",
+    // the same person in every clip: the fixed look word for word, tied to the reference images when attached
     who.length ? `${who.map((c) => shot.framing === "hands" && c.hands ? `The ${c.id}'s hands: ${String(c.hands).replace(/[.\s]+$/, "")}`
       : shot.framing === "feet" && c.feet ? `The ${c.id}'s legs and feet: ${String(c.feet).replace(/[.\s]+$/, "")}`
-      : `The ${c.id}: ${String(c.look ?? "").replace(/[.\s]+$/, "")}`).join(". ")}.` : "",
+      : refs.some((r) => r === c.id || r === `${c.id}-face`) ? `The ${c.id} is the same person as in the reference images: ${look(c)}`
+      : `The ${c.id}: ${look(c)}`).join(". ")}.` : "",
     things.length ? `${things.map((c) => `The ${c.id} is ${String(c.look ?? "").replace(/[.\s]+$/, "")}, exactly the same in every frame`).join(". ")}.` : "",
+    // animals: same markings, whole body, slow (a pet that grows a leg or changes colour fails the cast check)
+    ...who.filter(isAnimal).map((c) => `The ${c.id} moves slowly and stays whole, with the same colours and markings in every frame.`),
+    // walking / running: feet that slide over the floor are the clearest sign of an AI clip
+    people.length && /\b(walk\w*|step\w*|jog\w*|run\w*|stroll\w*|pac(e|es|ing)|danc\w*)\b/i.test(shot.action ?? "") ? `${WALK}.` : "",
+    // a curtain in the picture billows into new shapes, and through the cables, unless it is held still
+    /\bcurtain/i.test(`${shot.subject} ${shot.action} ${shot.details ?? ""}`) || (/\bcurtain/i.test(plan.place ?? "") && /\b(doorway|door|inside|room)\b/i.test(shot.camera ?? "")) ? `${CURTAIN}.` : "",
     shot.details ? `${cap(shot.details)}.` : "",
     plan.place ? `Setting: ${cap(plan.place)}.` : "",
     shot.grill && GRILL_TEXT[shot.grill] ? `${GRILL_TEXT[shot.grill]}.` : "",
@@ -177,12 +216,14 @@ export function buildPrompt(shot, plan) {
     `Camera: ${cap(shot.camera)}.`,
     shot.light ? `Light: ${cap(shot.light)}.` : "",
     RULES,
+    people.length ? PEOPLE_RULES : "",
   ];
   return parts.filter(Boolean).join(" ");
 }
 
 const BEATS = ["hook", "worry", "turn", "fix", "proof", "cta"];
-const FACE = /close[- ]?up (of|on) (the |his |her |a )?(face|eyes)|portrait|looks? (in)?to (the )?camera|smil(es|ing) at (the )?camera/i;
+// real footage, not a vlog: nobody looks into the lens (the reels are filmed scenes)
+const LENS = /looks? (straight )?(in)?to (the )?(camera|lens)|smil(es|ing) (in)?to (the )?(camera|lens)|at the (camera|lens)\b|towards? the (camera|lens)\b|selfie|vlog/i;
 const TEXTY = /\b(text|caption|logo|sign(board)?|banner|subtitle|watermark|written)\b/i;
 const WRONG_GRILL = /\b(net|mesh|cage|glass|horizontal wires?)\b/i;
 // Flow refuses "harmful content related to minors" (owner's Holi shot, 5 Dec 2026): a child may never be shown in
@@ -190,17 +231,33 @@ const WRONG_GRILL = /\b(net|mesh|cage|glass|horizontal wires?)\b/i;
 const CHILDISH = /\b(child|kid|boy|girl|baby|toddler|son|daughter|infant)\b|\b\d{1,2}-year-old\b/i;
 const DANGER = /\blean(s|ing)? (his |her |their )?(chest |body )?(far )?(over|out)|\bclimb|tiptoe|\b(stands?|standing) on (a|the) .{0,20}stool|slip(s|ping)?\b|\bfall(s|ing)? (off|over|down)|over the railing|\bsteps? (up )?onto (the )?(lowest |bottom )?(bar|rail)|chest (forward |out )?over|onto (his|her|their) toes|dangl|hang(s|ing)? (over|from)/i;
 
-// a head or face turning (back / far framing would then show the face)
-const HEAD_TURN = /\bturns? (his |her |their )?(head|face|around|back|towards?|to (the|his|her|look))|\blooks? (at|back|over|down at|up at|toward|towards|across at) (the camera|him|her|them|each other|his|her|the (son|father|mother|daughter|boy|girl|child|man|woman))|\bglanc\w*|\bfac(e|es|ing) (the camera|each other|him|her|them)|\beach other\b|\bsmil\w*|\blaugh\w*|\btalk\w*|\bspeak\w*|\bchat\w*|\bnod\w*|\bkiss\w*|\bhug\w*|\bover (his|her|their) shoulder|\bcompar\w*|\bshows? (it |the \w+ )?to (him|her|them|his|her)/i;
+// talking without a voice: the reel's voice is the recording, so moving lips in a clip look dubbed
+const TALK = /\b(talk\w*|speak\w*|say(s|ing)?|chat\w*|sing(s|ing)?|shout\w*|whisper\w*|tells?|telling|explain\w*|argu\w*|call(s|ing) out)\b/i;
+// big emotions break faces and teeth in Veo: a soft smile or a quiet laugh, small worried looks (FLOW.md §3b)
+const BIG_EMOTION = /\b(scream\w*|shriek\w*|yell(s|ed|ing)?|hysteric\w*|sob(s|bed|bing)?|wail(s|ed|ing)?|bawl\w*|roar\w* with laughter|laugh\w* (loudly|hard|out loud|uncontrollably)|burst\w* (into|out) (laughter|tears|laughing|crying)|belly laugh|crying loudly|tears stream\w*|panic\w*|terrified|horrified|grin\w* widely|big (smile|grin|laugh))\b/i;
+const LAUGH = /\blaugh\w*/i;
+// two bodies touching: arms and hands merge
+const TOUCHING = /\b(hug\w*|embrac\w*|cuddl\w*|kiss\w*|shak\w* hands|handshake|high[- ]five|pass(es|ing)? (the|a|an|his|her) \w+ to|carr(y|ies|ying) (the|his|her|a) (child|son|daughter|boy|girl|baby)|piggy[- ]?back|lift\w* (the|his|her) (child|son|daughter|boy|girl|baby))\b/i;
+// mouths and food: cups and food melt into faces
+const EATING = /\b(eat\w*|drink\w*|sip\w*|bit(e|es|ing)|chew\w*|lick\w*|brush\w* (his|her|their) teeth)\b/i;
+// running is allowed as a gentle jog filmed from the side or behind; never toward the lens or close
+const RUN = /\b(run\w*|ran|jog\w*|chas\w*|sprint\w*)\b/i;
+const GENTLE = /\b(gentl\w*|light(ly)?|slow(ly)?|easy|easily|relaxed|playful(ly)?|small steps|jog\w*)\b/i;
+// a mirror makes Flow draw a second, different person
+const MIRROR = /\b(mirror|reflection|reflected)\b/i;
 // force on the cables
 const FORCE = /\b(push\w*|press\w*|squash\w*|squeez\w*|forc\w*|kick\w*|throw\w*|tosse?s?|hit\w*|punch\w*|pull\w*|tug\w*|shak\w*|lean(s|ing)? (on|against|into)|bend\w*|bounc\w*|strik\w*|slam\w*|yank\w*|rattl\w*|twang\w*|pluck\w*)\b/i;
 // two actions in one clip
 const HIDDEN_CUT = /\b(then|after that|afterwards|later|meanwhile|again|twice|repeat\w*|suddenly|cut to|moments? later|finally|in the end)\b|\b(at|by) the end,|;/i;
 // fast moves
-const FAST = /\b(quick(ly)?|fast|rapid(ly)?|sudden(ly)?|rush\w*|(runs|running|ran) (to|towards?|across|into|around|after|up|down)|jump\w*|throw\w*|toss\w*|spin\w*|whip\w*|dash\w*|snatch\w*|sprint\w*|leap\w*|race[sd]?|racing|hurr(y|ies|ied))\b/i;
+const FAST = /\b(quick(ly)?|fast|rapid(ly)?|sudden(ly)?|rush\w*|jump\w*|throw\w*|toss\w*|spin\w*|whip\w*|dash\w*|snatch\w*|sprint\w*|leap\w*|race[sd]?|racing|hurr(y|ies|ied)|turns? (around )?(sharply|abruptly))\b/i;
 const CAM_MOVES = /\b(push[- ]?in|pull[- ]?out|pan(s|ning)?|tilt(s|ing)?|dolly|orbit\w*|crane|zoom\w*|tracking|truck\w*|arc(s|ing)?|rack focus|boom)\b/gi;
 // things with writing on them: Flow draws garbled text
 const SCREENS = /\b(phone screen|screen showing|laptop screen|tv screen|television|newspaper|magazine|poster|label|price tag|calendar|clock face|number plate|license plate|book cover|packaging|box with print|shop sign|notice)\b/i;
+// fingers doing something detailed: extra or melted fingers
+const FINGERS = /\bcount\w* on (his |her |their )?fingers|\bpoint(s|ing)? (at|to)\b|\bsnap\w* (his |her |their )?fingers|\bthumbs?[- ]up|\bpeace sign|\btyp(e|es|ing)\b|\bthread\w* (a |the )?needle|\bti(e|es|ing) (a )?knot|\binterlac\w*|\bfingers? (spread|apart|wide)|\bwav(e|es|ing) (his |her |their )?(hand|fingers)/i;
+// a big object moved inside the clip changes shape (society reel: a door, an iron panel)
+const BIG_MOVE = /\b(door|panel|window|shutter|gate|frame|sheet|board|grill)\b[^.;]{0,25}\b(swing(s|ing)?|opens|opening|closes|closing|lower(s|ed|ing)|rais(es|ed|ing)|lift(s|ed|ing)|slid(es|ing)|moves|moving|carri(es|ed)|carrying|rotat(es|ing)|turns|turning)\b/i;
 const COLOURS = /\b(white|black|grey|gray|silver|red|maroon|pink|orange|yellow|gold(en)?|green|olive|teal|turquoise|cyan|blue|navy|indigo|purple|violet|lilac|brown|beige|cream|tan|khaki|ivory|steel|chrome|transparent|clear|multi-?colou?red|colou?rful)\b/i;
 
 /** flow.json written by Claude → { errors, warnings } (FLOW.md rules). `banned` = words from facts.json. */
@@ -211,6 +268,12 @@ export function checkPlan(plan, banned = []) {
   if (!plan.place || String(plan.place).length < 40) errors.push("place: describe the one setting concretely (floor, balcony, railing, what is below, view, time of day)");
   if (!cast.length) warnings.push("cast: no people (fine for product-only reels, but a story needs its family)");
   for (const c of cast) if (!c.id || !c.look || c.look.split(/\s+/).length < 8) errors.push(`cast ${c.id ?? "?"}: the look needs age, hair, clothes and colours (8+ words)`);
+  // faces are shown now: the same face in every clip needs a fixed, concrete face description (Veo guide)
+  for (const c of cast.filter((x) => x.look && !isAnimal(x))) {
+    if (!/\b(skin|complexion|wheatish|fair|dusky)\b/i.test(c.look)) errors.push(`cast ${c.id}: say the skin tone (e.g. "wheatish-brown skin"): faces are shown, and the same face in every clip needs it`);
+    if (!/\b(face|jaw|cheek\w*|eyes|eyebrows|nose|moustache|beard|stubble|clean-shaven|dimple\w*|freckle\w*|mole|glasses|bindi)\b/i.test(c.look)) errors.push(`cast ${c.id}: describe the face (shape, eyes, moustache / beard / clean-shaven, glasses, a mole or bindi): this exact text goes into every clip so the same person appears`);
+    if (c.look.split(/\s+/).length < 16) warnings.push(`cast ${c.id}: the look has ${c.look.split(/\s+/).length} words; 16–35 concrete words (age, build, skin, face, hair, clothes with colours) keep the person the same in every clip`);
+  }
   if (shots.length < 4 || shots.length > 10) errors.push(`${shots.length} shots: write 4–10`);
   const covered = new Set(shots.flatMap((s) => s.lines ?? []));
   for (const l of lines) if (!covered.has(l.n)) errors.push(`voice line ${l.n} has no shot: "${l.line.slice(0, 60)}"`);
@@ -237,7 +300,6 @@ export function checkPlan(plan, banned = []) {
     for (const c of props) if (c.id && new RegExp(`\\b${c.id}\\b`, "i").test(mention) && !(s.props ?? []).includes(c.id)) errors.push(`${tag}: it shows the ${c.id}: add "${c.id}" to its "props" so the exact look goes into the prompt`);
     for (const id of s.props ?? []) if (!props.some((c) => c.id === id)) errors.push(`${tag}: prop "${id}" is not in the props list`);
     const cam = String(s.camera ?? "").toLowerCase();
-    if (/\b(close|macro|extreme)\b/.test(cam) && (s.cast ?? []).length && !/\b(hand|hands|finger|feet|foot|cable|ball|tape)\b/.test(String(s.subject).toLowerCase())) warnings.push(`${tag}: a close shot of a person shows the face: frame hands / feet / the product instead, or go medium from behind`);
     // a hand or object "through / between" the cables shows the grill failing
     if (s.grill === "invisible" && /\b(through|between|into)\b[^.;]{0,30}\b(cables?|wires?|gap)\b/i.test(s.action ?? "") && !/\b(cannot|can't|never|does not|doesn't|fails? to|stops?|blocked|bounces?)\b/i.test(s.action ?? "")) errors.push(`${tag}: the action puts something through/between the cables without saying it is stopped; Flow will draw it passing. Write that it is pushed AGAINST the cables and stays on the room side`);
     if (!Array.isArray(s.lines) || !s.lines.length) errors.push(`${tag}: "lines" (which voice lines it plays under) is missing`);
@@ -249,7 +311,7 @@ export function checkPlan(plan, banned = []) {
     const txt = [s.subject, s.action, s.camera, s.light, s.details].join(" ");
     const kids = (s.cast ?? []).some((id) => CHILDISH.test(`${id} ${cast.find((c) => c.id === id)?.look ?? ""}`)) || CHILDISH.test(`${s.subject} ${s.action}`);
     if (kids && DANGER.test(`${s.subject} ${s.action} ${s.details ?? ""}`)) errors.push(`${tag}: Flow refuses a child in danger (leaning over, climbing, standing on a stool, slipping, falling). Show the risk without the child: the empty stool at the railing, toys rolling to the edge, a parent rushing in, the long drop (FLOW.md)`);
-    if (FACE.test(txt)) errors.push(`${tag}: no close-up faces or looking into the camera (FLOW.md)`);
+    if (LENS.test(txt)) errors.push(`${tag}: "${txt.match(LENS)[0]}": nobody looks into the lens; this is filmed like a real scene, not a vlog (FLOW.md)`);
     if (TEXTY.test(txt)) errors.push(`${tag}: no text, signs or logos in the picture (the reel adds its own text)`);
     if (s.grill === "invisible" && WRONG_GRILL.test(txt)) errors.push(`${tag}: the invisible grill is thin vertical steel cables: never a net, mesh, cage, glass or horizontal wires`);
     for (const b of banned) if (b && txt.toLowerCase().includes(String(b).toLowerCase())) errors.push(`${tag}: banned claim "${b}"`);
@@ -259,13 +321,32 @@ export function checkPlan(plan, banned = []) {
     const body = `${s.subject ?? ""} ${act}`.replace(/\b(pull\w*|draw\w*|stretch\w*) (out )?(the |a |his |her )?(measuring )?tape( out)?/gi, "extends the tape")
       // a camera move ("the camera slowly pushes in / pulls out") is not force on the cables
       .replace(/\b(camera|lens|view)( \w+){0,2} (push(es|ing)?|pull(s|ing)?)[- ](in|out|back|forward)\b/gi, "the camera moves");
-    // framing: decided per shot, so a face cannot get into the picture (5 of 9 clips on 9 Dec showed a face)
-    if (ids.length && !["hands", "feet", "back", "far"].includes(s.framing)) errors.push(`${tag}: "framing" must be hands, feet, back or far for a shot with people (it decides where the camera may be, so no face gets in)`);
+    // framing: the shot size, like a real shoot (faces welcome since the owner's "real shooting videos", 10 Dec 2026)
+    if (ids.length && !PEOPLE_FRAMINGS.includes(s.framing)) errors.push(`${tag}: "framing" must be one of ${PEOPLE_FRAMINGS.join(", ")} for a shot with people (the shot size: how much of the person Flow draws)`);
     if (!ids.length && s.framing && s.framing !== "product") errors.push(`${tag}: framing "${s.framing}" needs people in "cast" (a shot without people is "product")`);
-    if (ids.length > 2) errors.push(`${tag}: ${ids.length} people in one shot: at most 2 (more people = more faces and more changes between clips)`);
-    if (ids.length === 2 && !["hands", "far"].includes(s.framing)) errors.push(`${tag}: two people together turn to each other and show faces: frame only their hands ("hands") or show them small and far away ("far")`);
-    if (["back", "far"].includes(s.framing) && HEAD_TURN.test(body)) errors.push(`${tag}: framed from "${s.framing}" but the action turns a head or a face ("${body.match(HEAD_TURN)[0]}"): Flow then shows the face. Keep them looking straight ahead, or frame "hands"`);
-    if (s.framing === "back" && /\b(side|profile|front|facing (him|her|them)|in front of (him|her|them))\b/i.test(cam)) errors.push(`${tag}: framing "back" needs the camera behind the person, not at the side or front ("${s.camera}")`);
+    if (ids.length > 2) errors.push(`${tag}: ${ids.length} people in one shot: at most 2 (each extra person is another face and body to keep right)`);
+    if (ids.length === 2 && s.framing === "close") errors.push(`${tag}: a close-up holds one face: frame two people "medium" or wider`);
+    const humans = ids.filter((id) => !isAnimal(cast.find((c) => c.id === id) ?? { id }));
+    const kidCast = humans.some((id) => CHILDISH.test(`${id} ${cast.find((c) => c.id === id)?.look ?? ""}`));
+    const feel = `${act} ${s.emotion ?? ""}`;
+    if (humans.length) {
+      if (TALK.test(act)) errors.push(`${tag}: "${act.match(TALK)[0]}": lips moving without the voice look dubbed (the reel's voice is the recording). Show it without speech: a look, a gesture, a small smile`);
+      if (BIG_EMOTION.test(feel)) errors.push(`${tag}: "${feel.match(BIG_EMOTION)[0]}": a big emotion breaks faces and teeth in Flow. Play it small: a soft smile, a quiet laugh with lips just parted, brows drawing together, a hand pressed to the chest`);
+      else if (LAUGH.test(feel) && !/\b(soft(ly)?|quiet(ly)?|gentl\w*|small|little|lips? (just |slightly )?part\w*|closed)\b/i.test(feel)) warnings.push(`${tag}: a laugh: write it soft ("laughs quietly, lips just parted, eyes creasing"): an open-mouth laugh changes the teeth`);
+      if (TOUCHING.test(act)) warnings.push(`${tag}: "${act.match(TOUCHING)[0]}": two bodies touching often merge arms and hands in Flow. Keep it simple and slow, frame it "medium" or "full", and make 4 takes`);
+      if (EATING.test(act)) warnings.push(`${tag}: "${act.match(EATING)[0]}": food and cups melt into mouths in Flow; show the moment just before or after`);
+      if (MIRROR.test(`${s.subject} ${act} ${s.details ?? ""}`)) errors.push(`${tag}: a mirror or reflection makes Flow draw a second, different person`);
+      if (RUN.test(act)) {
+        if (/\b(towards?|at|into) the (camera|lens)\b/i.test(act) || ["close", "medium"].includes(s.framing)) errors.push(`${tag}: running in a ${s.framing} shot or toward the camera smears faces and legs: film it "full", "wide", "back" or "far", from the side or behind`);
+        if (!GENTLE.test(act)) errors.push(`${tag}: running at full speed smears in Flow: write it as a gentle jog or playful small running steps`);
+      }
+      if (!s.emotion && ["close", "medium"].includes(s.framing)) warnings.push(`${tag}: a ${s.framing} shot shows the face: add "emotion" as a small physical action (e.g. "her brow tightens and she presses her lips together"), so the face acts like a real person`);
+      if (s.emotion && /^\s*(happy|sad|worried|scared|angry|excited|joyful|anxious|relieved|proud|nervous|calm)\s*\.?\s*$/i.test(s.emotion)) errors.push(`${tag}: emotion "${s.emotion}" is a label: write what the face and body do ("her shoulders drop and a small relieved smile spreads")`);
+    }
+    // children: Google may refuse child content (its policy); a close-up of a child is the most likely refusal
+    if (kidCast && s.framing === "close") warnings.push(`${tag}: a close-up of a child is the shot Google's safety filter refuses most: "medium" or wider is safer`);
+    if (FINGERS.test(act)) errors.push(`${tag}: detailed finger work ("${act.match(FINGERS)[0]}") comes out with extra or melted fingers: a simple hold, touch or slide`);
+    if (BIG_MOVE.test(act)) warnings.push(`${tag}: a big object moves in the clip ("${act.match(BIG_MOVE)[0]}"): Flow changes its shape as it moves (society reel: a door, an iron panel). Keep it still, or move only a small part of it slowly`);
     if (["hands", "feet"].includes(s.framing) && /\b(wide|full[- ]body|establishing)\b/i.test(cam)) errors.push(`${tag}: framing "${s.framing}" is a tight shot, but the camera says wide / full body`);
     // physics: any force on the cables makes Flow bend or open them (9 Dec: the ball dropped through)
     if (s.grill === "invisible" && FORCE.test(body) && /\b(cables?|wires?|grill|gap)\b/i.test(body)) errors.push(`${tag}: force on the cables ("${body.match(FORCE)[0]}"): Flow bends or opens them and the clip shows the opposite of the claim. Let the object rest still against the cables, or show strength with a still product shot`);
@@ -277,6 +358,7 @@ export function checkPlan(plan, banned = []) {
     // camera: one movement only
     const moves = (cam.match(CAM_MOVES) ?? []).map((m) => m.toLowerCase().replace(/s$/, ""));
     if (new Set(moves).size > 1) errors.push(`${tag}: the camera has ${new Set(moves).size} movements (${[...new Set(moves)].join(", ")}): one only`);
+    if (!/\b(static|still|locked|tripod|handheld|hand-held|follows?|following|tracking|push[- ]?in|pull[- ]?out|pan\w*|tilt\w*|dolly|gimbal|steady)\b/i.test(cam)) errors.push(`${tag}: the camera does not say how it moves: "static", "handheld, slight natural sway", "slowly follows her" or one slow move (a real operator always does one of these)`);
     if (/\b(shak|whip|spin|crash zoom|snap zoom|fast)\w*/i.test(cam)) errors.push(`${tag}: a shaky or fast camera ("${cam.match(/\b(shak|whip|spin|crash zoom|snap zoom|fast)\w*/i)[0]}") makes jumps: a slow, steady camera`);
     if (!s.light || String(s.light).trim().length < 8) errors.push(`${tag}: "light" is missing: the same time of day in every shot keeps the clips matching`);
     if ((s.props ?? []).length > 1) errors.push(`${tag}: ${(s.props ?? []).length} props in one shot: at most 1 (each extra object is a chance to change design)`);
@@ -301,50 +383,69 @@ export function checkPlan(plan, banned = []) {
 // ------------------------------------------------------------------ ingredients + takes (10 Dec 2026)
 // Flow's "Ingredients to Video" (Veo 3.1, 9:16 since Jan 2026) takes up to 3 reference images per clip and keeps
 // people and objects the same between clips: the ball that turned yellow-black on 9 Dec would have stayed white.
-// The cast image is from BEHIND, so the model has no face to copy into the video.
+// Since the owner asked for real-shoot people with faces (10 Dec 2026 evening), each person gets TWO references from
+// the FRONT, made the way Google's Flow help asks (plain background, same outfit, same light): a head-and-shoulders
+// face picture and a full-body picture. A shot that shows the face attaches both; a wide one only the full body.
 /** The reference images to make first (Flow → image), and which ones each shot attaches (at most 3). */
 const withArticle = (t) => { const x = String(t ?? "").trim().replace(/[.\s]+$/, ""); return /^(a|an|the|one|two)\b/i.test(x) ? x : `${/^[aeiou]/i.test(x) ? "an" : "a"} ${x}`; };
+const REF_LOOK = "plain light-grey studio background, soft even daylight, natural skin texture, real photograph, vertical 9:16";
 export function ingredients(plan) {
-  const list = [
-    ...(plan.cast ?? []).map((c) => ({ id: c.id, kind: /\b(cat|dog|puppy|kitten|bird|parrot)\b/i.test(`${c.id} ${c.look}`) ? "animal" : "person", prompt: `Photorealistic full-body photo of ${withArticle(c.look)}, seen from directly behind, standing still on a plain light-grey studio background, soft even light, vertical 9:16.` })),
-    ...(plan.props ?? []).map((c) => ({ id: c.id, kind: "object", prompt: `Photorealistic product photo of ${withArticle(c.look)}, alone in the middle of a plain white background, soft even light, sharp detail.` })),
-  ];
+  const list = [];
+  for (const c of plan.cast ?? []) {
+    if (isAnimal(c)) { list.push({ id: c.id, kind: "animal", prompt: `Photorealistic photo of ${withArticle(c.look)}, the whole body seen from the side, standing still on a ${REF_LOOK}.` }); continue; }
+    list.push({ id: `${c.id}-face`, kind: "face", prompt: `Photorealistic head-and-shoulders portrait of ${withArticle(c.look)}, facing the camera straight on with a calm neutral expression, mouth closed, ${REF_LOOK}.` });
+    list.push({ id: c.id, kind: "person", prompt: `Photorealistic full-body photo of ${withArticle(c.look)}, standing straight and facing the camera, arms relaxed at the sides, the same outfit from head to shoes, ${REF_LOOK}.` });
+  }
+  for (const c of plan.props ?? []) list.push({ id: c.id, kind: "object", prompt: `Photorealistic product photo of ${withArticle(c.look)}, alone in the middle of a plain white background, soft even light, sharp detail.` });
   if (plan.place) list.push({ id: "place", kind: "place", prompt: `Photorealistic empty scene, vertical 9:16: ${cap(plan.place)}. ${INVISIBLE}. Nobody in the picture.` });
   return list;
 }
 export function shotIngredients(shot, plan) {
-  // a hands / feet shot gets no full-body person image: it would pull the whole person, face included, into the clip
-  const ids = [...(["hands", "feet"].includes(shot.framing) ? [] : shot.cast ?? []), ...(shot.props ?? [])];
+  // people first (identity matters most), then the prop, then the place; at most 3 images per clip
+  const ids = [];
+  for (const id of shot.cast ?? []) {
+    const c = plan.cast?.find((x) => x.id === id);
+    if (["hands", "feet"].includes(shot.framing)) continue; // only hands or legs in the frame: no person picture
+    if (c && !isAnimal(c) && FACE_FRAMINGS.includes(shot.framing) && (shot.cast ?? []).length === 1) ids.push(`${id}-face`);
+    ids.push(id);
+  }
+  ids.push(...(shot.props ?? []));
   if (plan.place && shot.grill === "invisible") ids.push("place");
   return ids.slice(0, 3);
 }
 
 // When a clip fails the check, the same words would fail again, and pasting the failure into the prompt ("the ball
-// turned yellow-black") plants the very thing we do not want. The new prompt changes the shot where it can (a face
-// → hands-only framing) and adds the positive version of each failed check.
+// turned yellow-black") plants the very thing we do not want. The new prompt changes the shot where it can and adds
+// the positive version of each failed check.
 const FIX_TEXT = {
-  face: "Faces never appear: only the back of the head, hands or a far-away figure",
-  cut: "The camera keeps rolling in one single unbroken shot from start to end",
+  face: "The face stays exactly the same person as in the reference images for the whole clip, natural and steady, with a calm, small expression",
+  body: "Arms, legs and body stay whole and in proportion, moving slowly with real weight, the feet planted on the floor",
+  cut: "The camera keeps rolling in one single unbroken shot from start to end, and every object keeps its exact shape and size",
   props: "Every object keeps exactly the look described above in every frame",
-  cast: "The people keep exactly the clothes and build described above in every frame",
+  cast: "The people keep exactly the face, clothes and build described above in every frame",
   physics: "Everything stays still in front of the cables; the cables stay perfectly straight and never bend or open",
   grill: "In the balcony opening there are only the thin vertical cables, evenly spaced, with open air between them",
-  hands: "The hands move slowly and stay fully in the frame, natural and relaxed",
+  hands: "The hands move slowly in a simple relaxed grip, fully in the frame",
   text: "A clean picture without any writing, signs or logos",
 };
+// one step wider when a face or a body broke: the model draws a smaller face with less to get wrong, and a slower move
+const WIDER = { close: "medium", medium: "full", full: "wide" };
 /** A shot's prompt for another try, after the clip check failed `failed` (QC check keys). */
 export function regenPrompt(shot, plan, failed = []) {
   const s = { ...shot };
-  if (failed.includes("face") && ["back", "far"].includes(s.framing)) {
-    const hasHands = (s.cast ?? []).every((id) => plan.cast?.find((c) => c.id === id)?.hands);
-    s.framing = hasHands && (s.cast ?? []).length ? "hands" : "far";
-    if (s.framing === "hands") s.camera = String(s.camera ?? "").replace(/\b(wide|medium|full[- ]body)\b[^,]*/i, "close shot of the hands");
+  if ((failed.includes("face") || failed.includes("body")) && WIDER[s.framing]) {
+    s.framing = WIDER[s.framing];
+    s.camera = String(s.camera ?? "").replace(/\b(close[- ]?up|close shot|medium shot|full shot)\b/i, `${s.framing} shot`);
   }
-  if (failed.includes("cut") || failed.includes("hands")) s.camera = String(s.camera ?? "").replace(/,?\s*(slow )?(push[- ]?in|pull[- ]?out|pan|tilt|dolly( \w+)?|orbit|zoom)\b.*$/i, ", static");
+  if (["cut", "hands", "face", "body"].some((k) => failed.includes(k))) {
+    // every camera move and the handheld sway go: a still camera gives the model the least to get wrong
+    s.camera = String(s.camera ?? "").replace(/,?\s*(slow(ly)? )?(push[- ]?in|pull[- ]?out|pan|tilt|dolly( \w+)?|orbit|zoom|follows?)\b.*$/i, "")
+      .replace(/\b(hand-?held|slight (natural )?sway)\b,?\s*/gi, "").replace(/^[\s,]+|[\s,]+$/g, "");
+    if (!/\bstatic\b/i.test(s.camera)) s.camera = `${s.camera ? `${s.camera}, ` : ""}static on a tripod`;
+  }
   // the fix goes into the shot ("Important: …" before the camera, where the model still reads closely), not at the end;
-  // a fix the new framing or the static camera already makes is left out, so the prompt stays under 2,000 characters
+  // a fix the static camera already makes is left out, so the prompt stays under 2,000 characters
   const skip = new Set([
-    ...(s.framing !== shot.framing || ["hands", "feet", "product"].includes(s.framing) ? ["face"] : []), // the framing already keeps faces out
     ...(s.camera !== shot.camera || /\bstatic\b/i.test(s.camera ?? "") ? ["cut"] : []), // a static camera + the one-take rule
     ...(s.grill === "invisible" ? ["physics"] : []), // the cable sentence is in every invisible-grill prompt
   ]);
@@ -372,13 +473,16 @@ Reel: \`${id}\` · ${shots.length} clips · ${recording ? "voice: your own recor
 ## How
 1. Open https://labs.google/flow, new project. Frame **9:16 (portrait)**, quality **1080p** (or 720p).
 2. **Make the ingredient images first** (below: Flow → create image, one prompt each) and keep the best one of each.
-   The person images are from behind on purpose: the video model then has no face to copy.
+   Each person has a face picture and a full-body picture from the front, in the same clothes: with them, the same
+   person appears in every clip. Save them in the reel's \`ingredients/\` folder with the names below (e.g.
+   \`mother-face.png\`, \`mother.png\`); the Flow robot attaches them by itself.
 3. For each shot choose **Ingredients to Video**, attach the images listed under the shot (at most 3), paste the prompt.
    If your Flow has no Ingredients for that model, use **Text to Video** with the same prompt.
 4. Set **outputs per prompt to 4** (at least 2). Download EVERY take that looks right as \`01a.mp4\`, \`01b.mp4\`, \`02a.mp4\` …
-   Each take has its own chance of a face or a jump; with 4 takes the factory's check almost always finds a clean one.
-5. Dashboard → Reels → this reel → **Upload Flow clips**, then **Done**. The factory scans every take for faces and
-   hidden cuts, Claude checks each one frame by frame, and only the clean seconds go into the reel.
+   Each take has its own chance of a warped face, a broken hand or a jump; with 4 takes the factory's check almost
+   always finds a clean one.
+5. Dashboard → Reels → this reel → **Upload Flow clips**, then **Done**. The factory scans every take for hidden cuts
+   and jumps, Claude checks each one frame by frame (faces, bodies, hands, motion), and only the clean seconds go in.
 
 ## Ingredient images
 ${ingredients(plan).map((g) => `### ${g.id} (${g.kind})
