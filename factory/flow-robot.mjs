@@ -380,6 +380,7 @@ export async function make(id, opts = {}) {
             }
             if (started(panel) > started0) { asked = est; break; }
             const busy = await page.getByRole("button", { name: "Stop" }).isVisible().catch(() => false);
+            if (!busy && /get more credits|fits your balance|not enough credits|out of credits/i.test(panel.slice(-600))) { save({ pending: null }); throw new Error(`shot ${s.n}: Flow credits too low for ${cfg.model}: the Flow account does not have enough credits left (nothing was spent). Add credits or wait for them to renew, then Try again.`); }
             if ((!busy && Date.now() - t0 > 15000) || Date.now() - t0 > 180000) { save({ pending: null }); throw new Error(`shot ${s.n}: Flow's agent did not start the video (it said: ${panel.slice(-300).replace(/\s+/g, " ")})`); }
           }
           save({ spent: r.spent + asked, note: `shot ${s.n}: generating ${cfg.takes} takes (about ${asked} credits)` });
@@ -436,7 +437,7 @@ export async function make(id, opts = {}) {
           if (!files.length && (last.making > 0 || last.ready > 0)) throw new OwnerNeeded(`shot ${s.n}: Flow is still making the takes (or they would not download) after ${cfg.waitMinutes} minutes. Not sending it again (that would pay twice): start the robot again later and it collects them.`);
           if (!files.length) throw new Error(`shot ${s.n}: no take came back from Flow (all failed or ${cfg.waitMinutes} minutes passed)`);
         } catch (e) {
-          if (e instanceof OwnerNeeded || /credit cap|over this reel/.test(e.message) || attempt >= (cfg.shotAttempts ?? 3)) throw e;
+          if (e instanceof OwnerNeeded || /credit cap|over this reel|credits too low/.test(e.message) || attempt >= (cfg.shotAttempts ?? 3)) throw e;
           r.pending = null;
           save({ pending: null, note: `shot ${s.n}: ${e.message} → sending it again (attempt ${attempt + 1} of ${cfg.shotAttempts ?? 3})` });
           note(`Flow robot: shot ${s.n} failed (${e.message}); trying again by itself`);
@@ -454,7 +455,7 @@ export async function make(id, opts = {}) {
     return { reel: id, done, missing, spent: r.spent, status: missing.length ? "uploading" : "clips-uploaded" };
   } catch (e) {
     const owner = e instanceof OwnerNeeded;
-    const retryable = !owner && !/credit cap|over this reel|not a Flow reel|already making/.test(e.message);
+    const retryable = !owner && !/credit cap|over this reel|credits too low|not a Flow reel|already making/.test(e.message);
     save({ state: "stopped", error: e.message, needsOwner: owner, retryable, stoppedAt: nowIso() });
     note(`Flow robot stopped: ${e.message}${owner ? " (sign in from the dashboard, then Try again)" : retryable ? " (the dashboard restarts it by itself in a few minutes)" : ""}`);
     if (owner) await placeWindow(browser, page, true); // Google wants the owner: show the window
