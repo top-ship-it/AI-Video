@@ -445,15 +445,20 @@ const pages = [];
   });
   if (cur.length) pages.push(cur);
 }
+// captions spoken over the end card wear the Top Grills palette like the card itself (graphite box, gold word)
+const outroIdx = spec.scenes.findLastIndex((x) => x.plate === "outro");
+const OUTRO_AT = outroIdx >= 0 ? WIN[outroIdx].start : Infinity;
 const capHtml = pages.map((pg, n) => {
   const t0 = r2(Math.max(0, pg[0].start - 0.05)), t1 = r2(pages[n + 1] ? Math.min(pages[n + 1][0].start - 0.05, pg.at(-1).end + 0.9) : Math.min(DUR, pg.at(-1).end + 1));
   if (t1 <= t0) return "";
+  const endCap = pg[0].start >= OUTRO_AT - 0.05;
+  const SAY = endCap ? "#C5A572" : T.signal, REST = endCap ? "#F2EFE9" : captionStyle === "orange-tile" ? T.ink : T.bone;
   JS.push(`tl.fromTo("#cap${n} .cw",{opacity:1},{opacity:1,duration:0.001},${t0});`);
   if (captionStyle === "giant" || captionStyle === "keyword-stack") JS.push(`tl.fromTo("#cap${n} .cbox",{scale:0.85,opacity:0},{scale:1,opacity:1,duration:0.18,ease:"back.out(2)"},${t0});`);
   else JS.push(`tl.fromTo("#cap${n} .cbox",{y:16,opacity:0},{y:0,opacity:1,duration:0.15,ease:"power2.out"},${t0});`);
-  pg.forEach((w, k) => { JS.push(`tl.set("#cap${n}-w${k}",{color:"${T.signal}"},${r2(w.start)});`); if (!w.key) JS.push(`tl.set("#cap${n}-w${k}",{color:"${captionStyle === "orange-tile" ? T.ink : T.bone}"},${r2(Math.max(w.end, w.start + 0.12))});`); });
+  pg.forEach((w, k) => { JS.push(`tl.set("#cap${n}-w${k}",{color:"${SAY}"},${r2(w.start)});`); if (!w.key) JS.push(`tl.set("#cap${n}-w${k}",{color:"${REST}"},${r2(Math.max(w.end, w.start + 0.12))});`); });
   const txt = (w) => { const s = w.w.replace(/\*/g, ""); return upperCaptions && latin(s) ? s.toUpperCase() : s; };
-  return `<div id="cap${n}" class="clip cap" data-start="${t0}" data-duration="${r2(t1 - t0)}" data-track-index="2"><div class="cbox ${captionStyle}">${pg.map((w, k) => `<span class="cw${w.key ? " key" : ""}${lt(w.w)}" id="cap${n}-w${k}">${esc(txt(w))}</span>`).join(" ")}</div></div>`;
+  return `<div id="cap${n}" class="clip cap" data-start="${t0}" data-duration="${r2(t1 - t0)}" data-track-index="2"><div class="cbox ${captionStyle}${endCap ? " tg-end-cap" : ""}">${pg.map((w, k) => `<span class="cw${w.key ? " key" : ""}${lt(w.w)}" id="cap${n}-w${k}">${esc(txt(w))}</span>`).join(" ")}</div></div>`;
 }).join("\n");
 
 // ------------------------------------------------------------------ page
@@ -552,6 +557,7 @@ html,body{width:${W}px;height:${H}px;background:${T.ink};overflow:hidden}
 .cbox.orange-tile,.cbox.highlight{background:${T.signal};color:${T.ink};border-radius:18px}
 .cbox.giant,.cbox.keyword-stack,.cbox.bold-stroke{font-size:82px;color:${T.bone};-webkit-text-stroke:2px ${T.ink};text-shadow:0 6px 24px rgba(0,0,0,.8);text-transform:uppercase}
 .cw.key{color:${T.signal}}.cbox.orange-tile .cw.key{color:${T.bone}}
+.cbox.tg-end-cap{background:#282A2Df0;border:2px solid #C5A57299;color:#F2EFE9;-webkit-text-stroke:0;border-radius:18px}.cbox.tg-end-cap .cw.key{color:#C5A572}
 #fx-flash{position:absolute;inset:0;background:#fff;opacity:0;z-index:8}#fx-leak{position:absolute;inset:-200px;opacity:0;z-index:8;mix-blend-mode:screen;background:radial-gradient(50% 40% at 30% 40%,${T.ember},${T.signal}88 40%,transparent 70%)}
 #fx-sweep{position:absolute;inset:0;background:${T.signal};transform:translateX(-110%);z-index:8}
 #fx-slats{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column}#fx-slats .slat{flex:1;background:${T.ink};transform:scaleX(0)}
