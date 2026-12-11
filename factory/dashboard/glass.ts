@@ -1,6 +1,6 @@
 // Real refractive glass for the dashboard (our own WebGL2 shader, no library).
-// One full-screen canvas behind the page draws the background (a calm sea of aqua and ocean blue crossed by
-// faint cables, like invisible grills) and, at the place of every card and the sidebar, thick glass: the background bends at the rim
+// One full-screen canvas behind the page draws the background (carbon black crossed by brushed-steel cables,
+// like invisible grills, with a soft champagne-gold light along them) and, at the place of every card and the sidebar, thick glass: the background bends at the rim
 // (refraction), splits into colour fringes (dispersion), is frosted inside, gets a light rim and a soft shadow.
 // Hovering a card makes its glass ripple like liquid. Text and buttons stay normal HTML on top.
 // Without WebGL2 (or with reduced motion: then it is drawn still) the CSS glass in styles.css stays as it is.
@@ -30,28 +30,29 @@ float sdRect(vec2 p, vec4 r, float rad) {
 // soft colour blob: 1 at its centre, fading out over r (in screen heights)
 float blob(vec2 p, vec2 c, float r) { vec2 d = (p - c * uRes) / uRes.y; return exp(-dot(d, d) / (r * r)); }
 
-// background: a calm sea (soft aqua, sea-glass green, pale ocean blue) drifting very slowly, crossed by faint
-// diagonal cables (the invisible grill) with a gentle aqua light travelling along them. Low contrast on purpose.
+// background: carbon black with thin brushed-steel cables (the invisible grill) and a slow, soft champagne-gold
+// light travelling along them. Calm on purpose: dark, low contrast, slow.
 vec3 bg(vec2 p) {
   vec2 res = uRes;
-  float t = uTime * 0.035;
-  vec3 col = mix(vec3(0.940, 0.972, 0.976), vec3(0.905, 0.950, 0.962), p.y / res.y);
-  col = mix(col, vec3(0.76, 0.91, 0.92), 0.55 * blob(p, vec2(0.10 + 0.05 * sin(t * 1.2), 0.10 + 0.05 * cos(t)), 0.60));       // aqua, top left
-  col = mix(col, vec3(0.78, 0.88, 0.95), 0.55 * blob(p, vec2(0.90 + 0.04 * cos(t), 0.22 + 0.05 * sin(t * 0.8)), 0.58));        // ocean blue, right
-  col = mix(col, vec3(0.80, 0.93, 0.90), 0.45 * blob(p, vec2(0.45 + 0.07 * sin(t * 0.7), 0.85 + 0.04 * cos(t * 1.1)), 0.65));  // sea-glass, bottom
+  vec3 carbon = vec3(0.094, 0.098, 0.106);   // #18191B
+  vec3 col = mix(carbon * 1.06, carbon * 0.92, p.y / res.y);
   float ang = radians(-27.0);
   vec2 d = vec2(cos(ang), sin(ang));
   float s = dot(p, vec2(-d.y, d.x));
   float sp = 30.0;
   float f = abs(fract(s / sp) - 0.5) * sp;
-  float line = smoothstep(1.1, 0.0, f);
+  float line = smoothstep(1.2, 0.0, f);
   float idx = floor(s / sp);
   float along = dot(p, d);
   float band = 0.5 + 0.5 * sin(along * 0.003 - uTime * 0.15 + idx * 0.37);
-  band = pow(band, 3.0);
-  col = mix(col, mix(vec3(1.0), vec3(0.55, 0.80, 0.84), band), line * (0.12 + 0.22 * band));
+  band = pow(band, 4.0);
+  vec3 steel = vec3(0.529, 0.588, 0.624);    // #87969F
+  vec3 gold = vec3(0.773, 0.647, 0.447);     // #C5A572
+  col = mix(col, mix(steel, gold, band), line * (0.10 + 0.22 * band));
+  col += steel * 0.045 * exp(-length(p - vec2(res.x * 0.10, res.y * 0.0)) / 620.0);   // soft steel light, top left
+  col += gold * 0.025 * exp(-length(p - vec2(res.x * 0.95, res.y * 1.0)) / 700.0);    // faint warm light, bottom right
   vec2 v = p / res - 0.5;
-  col *= 1.0 - 0.05 * dot(v, v);
+  col *= 1.0 - 0.35 * dot(v, v);
   return col;
 }
 
@@ -64,7 +65,7 @@ void main() {
     float a = uP[i].z; if (a <= 0.01) continue;
     float d = sdRect(p, uRect[i], uP[i].x);
     if (d < 0.0) { hit = i; dh = d; }
-    else shadow = max(shadow, a * 0.16 * exp(-max(sdRect(p - vec2(0.0, 10.0), uRect[i], uP[i].x), 0.0) / 22.0) * (uP[i].w > 0.5 ? 0.4 : 1.0));
+    else shadow = max(shadow, a * 0.40 * exp(-max(sdRect(p - vec2(0.0, 10.0), uRect[i], uP[i].x), 0.0) / 22.0) * (uP[i].w > 0.5 ? 0.4 : 1.0));
   }
   if (hit < 0) { o = vec4(bg(p) * (1.0 - shadow), 1.0); return; }
 
@@ -95,15 +96,14 @@ void main() {
     acc.b += bg(p + off * 0.78 + jt).b;
   }
   vec3 col = acc * 0.25;
-  // milky glass body: whiter inside so dark text reads well, clearer at the rim where the bend shows
-  col = mix(col, vec3(0.985, 0.994, 0.995), mix(side ? 0.58 : 0.66, 0.16, k));
+  // graphite glass body (#282A2D): solid enough inside for warm-white text, clearer at the rim where the bend shows
+  col = mix(col, vec3(0.157, 0.165, 0.176), mix(side ? 0.72 : 0.62, 0.12, k));
   vec2 L = normalize(vec2(-0.55, -0.85)); // light from the top left
   float facing = clamp(dot(n, L), 0.0, 1.0);
-  col += k * facing * vec3(0.96, 1.0, 1.0) * 0.26;             // soft rim light (top left)
-  col -= k * clamp(dot(n, -L), 0.0, 1.0) * vec3(0.08, 0.06, 0.05); // soft sea shade on the far side
-  col = mix(col, vec3(1.0), smoothstep(1.4, 0.0, abs(dh)) * (0.45 + 0.4 * facing)); // crisp white edge
-  col -= smoothstep(2.5, 0.0, abs(dh + 1.5)) * 0.05 * (1.0 - facing);              // fine dark outline below
-  col += (0.02 + 0.04 * hover) * exp(-length(p - uMouse) / 170.0) * vec3(0.85, 0.98, 1.0); // cool light from the cursor
+  col += k * facing * vec3(0.95, 0.93, 0.90) * 0.20;              // soft warm-white rim light (top left)
+  col -= k * clamp(dot(n, -L), 0.0, 1.0) * 0.05;                 // shade on the far side
+  col += smoothstep(1.4, 0.0, abs(dh)) * (0.06 + 0.16 * facing);  // thin bright edge
+  col += (0.015 + 0.04 * hover) * exp(-length(p - uMouse) / 170.0) * vec3(0.95, 0.90, 0.80); // soft light from the cursor
   col = mix(bg(p) * (1.0 - shadow), col, alpha);
   o = vec4(col, 1.0);
 }`;
