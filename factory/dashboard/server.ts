@@ -858,7 +858,12 @@ async function api(req: Request, url: URL): Promise<Response> {
     return json(meta, 201);
   }
   mm = p.match(/^\/styles\/([a-z0-9-]+)$/);
-  if (mm && m === 'DELETE') { const d = F('styles', mm[1]!); if (safeId(mm[1]!) && fs.existsSync(d)) fs.rmSync(d, { recursive: true }); return json({ ok: true }); }
+  if (mm && m === 'DELETE') {
+    const id = mm[1]!, d = F('styles', id); if (safeId(id) && fs.existsSync(d)) fs.rmSync(d, { recursive: true });
+    // its waiting "study this style" job goes too (it pointed at a folder that is gone)
+    for (const f of queueFiles()) { const j = readJson<any>(F('queue', f), {}); if (j.style === id || j.style?.style === id || f.includes(`-style-${id}.json`)) { try { fs.unlinkSync(F('queue', f)); } catch {} } }
+    return json({ ok: true });
+  }
 
   // variety + templates
   if (p === '/variety' && m === 'GET') return json(variety());
