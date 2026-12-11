@@ -191,6 +191,11 @@ class OwnerNeeded extends Error {}
 
 async function setDefaults(page, takes, model) {
   for (let i = 0; i < 3 && await page.getByRole("button", { name: "Back" }).isVisible().catch(() => false); i++) { await page.getByRole("button", { name: "Back" }).click(); await sleep(500); }
+  // a new Flow account starts with the agent panel closed (TriKnot, 11 Dec 2026): open it with the "Flow Agent" button
+  if (!(await page.getByRole("button", { name: "Agent settings" }).isVisible().catch(() => false))) {
+    await page.getByRole("button", { name: "Flow Agent", exact: true }).click().catch(() => {});
+    await page.getByRole("button", { name: "Agent settings" }).waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
+  }
   await page.getByRole("button", { name: "Agent settings" }).click(); await sleep(800);
   await page.getByRole("button", { name: /^Video defaults/ }).click(); await sleep(800);
   for (const n of [model, "9:16", `x${takes}`]) {
@@ -216,6 +221,22 @@ const tiles = (page) => page.locator("flow-grid-tile-container").filter({ hasTex
 const tileLabels = (page) => tiles(page).evaluateAll((ts) => ts.map((t) => t.getAttribute("aria-label") ?? ""));
 /** How many tiles are newer than `mark` (the top titles before sending); null when the mark left the page. A number
  *  is an old-style tile count (runs before 10 Dec 2026). */
+/** A prompt that names "the reference images" while none were attached makes Flow's agent stop and ask for them
+ *  (TriKnot account, 11 Dec 2026: no reel had an ingredients/ folder yet). Those words go when the pictures are missing. */
+export function withoutMissingRefs(prompt, attached = []) {
+  const has = (id) => attached.includes(id) || attached.includes(`${id}-face`);
+  let out = String(prompt).replace(/\bThe ([\w-]+) is the same person as in the reference images: /g, (m, id) => has(id) ? m : `The ${id}: `);
+  if (!attached.length) out = out.replace(/exactly the same person as in the reference images/g, "the same person").replace(/,? ?(as|like) (shown )?in the reference images?/g, "");
+  return out;
+}
+/** Flow's "…costing N credits?" question: radios in a radiogroup (first account, 10 Dec 2026) or buttons in a group
+ *  (TriKnot account, 11 Dec 2026). */
+const perms = (page) => page.getByRole("radiogroup", { name: "Permission options" }).or(page.getByRole("group", { name: "Permission options" }));
+async function choose(ask, name) {
+  const radio = ask.getByRole("radio", { name, exact: true });
+  if (await radio.count()) return radio.first().click();
+  return ask.getByRole("button", { name, exact: true }).first().click();
+}
 export function newSince(now, mark) {
   if (typeof mark === "number") return Math.max(0, now.length - mark);
   if (!mark?.length) return now.length;
@@ -337,10 +358,12 @@ export async function make(id, opts = {}) {
       if (await page.getByRole("button", { name: "Clear prompt" }).isVisible().catch(() => false)) await page.getByRole("button", { name: "Clear prompt" }).click();
       // ingredient images the owner made: factory/reels/<id>/ingredients/<name>.png|jpg|webp
       const idir = path.join(dir, "ingredients");
+      const attached = [];
       for (const name of shotIngredients(s, flow)) {
         const f = fs.existsSync(idir) && fs.readdirSync(idir).find((x) => path.parse(x).name === name && /\.(png|jpe?g|webp)$/i.test(x));
-        if (f) await attachIngredient(page, path.join(idir, f));
+        if (f) { await attachIngredient(page, path.join(idir, f)); attached.push(name); }
       }
+      const prompt = withoutMissingRefs(s.prompt, attached);
       // Failures are retried by the robot itself (owner, 10 Dec 2026: "if it failed it should automatically restart"):
       //  - a take Flow failed ("Sorry, this video failed to generate", refunded) → its Retry button, up to takeRetries;
       //  - a shot with no take at all, or an agent that did not start → the shot is sent again, up to shotAttempts.
@@ -354,11 +377,19 @@ export async function make(id, opts = {}) {
           const est = cfg.takes * (cfg.creditsPerTake ?? 10);
           if (r.spent + est > cfg.maxCreditsPerReel) throw new Error(`shot ${s.n} would use about ${est} credits: over this reel's ${cfg.maxCreditsPerReel}-credit cap (settings.flowRobot.maxCreditsPerReel, or flow.json maxCredits for one reel), ${r.spent} already used`);
           before = (await tileLabels(page)).slice(0, 8); // the titles on top now; new takes come in above them
-          const asks0 = await page.getByRole("radiogroup", { name: "Permission options" }).count();
+          // a question left open by an earlier run (the agent waits on it and hides "Start generation"): say no to it
+          if (await perms(page).count() && await page.getByRole("button", { name: "Stop" }).isVisible().catch(() => false)) {
+            await choose(perms(page).last(), "Reject").catch(() => {}); await sleep(3000);
+          }
+          const asks0 = await perms(page).count();
           const started = (t) => (t.match(/generations? (has|have) started/gi) ?? []).length;
           const started0 = started(await page.locator("body").innerText());
-          const box = page.getByRole("textbox", { name: "What do you want to create?" });
-          await box.click(); await box.fill(s.prompt); await sleep(600);
+          // the prompt box's name changes with the panel ("What do you want to create?", agent on: "Describe your goal",
+          // after a first message: "What’s next?"); fall back to the last textbox that is not the title or search
+          let box = page.getByRole("textbox", { name: /^(What do you want to create\?|Describe your goal|What.s next\?)$/ });
+          if (!(await box.first().isVisible().catch(() => false))) box = page.getByRole("textbox").filter({ hasNot: page.locator("[aria-label='Search']") }).last();
+          else box = box.first();
+          await box.click(); await box.fill(prompt); await sleep(600);
           await page.getByRole("button", { name: "Start generation" }).click();
           save({ pending: { shot: s.n, before, at: nowIso() } });
           // the agent answers with a NEW "…costing N credits?" question, or (when approval is on for the project)
@@ -368,14 +399,14 @@ export async function make(id, opts = {}) {
             await sleep(2000);
             const panel = await page.locator("body").innerText();
             const who2 = needsOwner(page.url(), panel); if (who2) throw new OwnerNeeded(who2);
-            if (await page.getByRole("radiogroup", { name: "Permission options" }).count() > asks0) {
-              const ask = page.getByRole("radiogroup", { name: "Permission options" }).last();
+            if (await perms(page).count() > asks0) {
+              const ask = perms(page).last();
               asked = askedCredits(panel.slice(Math.max(0, panel.lastIndexOf("costing") - 300))) ?? est;
               if (r.spent + asked > cfg.maxCreditsPerReel) {
-                await ask.getByRole("radio", { name: "Reject", exact: true }).click(); save({ pending: null });
+                await choose(ask, "Reject"); save({ pending: null });
                 throw new Error(`shot ${s.n} would use ${asked} credits: over this reel's ${cfg.maxCreditsPerReel}-credit cap (settings.flowRobot.maxCreditsPerReel, or flow.json maxCredits for one reel), ${r.spent} already used`);
               }
-              await ask.getByRole("radio", { name: "Approve", exact: true }).click();
+              await choose(ask, "Approve");
               break;
             }
             if (started(panel) > started0) { asked = est; break; }
@@ -398,7 +429,7 @@ export async function make(id, opts = {}) {
             if (failed && retries < (cfg.takeRetries ?? 3) && Date.now() - lastRetry > 20000) {
               const est1 = cfg.creditsPerTake ?? 10;
               if (r.spent + est1 <= cfg.maxCreditsPerReel) {
-                const idx = st.indexOf("failed"), asks1 = await page.getByRole("radiogroup", { name: "Permission options" }).count();
+                const idx = st.indexOf("failed"), asks1 = await perms(page).count();
                 await closeMenus(page);
                 await tiles(page).nth(idx).hover().catch(() => {});
                 await tiles(page).nth(idx).locator(RETRY).first().click({ force: true });
@@ -406,7 +437,7 @@ export async function make(id, opts = {}) {
                 r.spent += est1; // Flow refunds the failed one; the retry is a new generation
                 save({ spent: r.spent, note: `shot ${s.n}: take failed in Flow, retry ${retries}` });
                 await sleep(4000);
-                if (await page.getByRole("radiogroup", { name: "Permission options" }).count() > asks1) await page.getByRole("radiogroup", { name: "Permission options" }).last().getByRole("radio", { name: "Approve", exact: true }).click().catch(() => {});
+                if (await perms(page).count() > asks1) await choose(perms(page).last(), "Approve").catch(() => {});
                 continue;
               }
             }
