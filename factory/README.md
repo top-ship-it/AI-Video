@@ -92,6 +92,15 @@ Every template also takes `chapter` and `bg` (photo path or {src, dark, z0, z1, 
   last line = a comment question), plus Pacing / Hook / Ending / Visuals / Audio, the one thing to fix first and the
   change since the last render. It never blocks a reel. `validate` warns about the hook and close before the voice is
   made; `node factory/run.mjs score <id>` re-scores. Rules come from what Creedom marked down on our posted reels.
+- **Score gate (2026-12-11)**, settings.json `"scorecard": { "enforce": true, "target": 5, "maxRounds": 3,
+  "improveRounds": 1, "creedom": false }`:
+  1. `validate` refuses a generic opener without a payoff and a last line without a comment question (before the voice);
+  2. the `data` stage predicts the score from the real word timings + scene windows (`predictReel`) and stops the reel
+     as invalid until it reaches the target: Claude repairs it in the next run (max `maxRounds`, then it renders with
+     the open points); the owner's own recordings are never changed, only spec fixes count for them;
+  3. after export a reel under the target (own score, or Creedom's when `creedom.json` exists) gets an `improve-score`
+     task once (`improveRounds`): `improve <id>` → re-made → re-scored. `creedom <id>` records Creedom's card.
+  `"enforce": false` turns 1–2 back into warnings.
 
 ## Style Clone (Phase 4, done 2026-11-25)
 - Drop a reference reel in the dashboard (Style Clone) → `styles/<id>/reference.mp4` + queued `style-clone` job.

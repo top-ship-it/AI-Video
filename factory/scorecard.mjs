@@ -221,6 +221,91 @@ export const scoreSummary = (c) => ({ overall: c.overall_score, label: c.overall
   sections: c.timeline.map((t) => ({ name: t.name, start: t.start, end: t.end, score: t.score, status: t.status, summary: t.summary, action: t.action, improved: t.improved_from_previous ?? null })),
   diagnostics: c.diagnostics.map((d) => ({ name: d.parameter, score: d.score })), comparison: c.version_comparison });
 
+// ------------------------------------------------------------------ predicted score (before the render)
+// The same Hook / Body / Close rules, judged from the plan alone: the aligned voice (alignment.json), the scene
+// windows and the `at` cues. Runs after the "data" stage, so a reel that cannot reach the target is fixed before the
+// 80-minute render, not after. Every issue names what to change in script.md / spec.json.
+const bareW = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+const DEAD_STRETCH_S = 4;   // longest time with no new scene and no `at` moment (motion, title, number landing)
+const OUTRO_MIN_WORDS = 4;  // words the voice must still say while the end card is up
+
+/**
+ * dir: the reel folder (alignment.json, script.md); scenes: [{ plate, start, end }] (run.mjs sceneWindows);
+ * spec: spec.json; duration: the reel's length in seconds (audio.json).
+ * → { overall, label, sections: [{ name, score, issues: [{ text, fix, needsVoice }] }], issues, needsVoice }
+ */
+export function predictReel(dir, { scenes = [], spec = {}, duration } = {}) {
+  const W = words(dir) ?? [];
+  const script = fs.existsSync(path.join(dir, "script.md")) ? fs.readFileSync(path.join(dir, "script.md"), "utf8") : "";
+  const lines = voiceLines(script), plain = (s) => String(s).replace(/\*/g, "").trim();
+  const D = duration || (W.length ? W.at(-1).end + 1.2 : 0);
+  const hookEnd = Math.min(HOOK_S, D / 3);
+  const outro = [...scenes].reverse().find((s) => s.plate === "outro");
+  const closeStart = outro ? outro.start : D - Math.max(5, 0.15 * D);
+  const S = { Hook: [], Body: [], Close: [] };
+  const issue = (sec, text, fix, needsVoice = false) => S[sec].push({ text, fix, needsVoice });
+
+  // when each `at` word lands: the first time it is spoken inside its scene
+  const events = [];
+  (spec.scenes ?? []).forEach((sc, i) => {
+    const win = scenes[i]; if (!win) return;
+    events.push({ t: win.start, what: `scene ${i + 1} (${sc.plate}) starts` });
+    const cues = [...Object.entries(sc.params?.at ?? {}).map(([k, w]) => [k, w])];
+    for (const [k, v] of Object.entries(sc.params ?? {})) if (Array.isArray(v)) v.forEach((it, j) => { if (it?.at) cues.push([`${k}[${j}]`, it.at]); });
+    for (const [k, w] of cues) {
+      const q = String(w).split(/\s+/).map(bareW).filter(Boolean)[0];
+      const hit = W.find((x) => x.start >= win.start - 0.3 && x.start < win.end && bareW(x.text) === q);
+      if (hit) events.push({ t: hit.start, what: `scene ${i + 1} ${k} "${w}"` });
+    }
+  });
+  events.sort((a, b) => a.t - b.t);
+
+  // ---- Hook
+  if (W.length && W[0].start > 0.5) issue("Hook", `the voice starts at ${W[0].start.toFixed(1)} s`, "trim the silence before the first word (voice settings / leading pause)", true);
+  const first = lines[0] ? plain(lines[0]) : "";
+  if (first && GENERIC_OPENER.test(first) && !NUMBER.test(first) && !lines[0].includes("*"))
+    issue("Hook", `the first line is a generic opener ("${first.slice(0, 50)}")`, "rewrite line 1 as the payoff: a number, price or result with a *key word*", true);
+  else {
+    const hookTxt = W.filter((w) => w.start < hookEnd).map((w) => plain(w.text)).join(" ");
+    if (W.length && !NUMBER.test(hookTxt) && !(lines[0] ?? "").includes("*"))
+      issue("Hook", `no number or *key word* in the first ${hookEnd.toFixed(0)} s ("${hookTxt.slice(0, 50)}")`, "move the number / result into the first sentence and star its key word", true);
+  }
+  const firstMoment = events.find((e) => !/starts$/.test(e.what));
+  if (spec.scenes?.length && (!firstMoment || firstMoment.t > 1.0))
+    issue("Hook", firstMoment ? `the first moment lands at ${firstMoment.t.toFixed(1)} s (${firstMoment.what})` : "scene 1 has no `at` moment",
+      "give scene 1 an `at` word from the first 2 spoken words (title slam / big word on frame 1)");
+
+  // ---- Body
+  scenes.forEach((w, i) => {
+    if (w.plate === "outro" || w.end <= hookEnd || w.start >= closeStart) return;
+    if (w.end - w.start > LONG_SCENE_S) issue("Body", `scene ${i + 1} (${w.plate}) holds ${(w.end - w.start).toFixed(1)} s`, `split it: start a new scene (another "cue") in the middle, every scene ≤ ${LONG_SCENE_S} s`);
+  });
+  for (let i = 1; i < W.length; i++) {
+    const a = W[i - 1].end, b = W[i].start;
+    if (b - a > VOICE_GAP_S && a >= hookEnd && b <= closeStart) issue("Body", `the voice pauses ${(b - a).toFixed(1)} s at ${fmt(a)}`, `shorten the pause before "${plain(W[i].text)}" (drop a "..." / [long pause] there)`, true);
+  }
+  const ev = events.filter((e) => e.t >= hookEnd - 0.5 && e.t <= closeStart).map((e) => e.t);
+  const marks = [hookEnd, ...ev, closeStart].sort((a, b) => a - b);
+  for (let i = 1; i < marks.length; i++) if (marks[i] - marks[i - 1] > DEAD_STRETCH_S)
+    issue("Body", `nothing new lands ${fmt(marks[i - 1])}–${fmt(marks[i])} (${(marks[i] - marks[i - 1]).toFixed(1)} s)`, "add an `at` moment (number, list item, stamp, icon) on a word in that stretch, or cut to a new scene");
+
+  // ---- Close
+  const last = lines.length ? plain(lines.at(-1)) : "";
+  if (last && !COMMENT_ASK.test(last))
+    issue("Close", `the last line asks no comment question ("${last.slice(0, 50)}")`, 'end on one question viewers can answer in a comment, plus the website ("Aapka shehar comment kijiye … aur visit kijiye topgrills dot in")', true);
+  if (W.length && outro) {
+    const said = W.filter((w) => w.start >= outro.start).length;
+    if (said < OUTRO_MIN_WORDS) issue("Close", `only ${said} word(s) are spoken over the end card`, `put the cue of the outro earlier so the whole last line (the comment question) is said over it`);
+  }
+  if (W.length && D - W.at(-1).end > SILENT_TAIL_S) issue("Close", `the last ${(D - W.at(-1).end).toFixed(1)} s are silent`, "the voice must run until ~1–2 s before the end", true);
+
+  const sections = Object.entries(S).map(([name, list]) => ({ name, score: clamp(5 - list.reduce((n, x) => n + (/generic opener/.test(x.text) ? 1.5 : 1), 0)), issues: list }));
+  const sc = Object.fromEntries(sections.map((x) => [x.name, x.score]));
+  const overall = +((WEIGHTS.Hook * sc.Hook + WEIGHTS.Body * sc.Body + WEIGHTS.Close * sc.Close) / (WEIGHTS.Hook + WEIGHTS.Body + WEIGHTS.Close)).toFixed(1);
+  const issues = sections.flatMap((x) => x.issues.map((i) => ({ section: x.name, ...i })));
+  return { overall, label: overall >= 4.2 ? "Great" : overall >= 3.3 ? "Good" : overall >= 2.5 ? "Needs work" : "Weak", sections, issues, needsVoice: issues.some((i) => i.needsVoice) };
+}
+
 // ------------------------------------------------------------------ CLI
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const a = process.argv.slice(2), target = a.find((x) => !x.startsWith("--"));

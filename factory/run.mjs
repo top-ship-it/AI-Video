@@ -22,7 +22,7 @@ import { createHash } from "node:crypto";
 import { CAPTIONS, FONT_PAIRS, LOOKS, TRANSITIONS, musicFor, musicUse, musicFamily, recentMusicFamilies, MUSIC_FAMILIES, inSeason, topicGroup, recentGroups, nextGroupRule } from "../scripts/variety.mjs";
 import { flowShots, voiceLines, buildPrompt, checkPlan, conceptMarkdown, regenPrompt, shotIngredients } from "./flow.mjs";
 import { makeClip, omniCost, OMNI_DEFAULTS } from "./omni.mjs";
-import { scoreReel, scoreSummary, scriptHints } from "./scorecard.mjs";
+import { scoreReel, scoreSummary, scriptHints, predictReel } from "./scorecard.mjs";
 import { scanInbox, inboxDir, missingShots } from "./flow-inbox.mjs";
 import * as CLIP from "../scripts/clip_spec.mjs";
 import { soundProfile } from "../scripts/audio_profile.mjs";
@@ -49,6 +49,8 @@ const args = process.argv.slice(2);
 const flag = (n) => args.includes(`--${n}`);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
 const settings = () => readJson(F("settings.json"), {});
+/** Reel score rules (settings.json "scorecard"): target 5 = every hook / body / close rule met before the render. */
+const scoreCfg = () => ({ enforce: true, target: 5, maxRounds: 3, improveRounds: 1, creedom: false, ...(settings().scorecard ?? {}) });
 /** Brand facts (REEL_FACTS_FILE lets tests use a copy). */
 const FACTS_FILE = process.env.REEL_FACTS_FILE || F("brand", "facts.json");
 const brandFacts = () => readJson(FACTS_FILE, {});
@@ -265,7 +267,8 @@ function validate(id) {
   if (!sp.alt) warnings.push('no "## Alt text" section (Instagram accessibility text)');
   // retention: a generic opener loses viewers in the first 3 s, a close without a question gets no comments
   // (what Creedom flagged on our posted reels; factory/scorecard.mjs). Not for the owner's own recording.
-  if (!ownerVoice(id)) warnings.push(...scriptHints(sp.raw, { wps: B.wps }));
+  // With settings scorecard.enforce (default) they are errors: fixing words now costs nothing, after the voice it costs credits.
+  if (!ownerVoice(id)) (scoreCfg().enforce ? errors : warnings).push(...scriptHints(sp.raw, { wps: B.wps }));
   // ---- delivery: emotion tags, questions, pauses (eleven_v3 / v4 perform the [tags]; without them it reads flat)
   // (not for a real recording: tags only steer an AI voice, and a recording is used exactly as it is)
   if (!ownerVoice(id) && /^eleven_v[34]/.test(voiceModel(id)) && sp.voice) {
@@ -682,6 +685,23 @@ const STAGE_FN = {
     const dur = readJson(path.join(ROOT, "motion-as-code", "data", "audio.json"), {}).duration;
     let scenes = null; try { scenes = sceneWindows(readJson(path.join(reelDir(id), "spec.json"), {})).map((w) => ({ plate: w.plate, start: +w.start.toFixed(2), end: +w.end.toFixed(2) })); } catch {}
     setMeta(id, { durationSec: dur, ...(scenes ? { scenes } : {}) });
+    // predicted score: the hook / body / close rules on the plan, before mix, stills and the long render
+    if (scenes) {
+      const cfg = scoreCfg(), pred = predictReel(reelDir(id), { scenes, spec: readJson(path.join(reelDir(id), "spec.json"), {}), duration: dur });
+      // the owner's own recording is never changed: only what the spec can fix counts for it
+      const fixable = ownerVoice(id) ? pred.issues.filter((x) => !x.needsVoice) : pred.issues;
+      const rounds = readJson(path.join(reelDir(id), "meta.json"), {}).scoreRounds ?? 0;
+      setMeta(id, { predicted: { overall: pred.overall, label: pred.label, sections: pred.sections.map((x) => ({ name: x.name, score: x.score })), issues: pred.issues, at: now() } });
+      log(id, `predicted score ${pred.overall}/5 (${pred.sections.map((x) => `${x.name} ${x.score}`).join(", ")})${pred.issues.length ? `: ${pred.issues.map((x) => x.text).join("; ")}` : ""}`);
+      if (cfg.enforce && fixable.length && pred.overall < cfg.target) {
+        if (rounds < cfg.maxRounds) {
+          const problems = fixable.map((x) => `${x.section}: ${x.text} → ${x.fix}${x.needsVoice ? " (changes the voice)" : ""}`);
+          setMeta(id, { status: "invalid", stage: "data", problems, scoreRounds: rounds + 1 }, `predicted score ${pred.overall}/5, target ${cfg.target}: ${problems[0]}`);
+          return { stop: "invalid", note: `predicted ${pred.overall}/5 (round ${rounds + 1} of ${cfg.maxRounds}): fix script.md / spec.json, then continue` };
+        }
+        log(id, `predicted score still ${pred.overall}/5 after ${rounds} rounds: going on, the open points are in meta.predicted`);
+      } else if (rounds) setMeta(id, { scoreRounds: 0 });
+    }
     const maxS = brand(reelLang(id)).secMax;
     if (dur > maxS * 1.1) { log(id, `warning: the reel is ${dur.toFixed(0)} s long (brand facts: up to ${maxS} s); shorten the script`); setMeta(id, { warnings: [...(readJson(path.join(reelDir(id), "meta.json"), {}).warnings ?? []), `The voice is ${dur.toFixed(0)} s, longer than the ${maxS} s in brand facts: shorten the script.`] }); }
     return { note: `${dur?.toFixed(1)} s` };
@@ -2382,6 +2402,13 @@ async function cmdPlan() {
   for (const j of jobs.filter((j) => j.type === "continue" && (!j.status || j.status === "queued"))) if (!T.some((t) => t.reel === j.reel)) T.push({ do: "finish-reel", reel: j.reel, job: j.file, how: `continue ${j.reel} --pause-after-stills → review → continue` });
   for (const id of by("stills-ready")) T.push({ do: "review-stills-and-render", reel: id, how: `look at stills/, fix spec if needed, then continue ${id}` });
   for (const id of by("changes-requested")) T.push({ do: "fix-reel", reel: id, note: reels.find((r) => r.id === id)?.statusHistory?.at(-1)?.note ?? "" });
+  // finished reels under the score target get one more round (scorecard.json + Creedom's card when there is one)
+  { const sc = scoreCfg();
+    for (const r of reels.filter((x) => x.status === "ready" && x.kind !== "clips" && (x.improveRounds ?? 0) < sc.improveRounds)) {
+      const scores = [r.scorecard?.overall, r.creedom?.overall].filter((v) => typeof v === "number");
+      if (scores.length && Math.min(...scores) < sc.target) T.push({ do: "improve-score", reel: r.id, score: Math.min(...scores), verdict: r.creedom?.verdict ?? r.scorecard?.verdict ?? "",
+        how: `read factory/reels/${r.id}/scorecard.json (and creedom.json) → fix script.md / spec.json for every action item → node factory/run.mjs improve ${r.id} → continue ${r.id} --pause-after-stills → review stills → continue ${r.id}` });
+    } }
   for (const id of by("failed", "invalid")) T.push({ do: "repair-reel", reel: id, error: reels.find((r) => r.id === id)?.error ?? reels.find((r) => r.id === id)?.problems?.[0] ?? "" });
   for (const j of jobs.filter((j) => j.type === "style-clone" && (!j.status || j.status === "queued"))) T.push({ do: "analyse-style", style: j.style, how: "node factory/run.mjs queue" });
   for (const st of styles.filter((x) => x.status === "needs-claude")) T.push({ do: "write-style-pack", style: st.id });
@@ -2644,6 +2671,26 @@ try {
   else if (cmd === "approve-render") out = cmdApproveRender(id);
   else if (cmd === "final-check") { out = await cmdFinalCheck(id); if (out.ok === false && out.status === "needs-final-check") { console.log(JSON.stringify(out, null, 2)); process.exit(1); } }
   else if (cmd === "export") out = await cmdExport(id);
+  else if (cmd === "improve") { // a finished reel under the score target goes round once more (planner task improve-score)
+    if (!id || !fs.existsSync(reelDir(id))) throw new Error(`no reel "${id}" in factory/reels`);
+    const m = readJson(path.join(reelDir(id), "meta.json"), {});
+    if (["approved", "posted"].includes(m.status)) throw new Error(`reel "${id}" is ${m.status}: the owner decided, it is not re-made`);
+    setMeta(id, { status: "improving", stage: "validate", improveRounds: (m.improveRounds ?? 0) + 1, scoreRounds: 0 }, `improving the score (${m.creedom?.overall ?? m.scorecard?.overall ?? "?"}/5)`);
+    out = { reel: id, status: "improving", next: `node factory/run.mjs continue ${id} --pause-after-stills` };
+  }
+  else if (cmd === "creedom") { // record Creedom's analysis of this reel: factory/reels/<id>/creedom.json (the get_artifact result)
+    if (!id || !fs.existsSync(reelDir(id))) throw new Error(`no reel "${id}" in factory/reels`);
+    const raw = readJson(args[2] ? path.resolve(args[2]) : path.join(reelDir(id), "creedom.json"), null);
+    if (!raw) throw new Error(`no creedom.json in factory/reels/${id} (save Creedom's get_artifact result there)`);
+    let c = raw.content?.untrusted_text ?? raw.content ?? raw;
+    if (typeof c === "string") c = JSON.parse(c);
+    if (typeof c.overall_score !== "number") throw new Error("creedom.json has no overall_score: is it a reel analysis card?");
+    const creedom = { overall: c.overall_score, label: c.overall_label ?? "", verdict: c.verdict ?? "", artifact: raw.id ?? null, at: now(),
+      sections: (c.timeline ?? []).map((t) => ({ name: t.name, start: t.start, end: t.end, score: t.score, summary: t.summary ?? "", action: t.action ?? "" })),
+      diagnostics: (c.diagnostics ?? []).map((d) => ({ name: d.parameter, score: d.score })), actions: c.action_items ?? [] };
+    setMeta(id, { creedom });
+    out = { reel: id, creedom: `${creedom.overall}/5 ${creedom.label}`, verdict: creedom.verdict };
+  }
   else if (cmd === "score") { // score a finished reel again (e.g. after a re-export): factory/reels/<id>/scorecard.json
     if (!id || !fs.existsSync(reelDir(id))) throw new Error(`no reel "${id}" in factory/reels`);
     const card = scoreReel(reelDir(id), { targetLufs: settings().audio?.targetLufs });
@@ -2663,7 +2710,7 @@ try {
   else if (cmd === "cleanup") out = cmdCleanup();
   else if (cmd === "research") out = cmdResearch();
   else if (cmd === "research-add") out = cmdResearchAdd(id);
-  else { console.log("Usage: node factory/run.mjs new|continue <id>|validate <id>|queue|status [<id>]|research [--query \"...\"]|research-add <folder>|style-analyze <style>|style-preview <style> [--reel <id>]|plan|approve-render <id>|export <id>|score <id>|recover|cleanup [--apply]"); process.exit(2); }
+  else { console.log("Usage: node factory/run.mjs new|continue <id>|validate <id>|queue|status [<id>]|research [--query \"...\"]|research-add <folder>|style-analyze <style>|style-preview <style> [--reel <id>]|plan|approve-render <id>|export <id>|score <id>|improve <id>|creedom <id>|recover|cleanup [--apply]"); process.exit(2); }
   console.log(JSON.stringify(out, null, 2));
   process.exit(out?.status === "failed" || out?.status === "invalid" ? 1 : 0);
 } catch (e) {

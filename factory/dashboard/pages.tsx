@@ -169,7 +169,7 @@ function RunSteps({ run }: { run: any }) {
 
 // The reel's score out of 5 (factory/scorecard.mjs): where viewers are likely to drop, and the one thing to fix first.
 const scoreTone = (s: number) => (s >= 4 ? 'ok' : s >= 3 ? 'warn' : 'bad');
-export function ScoreCard({ sc }: { sc: any }) {
+export function ScoreCard({ sc, creedom }: { sc: any; creedom?: any }) {
   return (
     <div className="card">
       <h3><I.chart /> Reel score <small><span className={`chip ${scoreTone(sc.overall)}`}>{sc.overall} / 5 · {sc.label}</span></small></h3>
@@ -187,6 +187,11 @@ export function ScoreCard({ sc }: { sc: any }) {
       <div className="row" style={{ marginTop: 10, flexWrap: 'wrap' }}>
         {(sc.diagnostics ?? []).map((d: any) => <span key={d.name} className={`chip ${scoreTone(d.score)}`}>{d.name} {d.score}</span>)}
       </div>
+      {creedom && <div className="note" style={{ fontSize: 13, marginTop: 10 }}>
+        <b>Creedom: <span className={`chip ${scoreTone(creedom.overall)}`}>{creedom.overall} / 5 · {creedom.label}</span></b>
+        <div style={{ marginTop: 4 }}>{creedom.verdict}</div>
+        {creedom.sections?.length > 0 && <div className="row" style={{ marginTop: 6, flexWrap: 'wrap' }}>{creedom.sections.map((x: any) => <span key={x.name + x.start} className={`chip ${scoreTone(x.score)}`}>{x.name} {x.score}</span>)}</div>}
+      </div>}
       {sc.comparison && <p className="dim" style={{ fontSize: 12, margin: '8px 0 0' }}>Since the last render: {sc.comparison.overall} ({(sc.comparison.sections ?? []).join(' · ')})</p>}
       <p className="dim" style={{ fontSize: 12, margin: '6px 0 0' }}>The factory's own score (hook, body, close), modelled on Creedom's reel analysis. It doesn't block the reel: you decide.</p>
     </div>
@@ -238,7 +243,10 @@ export function ReelPage({ id, go }: { id: string; go: Go }) {
             {r.selfCheck.gaveUp && r.selfCheck.open?.length > 0 && <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{r.selfCheck.open.map((p: string, i: number) => <li key={i}>{p}</li>)}</ul>}
             {r.selfReviews?.some((x: any) => x.verdict === 'fix') && <div style={{ marginTop: 6 }}>Fixed on the way: {r.selfReviews.filter((x: any) => x.verdict === 'fix').flatMap((x: any) => x.fixes).join(' · ')}</div>}
           </div>}
-          {r.scorecard && <ScoreCard sc={r.scorecard} />}
+          {r.scorecard && <ScoreCard sc={r.scorecard} creedom={r.creedom} />}
+          {!r.scorecard && r.predicted && <div className={`note${r.predicted.overall < 5 ? ' warn' : ''}`} style={{ fontSize: 13 }}>
+            <b>Predicted score {r.predicted.overall} / 5</b> (before the render: {r.predicted.sections.map((x: any) => `${x.name} ${x.score}`).join(' · ')}){r.predicted.issues?.length > 0 ? ': the factory fixes these before rendering.' : '.'}
+          </div>}
           {r.warnings?.length > 0 && !['failed', 'invalid'].includes(r.status) && <div className="note" style={{ fontSize: 13 }}><b>Checks passed with notes:</b> {r.warnings.join(' · ')}</div>}
           <div className="card">
             <h3><I.check /> Your decision</h3>
