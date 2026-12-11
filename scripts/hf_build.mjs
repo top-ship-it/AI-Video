@@ -562,9 +562,9 @@ html,body{width:${W}px;height:${H}px;background:${T.ink};overflow:hidden}
 .cw.key{color:${T.signal}}.cbox.orange-tile .cw.key{color:${T.bone}}
 .cbox.tg-end-cap{background:#282A2Df0;border:2px solid #C5A57299;color:#F2EFE9;-webkit-text-stroke:0;border-radius:18px}.cbox.tg-end-cap .cw.key{color:#C5A572}
 #fx-flash{position:absolute;inset:0;background:#fff;opacity:0;z-index:8}#fx-leak{position:absolute;inset:-200px;opacity:0;z-index:8;mix-blend-mode:screen;background:radial-gradient(50% 40% at 30% 40%,${T.ember},${T.signal}88 40%,transparent 70%)}
-#fx-sweep{position:absolute;inset:0;background:${T.signal};transform:translateX(-110%);z-index:8}
+#fx-sweep{position:absolute;inset:0;background:${T.signal};z-index:8}
 #fx-slats{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column}#fx-slats .slat{flex:1;background:${T.ink};transform:scaleX(0)}
-.sh{position:absolute;left:0;right:0;height:50%;background:#000;z-index:8}#fx-sh-a{top:0;transform:translateY(-100%)}#fx-sh-b{bottom:0;transform:translateY(100%)}`;
+.sh{position:absolute;left:0;right:0;height:50%;background:#000;z-index:8}#fx-sh-a{top:0}#fx-sh-b{bottom:0}`;
 
 const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><title>${esc(spec.title ?? spec.id)}</title>
@@ -584,6 +584,8 @@ ${capHtml}
 <script>
 window.__timelines = window.__timelines || {};
 const tl = gsap.timeline({ paused: true });
+// rest positions of the shared fx layers, set by GSAP (a CSS translate(%) would be read as pixels and add up)
+gsap.set("#fx-sweep", { xPercent: -110 }); gsap.set("#fx-sh-a", { yPercent: -100 }); gsap.set("#fx-sh-b", { yPercent: 100 });
 ${JS.join("\n")}
 tl.set({}, {}, ${DUR});
 window.__timelines["main"] = tl;
