@@ -634,6 +634,23 @@ async function api(req: Request, url: URL): Promise<Response> {
     if (b.status === 'changes-requested') writeJson(F('queue', `${Date.now()}-fix-${id}.json`), { type: 'fix', reel: id, note: b.note ?? '', requestedAt: nowIso(), status: 'queued' });
     writeJson(mp, meta); return json(meta);
   }
+  // the style check stopped a reel at its stills: the owner can render it anyway (the waiver is kept on the reel, so the
+  // dashboard's render step does not stop it again). Nothing is waived until the owner presses the button.
+  mm = p.match(/^\/reels\/([a-z0-9-]+)\/render-anyway$/);
+  if (mm && m === 'POST') {
+    const id = mm[1]!; if (!safeId(id) || !fs.existsSync(F('reels', id))) return bad('reel not found', 404);
+    const mp = F('reels', id, 'meta.json'), meta = readJson<any>(mp, null);
+    if (!meta) return bad('Could not read this reel right now: try again in a moment.', 409);
+    if (meta.status !== 'stills-ready') return bad('Only a reel waiting at its preview stills can be sent to render.', 409);
+    meta.styleWaived = { at: nowIso(), by: 'owner', problems: meta.problems ?? [] };
+    meta.statusHistory = [...(meta.statusHistory ?? []), { at: meta.styleWaived.at, status: 'stills-ready', note: 'Owner: render without the style match' }];
+    writeJson(mp, meta);
+    const r = await runCmd(['node', 'factory/run.mjs', 'approve-render', id], { cwd: ROOT });
+    let o: any = null; try { o = JSON.parse(r.stdout.toString()); } catch {}
+    if (o?.status !== 'render-queued') return bad(`Could not queue the render: ${o?.note ?? r.stderr.toString().trim().split('\n').pop() ?? 'no answer'}`, 500);
+    return json({ ok: true, status: 'render-queued' });
+  }
+
   // music library: list (with recent use), upload your own, switch tracks on / off, delete your own
   if (p === '/music' && m === 'GET') {
     const lib = readJson<any>(F('music', 'library.json'), { tracks: [] }), use = musicUse();

@@ -315,6 +315,7 @@ export function ReelPage({ id, go }: { id: string; go: Go }) {
             {r.problems?.length > 0 && <ul className="muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>{r.problems.map((p: string, i: number) => <li key={i}>{p}</li>)}</ul>}
             <p className="dim" style={{ margin: '10px 0 0', fontSize: 12.5 }}>Claude repairs this in the next run. Full log: <span className="mono">factory/reels/{r.id}/run.log</span></p>
           </div>}
+          {r.status === 'stills-ready' && r.problems?.length > 0 && <StyleStop r={r} onDone={() => { reload(); refreshAll(); }} />}
           {r.status === 'needs-final-check' && <div className="card"><h3><I.check /> The factory is checking the final video itself</h3>
             <p className="dim" style={{ fontSize: 13, margin: 0 }}>Round {r.selfCheck?.rounds ?? 1}. Claude watches the real render like you would, fixes every mistake it finds, renders again and checks again. It comes to you only when it passes.</p>
             {r.problems?.length > 0 && <ul className="muted" style={{ margin: '8px 0 0', paddingLeft: 18, lineHeight: 1.6 }}>{r.problems.map((p: string, i: number) => <li key={i}>{p}</li>)}</ul>}
@@ -362,6 +363,25 @@ export function ReelPage({ id, go }: { id: string; go: Go }) {
       </div>
       {still !== null && <StillViewer list={r.stills} at={still} setAt={setStill} />}
     </>
+  );
+}
+/** The style check stopped this reel at its preview stills: the owner decides (render anyway, or ask for changes). */
+function StyleStop({ r, onDone }: { r: any; onDone: () => void }) {
+  const toast = useToast(); const confirm = useConfirm();
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    if (!(await confirm({ title: 'Render it without the style match?', text: 'The final video is made from these stills as they are. The dashboard renders it next, then checks the finished video before it comes to you.', ok: 'Render it' }))) return;
+    setBusy(true);
+    if (await attempt(toast, () => api(`/reels/${r.id}/render-anyway`, { body: {} }), 'Queued: the dashboard renders it next')) onDone();
+    setBusy(false);
+  };
+  return (
+    <div className="card" style={{ borderColor: 'rgba(251,191,36,0.4)' }}>
+      <h3><I.eye /> Waiting for your decision: the style check stopped it</h3>
+      <p className="muted" style={{ margin: '0 0 8px', fontSize: 13.5 }}>The preview stills are ready (Stills tab), but they don't match the style pack this reel was given. Look at the stills, then decide.</p>
+      <ul className="muted" style={{ margin: '0 0 12px', paddingLeft: 18, lineHeight: 1.6, fontSize: 13 }}>{r.problems.slice(0, 5).map((p: string, i: number) => <li key={i}>{p}</li>)}</ul>
+      <div className="row"><button className="btn primary" disabled={busy} onClick={go}><I.play /> Render it anyway</button><span className="dim" style={{ fontSize: 12.5 }}>Or press “Request changes” below and say what should change.</span></div>
+    </div>
   );
 }
 /** A still, big, with ← → between the stills of the reel. */

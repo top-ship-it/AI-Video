@@ -1479,6 +1479,9 @@ function referenceFrames(id, file) {
 function styleCheck(id, { quiet = false } = {}) {
   const dir = reelDir(id ?? "");
   if (!id || !fs.existsSync(dir)) throw new Error(`no reel "${id}" in factory/reels`);
+  // the owner pressed "Render it anyway" in the dashboard: the style match is waived for this reel (its render too)
+  const waived = readJson(path.join(dir, "meta.json"), {}).styleWaived;
+  if (waived) return { ok: true, waived: true, note: `style match waived by the owner (${waived.at ?? "dashboard"})` };
   const { sid, reference, spec, edit, kind } = reelStyle(id);
   if (!sid && !reference) return { ok: true, note: "no style or reference set: nothing to match" };
   const errors = [], warnings = [];
