@@ -634,7 +634,7 @@ export function Variety() {
   return (
     <>
       <Head title="Variety map" sub={`What the last ${data.window} reels used (${data.reels} so far). Long bars = used often, so the factory picks something else next time.`} />
-      <div className="card" style={{ marginBottom: 18, borderColor: 'rgba(196, 160, 104,0.35)' }}>
+      <div className="card" style={{ marginBottom: 18, borderColor: 'rgba(109, 91, 255,0.35)' }}>
         <h3><I.wand /> Next recipe <small>least-used ingredients, checked against recent reels</small></h3>
         {error && <div className="note warn">{error}</div>}
         {next ? (
