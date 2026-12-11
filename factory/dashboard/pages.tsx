@@ -185,7 +185,7 @@ export function ScoreCard({ sc, creedom, bare }: { sc: any; creedom?: any; bare?
       <div className={`note${sc.overall < 3.3 ? ' warn' : ''}`} style={{ fontSize: 13, marginBottom: 10 }}>{sc.verdict}</div>
       <div className="stack" style={{ gap: 8 }}>
         {(sc.sections ?? []).map((s: any) => (
-          <div key={s.name} className="row" style={{ alignItems: 'flex-start', gap: 10, flexWrap: 'nowrap' }}>
+          <div key={s.name + s.start} className="row" style={{ alignItems: 'flex-start', gap: 10, flexWrap: 'nowrap' }}>
             <span className={`chip ${scoreTone(s.score)}`} style={{ minWidth: 64, justifyContent: 'center', flexShrink: 0 }}>{s.score} / 5</span>
             <span style={{ fontSize: 13, flex: 1, minWidth: 0 }}><b>{s.name}</b> <span className="muted mono">{s.start}–{s.end}</span>
               {s.improved === true && <span className="muted"> · better than last render</span>}{s.improved === false && <span className="muted"> · worse than last render</span>}
@@ -202,7 +202,7 @@ export function ScoreCard({ sc, creedom, bare }: { sc: any; creedom?: any; bare?
         {creedom.sections?.length > 0 && <div className="row" style={{ marginTop: 6, flexWrap: 'wrap' }}>{creedom.sections.map((x: any) => <span key={x.name + x.start} className={`chip ${scoreTone(x.score)}`}>{x.name} {x.score}</span>)}</div>}
       </div>}
       {sc.comparison && <p className="dim" style={{ fontSize: 12, margin: '8px 0 0' }}>Since the last render: {sc.comparison.overall} ({(sc.comparison.sections ?? []).join(' · ')})</p>}
-      <p className="dim" style={{ fontSize: 12, margin: '6px 0 0' }}>The factory's own score (hook, body, close), modelled on Creedom's reel analysis. It doesn't block the reel: you decide.</p>
+      <p className="dim" style={{ fontSize: 12, margin: '6px 0 0' }}>The factory's own score, built like Creedom's: hook, the body beat by beat, and the close (with a save / share line and a moving end card, which Instagram rewards). It doesn't block the reel: you decide.</p>
     </div>
   );
 }

@@ -2348,6 +2348,15 @@ ${voiceBriefBlock(r)}
 1. **script.md** with three sections:
    - \`## Voice\`: ${B.language}, ${B.words[0]}–${B.words[1]} words (${B.secMin}–${B.secMax} s), one line per row, the hook in the first
      line = the payoff (a number, price or result, a *key word*) in the first 3 s, never a generic opener ("Kya aap …?", "Hello dosto"), key words in *stars*, numbers as ${B.numbersAs}${B.tone ? `. Tone: ${B.tone}` : ""}.
+     **Hook = the reel's biggest proof, said first** (the strongest number, test or sight of the reel goes in line 1, not
+     at 0:20). Hook shapes that score well (Creedom's suggestions for our reels): a surprising proof ("Yeh patli si wire
+     *chaar sau tees* kilo uthaati hai"), a warning ("Balcony glass se band karne se pehle yeh dekho"), a stop line ("Patli
+     grill wire lene se pehle uska *core* check karo"), a why-question with a fact in it ("Luxury flats glass hata ke
+     invisible grill kyun lagwa rahe hain?"), a choice the viewer answers in their head ("*Do mm* ya *teen mm* wire?").
+     **Body = named beats with proof on screen**: every claim gets a picture that proves it (a checklist, a number
+     landing, a test), and the beats answer the buyer's objections (heat, rain, strength, cleaning, price) one by one.
+     **Before the last line: one save / share line** ("Yeh video us dost ko bhejo jo naya ghar le raha hai" / "Save kar
+     lo, grill lagwane se pehle kaam aayega"): sends are Instagram's strongest signal for reaching new people.
      ${B.lang === "gujarati" ? "Last line: the comment-keyword call to action (see the Gujarati guide below); phone, Instagram and website are on the last screen." : `Last line: ONE question viewers can answer in a comment, ending with "${B.cta}" (e.g. "Aapka shehar comment kijiye, rate bhejenge … aur visit kijiye ${B.cta}"). Keep the voice going over the end card: a silent contact screen loses the comments.`} Never use these words: ${B.banned.join(", ") || "(none listed)"}.
      **It must sound like a real person talking to one friend, not an ad being read** (see "Voice" below).
    - \`## Caption\`: the Instagram caption (2–6 short lines, emojis ok, searchable words in the first line${B.lang === "gujarati" ? "; in Gujarati, and repeat the comment keyword" : ""}).
