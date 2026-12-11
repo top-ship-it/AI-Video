@@ -24,7 +24,7 @@ const ok = (name, cond, detail = "") => { results.push({ name, pass: !!cond, det
 // ---- helpers
 const setFacts = (mut) => { const f = structuredClone(BASE); mut(f); fs.writeFileSync(FACTS, JSON.stringify(f, null, 2)); };
 const run = (...args) => {
-  const r = spawnSync("node", ["factory/run.mjs", ...args], { cwd: ROOT, encoding: "utf8", env: { ...process.env, REEL_FACTS_FILE: FACTS }, maxBuffer: 1 << 26 });
+  const r = spawnSync("node", ["factory/run.mjs", ...args], { cwd: ROOT, encoding: "utf8", env: { ...process.env, REEL_FACTS_FILE: FACTS, REEL_SCORECARD_ENFORCE: "0" }, maxBuffer: 1 << 26 });
   let json = null; try { json = JSON.parse(r.stdout.slice(r.stdout.indexOf("{"))); } catch {}
   return { code: r.status, out: r.stdout + r.stderr, json };
 };

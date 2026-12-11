@@ -50,7 +50,8 @@ const flag = (n) => args.includes(`--${n}`);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
 const settings = () => readJson(F("settings.json"), {});
 /** Reel score rules (settings.json "scorecard"): target 5 = every hook / body / close rule met before the render. */
-const scoreCfg = () => ({ enforce: true, target: 5, maxRounds: 3, improveRounds: 1, creedom: false, ...(settings().scorecard ?? {}) });
+// REEL_SCORECARD_ENFORCE=0: tests that use a sample reel turn the gate off (real runs never set it)
+const scoreCfg = () => ({ enforce: true, target: 5, maxRounds: 3, improveRounds: 1, creedom: false, ...(settings().scorecard ?? {}), ...(process.env.REEL_SCORECARD_ENFORCE === "0" ? { enforce: false } : {}) });
 /** Brand facts (REEL_FACTS_FILE lets tests use a copy). */
 const FACTS_FILE = process.env.REEL_FACTS_FILE || F("brand", "facts.json");
 const brandFacts = () => readJson(FACTS_FILE, {});
