@@ -46,7 +46,8 @@ Look at `factory/templates/catalog.json` for every template's params and a worki
 **script.md** must have `## Voice`, `## Caption`, `## Hashtags` (see brief). Voice rules:
 - **Language = the brief's language** (recipe `language`; the factory alternates Hinglish and Gujarati, dashboard →
   Automation → Languages). Hinglish: Roman script, 110–150 words, one short line per row, hook in line 1, CTA last
-  ("… visit kijiye *topgrills dot in*"). **Gujarati**: Gujarati script, 75–100 words, follow
+  as ONE question viewers answer in a comment, plus the website ("Aapka shehar comment kijiye, rate bhejenge …
+  aur visit kijiye *topgrills dot in*"). **Gujarati**: Gujarati script, 75–100 words, follow
   `factory/voiceovers/gujarati/GUIDE.md` (family-life hook → worry → "ટોપ ગ્રીલ્સની પ્રીમિયમ ઈન્વિઝિબલ ગ્રીલ" →
   payoff → "કોમેન્ટમાં <KEYWORD> લખો…"), numbers as Gujarati words, put `"language": "gujarati"` in spec.json.
 - **Recorded voiceover topics** (`gu-*`, recipe `voiceover`): the owner's MP3 is already `voice.mp3`. Copy its script
@@ -54,6 +55,13 @@ Look at `factory/templates/catalog.json` for every template's params and a worki
   Check it for dead air first: `ffmpeg -i voice.mp3 -af silencedetect=noise=-38dB:d=1.0 -f null -` (look at the
   `silence_duration` lines). Never cut the owner's audio yourself: list every gap over 1 s (with its time) in the
   report so the owner can re-record or approve a trim; short "..." pauses are wanted and stay.
+- **Retention (scored after export, `factory/scorecard.mjs`; `validate` warns early)**. What Creedom marked down on
+  our posted reels (11 Dec 2026: hook 3/5, close 2/5):
+  - **Hook = the payoff in the first ~3 s**: a number, price or result, and a *key word*
+    ("Do point paanch mm steel, hazaar meter rolls …"). Never a generic opener ("Kya aap …?", "Hello dosto", "Aaj hum …").
+  - **Close = keep talking over the end card** and end on one comment question. A silent contact card at the end
+    loses the comments. The voice may stop at most ~2.5 s before the end.
+  - **Body**: no scene longer than ~7 s, no voice pause over 1.5 s, something moves in every shot.
 - `## Caption` for search and AI answers: line 1 = hook + the main search phrase (e.g. "invisible grill Ahmedabad");
   add ONE short question a buyer would type with a one-line answer from facts.json (e.g. "Bachche safe rahenge? Haan,
   430 kgf har line."); one call to action only (the reel's CTA), never "DM for link". Still 2–6 lines.
@@ -171,6 +179,9 @@ and re-run `continue <id> --from data --pause-after-stills` until clean.
 node factory/run.mjs continue <id>                 # quality from settings (final ≈ 80 min, draft ≈ 15 min)
 ```
 Run it in the background and wait for it. It ends with status `ready`; the dashboard shows the reel for review.
+The export step also scores the reel out of 5 (`scorecard.json`, dashboard → Reel score): hook / body / close with
+times, and the one thing to fix first. Put the score and that verdict in the run report. A score under 3.3 is a
+lesson for the next script. Re-score after a re-export: `node factory/run.mjs score <id>`.
 If it fails, read `factory/reels/<id>/run.log`, fix the cause, re-run `continue <id>` (it resumes at the failed stage).
 
 ## 5. Fixes the user requested

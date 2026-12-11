@@ -167,6 +167,32 @@ function RunSteps({ run }: { run: any }) {
   );
 }
 
+// The reel's score out of 5 (factory/scorecard.mjs): where viewers are likely to drop, and the one thing to fix first.
+const scoreTone = (s: number) => (s >= 4 ? 'ok' : s >= 3 ? 'warn' : 'bad');
+export function ScoreCard({ sc }: { sc: any }) {
+  return (
+    <div className="card">
+      <h3><I.chart /> Reel score <small><span className={`chip ${scoreTone(sc.overall)}`}>{sc.overall} / 5 · {sc.label}</span></small></h3>
+      <div className={`note${sc.overall < 3.3 ? ' warn' : ''}`} style={{ fontSize: 13, marginBottom: 10 }}>{sc.verdict}</div>
+      <div className="stack" style={{ gap: 8 }}>
+        {(sc.sections ?? []).map((s: any) => (
+          <div key={s.name} className="row" style={{ alignItems: 'flex-start', gap: 10, flexWrap: 'nowrap' }}>
+            <span className={`chip ${scoreTone(s.score)}`} style={{ minWidth: 64, justifyContent: 'center', flexShrink: 0 }}>{s.score} / 5</span>
+            <span style={{ fontSize: 13, flex: 1, minWidth: 0 }}><b>{s.name}</b> <span className="muted mono">{s.start}–{s.end}</span>
+              {s.improved === true && <span className="muted"> · better than last render</span>}{s.improved === false && <span className="muted"> · worse than last render</span>}
+              <br /><span className="dim">{s.summary}</span>{s.action && s.score < 5 && <><br /><span>→ {s.action}</span></>}</span>
+          </div>
+        ))}
+      </div>
+      <div className="row" style={{ marginTop: 10, flexWrap: 'wrap' }}>
+        {(sc.diagnostics ?? []).map((d: any) => <span key={d.name} className={`chip ${scoreTone(d.score)}`}>{d.name} {d.score}</span>)}
+      </div>
+      {sc.comparison && <p className="dim" style={{ fontSize: 12, margin: '8px 0 0' }}>Since the last render: {sc.comparison.overall} ({(sc.comparison.sections ?? []).join(' · ')})</p>}
+      <p className="dim" style={{ fontSize: 12, margin: '6px 0 0' }}>The factory's own score (hook, body, close), modelled on Creedom's reel analysis. It doesn't block the reel: you decide.</p>
+    </div>
+  );
+}
+
 // ================================================================== REEL DETAIL / REVIEW
 export function ReelPage({ id, go }: { id: string; go: Go }) {
   const { data: r, reload } = useApi<any>(`/reels/${id}`, 5000); // refresh: render progress and status change while you watch
@@ -212,6 +238,7 @@ export function ReelPage({ id, go }: { id: string; go: Go }) {
             {r.selfCheck.gaveUp && r.selfCheck.open?.length > 0 && <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{r.selfCheck.open.map((p: string, i: number) => <li key={i}>{p}</li>)}</ul>}
             {r.selfReviews?.some((x: any) => x.verdict === 'fix') && <div style={{ marginTop: 6 }}>Fixed on the way: {r.selfReviews.filter((x: any) => x.verdict === 'fix').flatMap((x: any) => x.fixes).join(' · ')}</div>}
           </div>}
+          {r.scorecard && <ScoreCard sc={r.scorecard} />}
           {r.warnings?.length > 0 && !['failed', 'invalid'].includes(r.status) && <div className="note" style={{ fontSize: 13 }}><b>Checks passed with notes:</b> {r.warnings.join(' · ')}</div>}
           <div className="card">
             <h3><I.check /> Your decision</h3>

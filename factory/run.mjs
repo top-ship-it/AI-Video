@@ -22,6 +22,7 @@ import { createHash } from "node:crypto";
 import { CAPTIONS, FONT_PAIRS, LOOKS, TRANSITIONS, musicFor, musicUse, musicFamily, recentMusicFamilies, MUSIC_FAMILIES, inSeason, topicGroup, recentGroups, nextGroupRule } from "../scripts/variety.mjs";
 import { flowShots, voiceLines, buildPrompt, checkPlan, conceptMarkdown, regenPrompt, shotIngredients } from "./flow.mjs";
 import { makeClip, omniCost, OMNI_DEFAULTS } from "./omni.mjs";
+import { scoreReel, scoreSummary, scriptHints } from "./scorecard.mjs";
 import { scanInbox, inboxDir, missingShots } from "./flow-inbox.mjs";
 import * as CLIP from "../scripts/clip_spec.mjs";
 import { soundProfile } from "../scripts/audio_profile.mjs";
@@ -262,6 +263,9 @@ function validate(id) {
   if (!sp.caption) warnings.push('no "## Caption" section: post.md will have no caption text');
   if (!sp.ytTitle) warnings.push('no "## YouTube title" section (YouTube Shorts title)');
   if (!sp.alt) warnings.push('no "## Alt text" section (Instagram accessibility text)');
+  // retention: a generic opener loses viewers in the first 3 s, a close without a question gets no comments
+  // (what Creedom flagged on our posted reels; factory/scorecard.mjs). Not for the owner's own recording.
+  if (!ownerVoice(id)) warnings.push(...scriptHints(sp.raw, { wps: B.wps }));
   // ---- delivery: emotion tags, questions, pauses (eleven_v3 / v4 perform the [tags]; without them it reads flat)
   // (not for a real recording: tags only steer an AI voice, and a recording is used exactly as it is)
   if (!ownerVoice(id) && /^eleven_v[34]/.test(voiceModel(id)) && sp.voice) {
@@ -811,7 +815,16 @@ const STAGE_FN = {
     fs.writeFileSync(path.join(dir, "post.md"), post);
     setMeta(id, { files: { instagram: `factory/reels/${id}/instagram.mp4`, youtube: `factory/reels/${id}/youtube.mp4`, master: `factory/reels/${id}/master.mp4`, poster: `factory/reels/${id}/poster.jpg`, voice: `factory/reels/${id}/voice.mp3` } });
     fs.rmSync(path.join(dir, "stills_raw"), { recursive: true, force: true });
-    return { note: "instagram.mp4, youtube.mp4, poster, post.md" };
+    // the reel's score out of 5 (hook / body / close + the one thing to fix first), shown in the dashboard.
+    // It never blocks the reel: the owner decides, the score only tells them (and the next script) where viewers drop.
+    let scored = "";
+    try {
+      const card = scoreReel(dir, { targetLufs: settings().audio?.targetLufs });
+      setMeta(id, { scorecard: scoreSummary(card) });
+      log(id, `score: ${card.overall_score}/5 ${card.overall_label}. ${card.verdict}`);
+      scored = `, score ${card.overall_score}/5`;
+    } catch (e) { log(id, `warning: scorecard failed: ${e.message}`); }
+    return { note: `instagram.mp4, youtube.mp4, poster, post.md${scored}` };
   },
   async done(id) {
     const sc = readJson(path.join(reelDir(id), "meta.json"), {}).selfCheck;
@@ -2129,7 +2142,7 @@ every picture is drawn by the engine (template \`story\`), so the family looks t
    pigeons, a ball, a kite, fire, monsoon).
 3. The turn (2–4 pictures): Top Grills invisible grill, with 1–3 facts from the list below (numbers in words + \`numbers\` entries).
 4. The payoff (2–4 pictures): what life looks like now (child plays, grandparents have tea, the view is open).
-5. Call to action (last line), then the \`outro\` scene (logo + phone / Instagram / website, added automatically).
+5. Call to action (last line): one question viewers can answer in a comment, said over the \`outro\` scene (logo + phone / Instagram / website, added automatically).
 
 ## Facts you may use (only these, from factory/brand/facts.json)
 ${allowed || "- (no specific facts listed: use only factory/brand/facts.json)"}
@@ -2266,9 +2279,9 @@ ${voiceBriefBlock(r)}
 
 ## What to write (in this folder)
 1. **script.md** with three sections:
-   - \`## Voice\`: ${B.language}, ${B.words[0]}–${B.words[1]} words (${B.secMin}–${B.secMax} s), one line per row, strong hook in the first
-     line, key words in *stars*, numbers as ${B.numbersAs}${B.tone ? `. Tone: ${B.tone}` : ""}.
-     ${B.lang === "gujarati" ? "Last line: the comment-keyword call to action (see the Gujarati guide below); phone, Instagram and website are on the last screen." : `Last line: call to action ending with "${B.cta}".`} Never use these words: ${B.banned.join(", ") || "(none listed)"}.
+   - \`## Voice\`: ${B.language}, ${B.words[0]}–${B.words[1]} words (${B.secMin}–${B.secMax} s), one line per row, the hook in the first
+     line = the payoff (a number, price or result, a *key word*) in the first 3 s, never a generic opener ("Kya aap …?", "Hello dosto"), key words in *stars*, numbers as ${B.numbersAs}${B.tone ? `. Tone: ${B.tone}` : ""}.
+     ${B.lang === "gujarati" ? "Last line: the comment-keyword call to action (see the Gujarati guide below); phone, Instagram and website are on the last screen." : `Last line: ONE question viewers can answer in a comment, ending with "${B.cta}" (e.g. "Aapka shehar comment kijiye, rate bhejenge … aur visit kijiye ${B.cta}"). Keep the voice going over the end card: a silent contact screen loses the comments.`} Never use these words: ${B.banned.join(", ") || "(none listed)"}.
      **It must sound like a real person talking to one friend, not an ad being read** (see "Voice" below).
    - \`## Caption\`: the Instagram caption (2–6 short lines, emojis ok, searchable words in the first line${B.lang === "gujarati" ? "; in Gujarati, and repeat the comment keyword" : ""}).
    - \`## Hashtags\`: exactly 5 hashtags.
@@ -2631,6 +2644,12 @@ try {
   else if (cmd === "approve-render") out = cmdApproveRender(id);
   else if (cmd === "final-check") { out = await cmdFinalCheck(id); if (out.ok === false && out.status === "needs-final-check") { console.log(JSON.stringify(out, null, 2)); process.exit(1); } }
   else if (cmd === "export") out = await cmdExport(id);
+  else if (cmd === "score") { // score a finished reel again (e.g. after a re-export): factory/reels/<id>/scorecard.json
+    if (!id || !fs.existsSync(reelDir(id))) throw new Error(`no reel "${id}" in factory/reels`);
+    const card = scoreReel(reelDir(id), { targetLufs: settings().audio?.targetLufs });
+    setMeta(id, { scorecard: scoreSummary(card) });
+    out = { reel: id, score: card.overall_score, label: card.overall_label, verdict: card.verdict, sections: card.timeline.map((t) => `${t.name} ${t.score}/5`), comparison: card.version_comparison };
+  }
   else if (cmd === "recover") out = recover();
   else if (cmd === "brief-preview") { // print the brief a new reel would get, without creating anything
     const topics = readJson(F("topics", "topics.json"), { topics: [] }).topics, t = topics.find((x) => x.id === opt("topic")) ?? topics[0];
@@ -2644,7 +2663,7 @@ try {
   else if (cmd === "cleanup") out = cmdCleanup();
   else if (cmd === "research") out = cmdResearch();
   else if (cmd === "research-add") out = cmdResearchAdd(id);
-  else { console.log("Usage: node factory/run.mjs new|continue <id>|validate <id>|queue|status [<id>]|research [--query \"...\"]|research-add <folder>|style-analyze <style>|style-preview <style> [--reel <id>]|plan|approve-render <id>|export <id>|recover|cleanup [--apply]"); process.exit(2); }
+  else { console.log("Usage: node factory/run.mjs new|continue <id>|validate <id>|queue|status [<id>]|research [--query \"...\"]|research-add <folder>|style-analyze <style>|style-preview <style> [--reel <id>]|plan|approve-render <id>|export <id>|score <id>|recover|cleanup [--apply]"); process.exit(2); }
   console.log(JSON.stringify(out, null, 2));
   process.exit(out?.status === "failed" || out?.status === "invalid" ? 1 : 0);
 } catch (e) {

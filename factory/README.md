@@ -86,6 +86,12 @@ Every template also takes `chapter` and `bg` (photo path or {src, dark, z0, z1, 
 - Outputs per reel: `master.mp4`, `instagram.mp4` (30 fps), `youtube.mp4`, `poster.jpg`, `post.md`, `stills/NN-<template>.jpg`.
 - Template catalog (params + examples + photos): `templates/catalog.json`.
 - Timing: stills ≈ 30 s; draft render 15–30 min (heavier templates take longer); final ≈ 80–150 min.
+- **Reel score (2026-12-11)**: the export step scores every reel out of 5, Creedom-style (`factory/scorecard.mjs` →
+  `reels/<id>/scorecard.json` + `meta.scorecard`, dashboard → Reel score): Hook (0–3 s: movement, voice at once, payoff
+  not a generic opener), Body (scenes ≤ 7 s, no voice pause > 1.5 s, no frozen picture), Close (voice over the end card,
+  last line = a comment question), plus Pacing / Hook / Ending / Visuals / Audio, the one thing to fix first and the
+  change since the last render. It never blocks a reel. `validate` warns about the hook and close before the voice is
+  made; `node factory/run.mjs score <id>` re-scores. Rules come from what Creedom marked down on our posted reels.
 
 ## Style Clone (Phase 4, done 2026-11-25)
 - Drop a reference reel in the dashboard (Style Clone) → `styles/<id>/reference.mp4` + queued `style-clone` job.
