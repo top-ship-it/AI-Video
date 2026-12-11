@@ -8,16 +8,24 @@
 // Files: factory/runs/engine/<id>.json (run info), <id>.log (feed, one JSON event per line), scheduler.json.
 import path from 'node:path';
 import fs from 'node:fs';
+import os from 'node:os';
 import { logUsage } from '../../scripts/usage_log.mjs';
 import { AGENTS, AGENT_IDS, LIMIT_RE, adapterNote, agentCommands, flushFeed, readAgentStatus, resolveBin, runSpec, parseLine, loginSpec, type AgentId, type RunFacts } from './agents';
 
 const ROOT = path.resolve(import.meta.dir, '..', '..');
 const F = (...p: string[]) => path.join(ROOT, 'factory', ...p);
 const DIR = F('runs', 'engine');
+// a new install has no reels yet (the folder is not in git): every reel scan below expects it
+try { fs.mkdirSync(F('reels'), { recursive: true }); fs.mkdirSync(F('queue'), { recursive: true }); } catch {}
 const NOT_RUNS = ['scheduler.json', 'heartbeat.json', 'control.json', 'agent-logins.json'];
 fs.mkdirSync(DIR, { recursive: true });
 const readJson = <T = any>(p: string, fb: T): T => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return fb; } };
-const writeJson = (p: string, d: unknown) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(d, null, 2)); };
+const writeJson = (p: string, d: unknown) => {
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  const tmp = `${p}.${process.pid}-${Math.random().toString(36).slice(2, 8)}.tmp`; // whole file or nothing: run.mjs reads it meanwhile
+  fs.writeFileSync(tmp, JSON.stringify(d, null, 2));
+  try { fs.renameSync(tmp, p); } catch (e) { try { fs.unlinkSync(tmp); } catch {} throw e; }
+};
 const nowIso = () => new Date().toISOString();
 const settings = () => readJson<any>(F('settings.json'), {});
 
@@ -36,6 +44,8 @@ function claudeBin(): string | null {
 }
 
 let statusCache: { at: number; data: any } | null = null;
+/** How long a sign-in check is trusted. The sign-in files are also watched (watchSignIns), so a sign-out shows within seconds. */
+const STATUS_TTL = 15_000;
 let statusPending: Promise<any> | null = null;
 /** Ask claude.exe for its version + login in a worker thread: starting it blocks a thread for 1–3 s on Windows. */
 function askClaude(bin: string): Promise<{ version: string; auth: string }> {
@@ -50,10 +60,16 @@ function askClaude(bin: string): Promise<{ version: string; auth: string }> {
 }
 /** Is Claude Code installed and logged in? Personal details (email, org) are never sent to the browser. */
 export async function claudeStatus(force = false): Promise<any> {
-  if (!force && statusCache && Date.now() - statusCache.at < 60_000) return statusCache.data;
+  if (!force && statusCache && Date.now() - statusCache.at < STATUS_TTL) return statusCache.data;
   if (statusPending) return statusPending; // one check at a time, shared by every caller
   statusPending = checkClaude().finally(() => { statusPending = null; });
   return statusPending;
+}
+/** The last Claude check at once (a stale one starts a fresh check in the background); waits only when there is none yet. */
+export async function claudeStatusNow(): Promise<any> {
+  if (!statusCache) return claudeStatus();
+  if (Date.now() - statusCache.at > STATUS_TTL) claudeStatus().catch(() => {});
+  return statusCache.data;
 }
 async function checkClaude() {
   const bin = claudeBin();
@@ -165,7 +181,7 @@ export async function agentStatus(id: AgentId, force = false): Promise<any> {
     return { checked: true, installed: !!c.installed, version: c.version, loggedIn: c.loggedIn, method: c.authMethod, ready: !!c.installed && (keyMode ? !!envValue('ANTHROPIC_API_KEY') : c.loggedIn !== false && !c.usesApiKey) };
   }
   const hit = agentCache.get(id);
-  if (!force && hit && Date.now() - hit.at < 60_000) return hit.data;
+  if (!force && hit && Date.now() - hit.at < STATUS_TTL) return hit.data;
   if (agentPending.has(id)) return agentPending.get(id);
   const p = (async () => {
     const bin = resolveBin(id, agentCfg(id).bin);
@@ -177,6 +193,8 @@ export async function agentStatus(id: AgentId, force = false): Promise<any> {
       data = { ...data, ...readAgentStatus(id, res) };
       // CLIs without a status command (Copilot): a sign-in finished from the dashboard counts
       if (data.loggedIn === null && readJson<any>(markerFile, {})[id]) data = { ...data, loggedIn: true, method: data.method ?? 'signed in from the dashboard' };
+      // signed out outside the dashboard: forget the dashboard's own sign-in note too
+      if (data.loggedIn === false && readJson<any>(markerFile, {})[id]) setMarker(id, false);
     }
     const keyMode = agentCfg(id).auth === 'api-key';
     data.ready = !!data.installed && (keyMode ? !!agentKey(id) : data.loggedIn === true);
@@ -194,10 +212,49 @@ export function allAgentStatus(): Record<string, any> {
     if (id === 'claude') { out[id] = statusCache ? agentStatusSync('claude') : { checked: false }; if (!statusCache) claudeStatus().catch(() => {}); continue; }
     const hit = agentCache.get(id);
     out[id] = hit?.data ?? { checked: false };
-    if (!hit || Date.now() - hit.at > 60_000) agentStatus(id).catch(() => {});
+    if (!hit || Date.now() - hit.at > STATUS_TTL) agentStatus(id).catch(() => {});
   }
+  if (statusCache && Date.now() - statusCache.at > STATUS_TTL) claudeStatus().catch(() => {});
   return out;
 }
+
+// ------------------------------------------------------------------ sign-in / sign-out outside the dashboard
+// Where each CLI keeps its login. When one of these files changes (signing out deletes or rewrites it), the dashboard
+// checks that AI again at once instead of trusting its last check (owner, 11 Dec 2026: "logout must show immediately").
+const SIGN_IN_FILES: Record<AgentId, string[]> = {
+  claude: ['.claude.json', '.claude/.credentials.json'],
+  codex: ['.codex/auth.json'],
+  gemini: ['.gemini/oauth_creds.json', '.gemini/google_accounts.json'],
+  opencode: ['.local/share/opencode/auth.json'],
+  copilot: ['.copilot/config.json'],
+};
+const recheckAt = new Map<AgentId, ReturnType<typeof setTimeout>>();
+const lastRecheck = new Map<AgentId, number>();
+function recheckSoon(id: AgentId) {
+  if (recheckAt.has(id)) return;
+  // Claude Code rewrites ~/.claude.json often while it works: check it at most every 10 s, the others after 1.5 s
+  const gap = id === 'claude' ? Math.max(1500, 10_000 - (Date.now() - (lastRecheck.get(id) ?? 0))) : 1500;
+  recheckAt.set(id, setTimeout(() => {
+    recheckAt.delete(id); lastRecheck.set(id, Date.now());
+    (id === 'claude' ? claudeStatus(true) : agentStatus(id, true)).catch(() => {});
+  }, gap));
+}
+function watchSignIns() {
+  const home = os.homedir(); const dirs = new Map<string, { id: AgentId; name: string }[]>();
+  for (const id of AGENT_IDS) for (const rel of SIGN_IN_FILES[id] ?? []) {
+    const full = path.join(home, rel), dir = path.dirname(full);
+    dirs.set(dir, [...(dirs.get(dir) ?? []), { id, name: path.basename(full) }]);
+  }
+  for (const [dir, files] of dirs) {
+    if (!fs.existsSync(dir)) continue; // not installed yet: the 15 s check covers it
+    try {
+      fs.watch(dir, { persistent: false }, (_ev, name) => {
+        for (const f of files) if (!name || String(name) === f.name) recheckSoon(f.id);
+      }).on('error', () => {});
+    } catch {}
+  }
+}
+watchSignIns();
 function agentStatusSync(id: 'claude') {
   const c = statusCache!.data, keyMode = settings().engine?.auth === 'api-key';
   return { checked: true, installed: !!c.installed, version: c.version, loggedIn: c.loggedIn, method: c.authMethod, ready: !!c.installed && (keyMode ? !!envValue('ANTHROPIC_API_KEY') : c.loggedIn !== false && !c.usesApiKey) };
@@ -570,9 +627,9 @@ export async function startAgent(trigger = 'manual'): Promise<Run> {
     }
     handle(buf);
   })();
-  (async () => { err = await new Response(proc.stderr).text(); })();
+  const errDone = (async () => { err = await new Response(proc.stderr).text(); })();
   proc.exited.then(async (code) => {
-    await Promise.race([reading, Bun.sleep(3000)]); // the last stdout lines reach the parser first
+    await Promise.race([Promise.all([reading, errDone]), Bun.sleep(3000)]); // the last output reaches the parser first
     for (const ev of flushFeed(id, facts)) { push(run, ev); facts.seen += ` ${ev.text}`; }
     Object.assign(run, { tools: facts.tools, endedAt: nowIso(), summary: facts.summary, turns: facts.turns, durationMs: facts.durationMs ?? (Date.now() - Date.parse(run.startedAt)) });
     Object.assign(run as any, { tokens: facts.tokens, costUsd: facts.costUsd, model: facts.model });
@@ -641,9 +698,10 @@ export function startRender(reel: string, trigger = 'worker'): Run {
     } catch {}
   }, 3000);
   let out = '';
-  (async () => { out = await new Response(proc.stdout).text(); })();
+  const outDone = (async () => { out = await new Response(proc.stdout).text(); })();
   (async () => { await new Response(proc.stderr).text(); })();
-  proc.exited.then((code) => {
+  proc.exited.then(async (code) => {
+    await Promise.race([outDone, Bun.sleep(5000)]); // the result JSON is the last thing the render prints
     clearInterval(follow);
     run.endedAt = nowIso();
     let res: any = {}; try { res = JSON.parse(out.slice(out.indexOf('{'))); } catch {}
@@ -729,7 +787,7 @@ export function tick() {
       if (fc && selfCheck(fc)) return;
       // the owner's "request changes": Claude re-makes the reel now, not at the next scheduled run (10 Dec 2026)
       const fix = fs.existsSync(F('queue')) ? fs.readdirSync(F('queue')).filter((f) => f.endsWith('.json')).map((f) => readJson<any>(F('queue', f), {}))
-        .find((j) => j.type === 'fix' && ['queued', 'needs-claude'].includes(j.status) && readJson<any>(F('reels', j.reel, 'meta.json'), {}).status === 'changes-requested') : null;
+        .find((j) => j.type === 'fix' && typeof j.reel === 'string' && ['queued', 'needs-claude'].includes(j.status) && readJson<any>(F('reels', j.reel, 'meta.json'), {}).status === 'changes-requested') : null;
       if (fix && selfCheck(`fix:${fix.reel}`, 'fix')) return; // its own 40-min window, apart from the reel's self-check
     }
     // 2. the scheduled Claude run

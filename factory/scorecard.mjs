@@ -116,7 +116,8 @@ export function scoreReel(dir, opts = {}) {
   const scenes = (meta.scenes ?? []).filter((s) => Number.isFinite(s.start) && Number.isFinite(s.end));
   const hookEnd = Math.min(HOOK_S, D / 3);
   const outro = scenes.findLast?.((s) => s.plate === "outro") ?? [...scenes].reverse().find((s) => s.plate === "outro");
-  const closeStart = Math.max(hookEnd + 1, outro && outro.start < D - 1 ? Math.min(outro.start, D - 3) : D - Math.max(5, 0.15 * D));
+  // never past the end: a very short video would otherwise get a negative close and false "still end card" notes
+  const closeStart = Math.min(D, Math.max(hookEnd + 1, outro && outro.start < D - 1 ? Math.min(outro.start, D - 3) : D - Math.max(5, 0.15 * D)));
   const plain = (s) => String(s).replace(/\*/g, "").trim();
   const sections = [];
   const add = (name, a, b, s, why, act) => sections.push({ name, start: fmt(a), end: fmt(b), s, why, act });
@@ -239,9 +240,11 @@ export function predictReel(dir, { scenes = [], spec = {}, duration } = {}) {
   const script = fs.existsSync(path.join(dir, "script.md")) ? fs.readFileSync(path.join(dir, "script.md"), "utf8") : "";
   const lines = voiceLines(script), plain = (s) => String(s).replace(/\*/g, "").trim();
   const D = duration || (W.length ? W.at(-1).end + 1.2 : 0);
+  // no word timings and no length yet: nothing to predict (an empty plan must not fail the gate with made-up issues)
+  if (!(D > 0)) return { overall: 5, label: "Not scored yet", sections: [], issues: [], note: "no timings yet" };
   const hookEnd = Math.min(HOOK_S, D / 3);
   const outro = [...scenes].reverse().find((s) => s.plate === "outro");
-  const closeStart = outro ? outro.start : D - Math.max(5, 0.15 * D);
+  const closeStart = Math.max(hookEnd, outro ? outro.start : D - Math.max(5, 0.15 * D));
   const S = { Hook: [], Body: [], Close: [] };
   const issue = (sec, text, fix, needsVoice = false) => S[sec].push({ text, fix, needsVoice });
 

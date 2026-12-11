@@ -151,7 +151,8 @@ export function readAgentStatus(id: AgentId, res: Res[]): { version: string | nu
       const c = JSON.parse(fs.readFileSync(path.join(chome(), 'config.json'), 'utf8'));
       const users = c?.logged_in_users ?? c?.loggedInUsers;
       if (Array.isArray(users) && users.length) return { version, loggedIn: true, method: 'GitHub account' };
-      if (c?.last_logged_in_user || c?.lastLoggedInUser) return { version, loggedIn: true, method: 'GitHub account' };
+      // "last_logged_in_user" stays after a sign-out: only the list of signed-in users counts
+      if (Array.isArray(users) || c?.last_logged_in_user || c?.lastLoggedInUser) return { version, loggedIn: false };
     } catch {}
     return { version, loggedIn: null };
   }

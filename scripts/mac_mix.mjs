@@ -239,7 +239,8 @@ if (PROFILE?.beatSync && track?.sound?.bpm) {
   for (let o = 0; o < period; o += 0.01) { const h = hits(o); if (h > best) { best = h; musicStart = +o.toFixed(2); } }
   cutsOnBeat = `${best}/${cutsT.length}`;
 }
-const args = ["-v", "error", "-y", "-i", voice, "-i", MUSIC];
+// the music loops: a track shorter than the reel would otherwise stop mid-reel (clip_render.mjs loops it too)
+const args = ["-v", "error", "-y", "-i", voice, "-stream_loop", "-1", "-i", MUSIC];
 for (const k of used) args.push("-i", S[k][0]);
 // real ambience recordings (levelled to -20 LUFS) sit at DESIGN.ambienceDb; the synthetic room tone is the fallback
 const AMB_REAL = DESIGN.ambience && ROLE_HAS("ambience");
@@ -288,6 +289,8 @@ fx.push(`${labels.join("")}amix=inputs=${labels.length}:normalize=0:duration=lon
 args.push("-filter_complex", fx.join(";"), "-map", "[out]", "-c:a", "pcm_s16le", path.join(dir, "mix.wav"));
 const r = spawnSync("ffmpeg", args, { stdio: "inherit" });
 if (r.status !== 0) process.exit(r.status ?? 1);
-spawnSync("ffmpeg", ["-v", "error", "-y", "-i", path.join(dir, "mix.wav"), "-c:a", "libmp3lame", "-b:a", "320k", "motion-as-code/audio/track.mp3"], { stdio: "inherit" });
+// the engine renders whatever track.mp3 holds: if this copy fails, stop (else the last reel's sound would be used)
+const r2 = spawnSync("ffmpeg", ["-v", "error", "-y", "-i", path.join(dir, "mix.wav"), "-c:a", "libmp3lame", "-b:a", "320k", "motion-as-code/audio/track.mp3"], { stdio: "inherit" });
+if (r2.status !== 0) { console.error("could not write motion-as-code/audio/track.mp3"); process.exit(r2.status ?? 1); }
 fs.writeFileSync(path.join(dir, "cues.json"), JSON.stringify({ design: { ...DESIGN, ambience: AMB, bigMoments: big.map((b) => +b[0].toFixed(2)), musicDropAt: reveal ? +reveal[0].toFixed(2) : null }, music: MUSIC, musicDb: MUSIC_DB, musicStart, cutsOnBeat, soundProfile: spec.style && PROFILE ? spec.style : null, sounds: Object.fromEntries(used.map((k) => [k, S[k][0]])), cues: kept.map(([t, k, db]) => ({ t: +t.toFixed(3), sfx: baseRole(k), file: S[k][0], db })) }, null, 1));
 console.log(`mix.wav: ${total.toFixed(2)} s, music ${path.basename(MUSIC)} at ${MUSIC_DB} dB${PROFILE ? ` (sound profile of ${spec.style}${cutsOnBeat ? `, music from ${musicStart}s: ${cutsOnBeat} cuts on the beat` : ""})` : ""}, ${kept.length} SFX cues (${(kept.length / reelDur * 10).toFixed(1)} per 10 s; ${big.length} big moment(s)${AMB ? `, ambience ${path.basename(AMB)}` : ""}${reveal ? `, music drop at ${reveal[0].toFixed(1)}s` : ""}${DESIGN.voicePolish ? ", voice polished" : ""}) (${used.map((k) => `${k}=${path.basename(S[k][0])}`).join(", ")}) → motion-as-code/audio/track.mp3`);

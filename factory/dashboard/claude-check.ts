@@ -3,6 +3,8 @@
 declare var self: Worker;
 self.onmessage = (e: MessageEvent<{ bin: string; cwd: string }>) => {
   const { bin, cwd } = e.data;
-  const run = (args: string[]) => { try { return Bun.spawnSync([bin, ...args], { cwd, stdout: 'pipe', stderr: 'pipe' }).stdout.toString(); } catch { return ''; } };
+  // the account login is checked, not an API key Bun loaded from .env.local (that would report "API key" sign-in)
+  const env = { ...process.env }; delete env.ANTHROPIC_API_KEY;
+  const run = (args: string[]) => { try { return Bun.spawnSync([bin, ...args], { cwd, env, stdout: 'pipe', stderr: 'pipe' }).stdout.toString(); } catch { return ''; } };
   postMessage({ version: run(['--version']), auth: run(['auth', 'status', '--json']) });
 };

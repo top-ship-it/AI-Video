@@ -13,7 +13,7 @@ import { logsApi } from './logs';
 import { musicUse, musicFamily } from '../../scripts/variety.mjs';
 import { omniCost, OMNI_DEFAULTS } from '../omni.mjs';
 import { dbStatus, startDbSync, syncDb } from './db';
-import { agentId, agentKeyName, agentLogout, agentStatus, allAgentStatus, cancelAgentLogin, cancelLogin, claudeStatus, engineState, feed, installAgent, loginState, logout, pauseFactory, resumeFactory, startAgentLogin, startClaude, startLogin, startRender, stopRun, submitLoginCode } from './engine';
+import { agentId, agentKeyName, agentLogout, agentStatus, allAgentStatus, cancelAgentLogin, cancelLogin, claudeStatus, claudeStatusNow, engineState, feed, installAgent, loginState, logout, pauseFactory, resumeFactory, startAgentLogin, startClaude, startLogin, startRender, stopRun, submitLoginCode } from './engine';
 import { AGENTS, AGENT_IDS, type AgentId } from './agents';
 
 const ROOT = path.resolve(import.meta.dir, '..', '..'); // D:\AI Video
@@ -32,6 +32,11 @@ function queueFiles(): string[] {
   if (!fs.existsSync(F('queue'))) return [];
   return fs.readdirSync(F('queue')).filter((f) => f.endsWith('.json')).sort().filter((f) => {
     const j = readJson<any>(F('queue', f), {});
+    // a finished job (the factory marks it "done") is history, not waiting: it moves to queue/done (owner, 11 Dec 2026)
+    if (j.status === 'done') {
+      try { fs.mkdirSync(F('queue', 'done'), { recursive: true }); fs.renameSync(F('queue', f), F('queue', 'done', f)); } catch {}
+      return false;
+    }
     if (j.type === 'reel' && j.reel && j.status === 'needs-script') {
       const st = readJson<any>(F('reels', j.reel, 'meta.json'), null)?.status;
       if (!st || st !== 'needs-script') { try { fs.unlinkSync(F('queue', f)); } catch {} return false; }
@@ -39,11 +44,19 @@ function queueFiles(): string[] {
     return true;
   });
 }
+/** Queue jobs for the dashboard, with the reel's title so the owner sees names, not folder ids. */
+function queueJobs() {
+  return queueFiles().map((f) => {
+    const j = readJson<any>(F('queue', f), {});
+    const reelTitle = j.reel ? readJson<any>(F('reels', j.reel, 'meta.json'), null)?.title : undefined;
+    return { file: f, ...j, ...(reelTitle ? { reelTitle } : {}) };
+  });
+}
 function writeJson(p: string, data: unknown) {
   fs.mkdirSync(path.dirname(p), { recursive: true });
-  const tmp = `${p}.tmp`;
+  const tmp = `${p}.${process.pid}-${Math.random().toString(36).slice(2, 8)}.tmp`; // own name: the runner writes the same files
   fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n');
-  fs.renameSync(tmp, p);
+  try { fs.renameSync(tmp, p); } catch (e) { try { fs.unlinkSync(tmp); } catch {} throw e; }
 }
 const isObj = (v: any) => !!v && typeof v === 'object' && !Array.isArray(v);
 function deepMerge(a: any, b: any): any {
@@ -177,7 +190,8 @@ function readEnv(): EnvLine[] {
   });
 }
 function writeEnv(lines: EnvLine[]) {
-  const text = lines.map((l) => (l.kind === 'kv' ? `${l.name}=${l.value}` : l.text)).join('\n').replace(/\n+$/, '') + '\n';
+  const q = (v: string) => (/[\s#"']/.test(v) ? (v.includes('"') ? `'${v}'` : `"${v}"`) : v); // quote what dotenv would cut
+  const text = lines.map((l) => (l.kind === 'kv' ? `${l.name}=${q(l.value)}` : l.text)).join('\n').replace(/\n+$/, '') + '\n';
   const tmp = `${ENV}.tmp`;
   fs.writeFileSync(tmp, text);
   fs.renameSync(tmp, ENV);
@@ -339,7 +353,7 @@ async function todoList(reels: any[]) {
   for (const r of reels.filter((r) => r.status === 'needs-voice')) t.push({ kind: 'act', text: `Record the voice for “${r.title}”`, go: `reel/${r.id}` });
   for (const r of reels.filter((r) => r.status === 'ready')) t.push({ kind: 'act', text: `Review “${r.title}”: approve, request changes or reject`, go: `reel/${r.id}` });
   for (const r of reels.filter((r) => ['failed', 'invalid'].includes(r.status))) t.push({ kind: 'info', text: `“${r.title}” hit a problem; Claude repairs it in the next run`, go: `reel/${r.id}` });
-  const c = await claudeStatus();
+  const c = await claudeStatusNow();
   if (s.automation?.runner === 'dashboard' && s.engine?.auth !== 'api-key') {
     if (c.loggedIn === false) t.push({ kind: 'warn', text: 'Claude Code is not logged in: scheduled runs can\'t start', go: 'engine' });
     else if (c.loginExpiresAt && Date.parse(c.loginExpiresAt) - Date.now() < 5 * 864e5) t.push({ kind: 'warn', text: `Your Claude login ends on ${new Date(c.loginExpiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}: log in again on the Claude engine page`, go: 'engine' });
@@ -471,7 +485,7 @@ async function api(req: Request, url: URL): Promise<Response> {
   if (p === '/overview' && m === 'GET') {
     const reels = listReels();
     const topics = readJson<any>(F('topics', 'topics.json'), { topics: [] }).topics;
-    const queue = queueFiles().map((f) => readJson(F('queue', f), {}));
+    const queue = queueJobs();
     const current = readJson<any>(F('runs', 'current.json'), null);
     return json({
       settings: readJson(F('settings.json'), {}),
@@ -542,12 +556,49 @@ async function api(req: Request, url: URL): Promise<Response> {
   if (p === '/reels' && m === 'GET') return json(listReels());
   mm = p.match(/^\/reels\/([a-z0-9-]+)$/);
   if (mm && m === 'GET') { const r = safeId(mm[1]!) && reelInfo(mm[1]!); return r ? json(r) : bad('reel not found', 404); }
+  // remove a reel: the folder moves to factory/reels/_removed (never deleted), its waiting jobs leave the queue; restore puts it back
+  if (mm && m === 'DELETE') {
+    const id = mm[1]!; if (!safeId(id) || !fs.existsSync(F('reels', id))) return bad('reel not found', 404);
+    const cur = engineState().current as any;
+    if (cur && (cur.reel === id || (cur.kind === 'render' && cur.reel === id))) return bad('The factory is working on this reel right now. Stop it on the AI engine page first, then remove it.', 409);
+    let to = F('reels', '_removed', id); for (let k = 2; fs.existsSync(to); k++) to = F('reels', '_removed', `${id}-${k}`);
+    fs.mkdirSync(F('reels', '_removed'), { recursive: true });
+    const meta = readJson<any>(F('reels', id, 'meta.json'), { id, title: id });
+    meta.removedAt = nowIso(); meta.statusHistory = [...(meta.statusHistory ?? []), { at: meta.removedAt, status: 'removed', note: 'Removed from the dashboard' }];
+    writeJson(F('reels', id, 'meta.json'), meta);
+    try { fs.renameSync(F('reels', id), to); } catch (e) { return bad(`Could not move the reel (is its video open in another program?): ${(e as Error).message}`, 409); }
+    for (const f of queueFiles()) { const j = readJson<any>(F('queue', f), {}); if (j.reel === id) { try { fs.unlinkSync(F('queue', f)); } catch {} } }
+    return json({ ok: true, removedAs: path.basename(to) });
+  }
+  if (p === '/reels-removed' && m === 'GET') {
+    const dir = F('reels', '_removed');
+    const list = fs.existsSync(dir) ? fs.readdirSync(dir).filter((d) => fs.statSync(path.join(dir, d)).isDirectory()).map((d) => {
+      const meta = readJson<any>(path.join(dir, d, 'meta.json'), { title: d });
+      const poster = fs.existsSync(path.join(dir, d, 'poster.jpg')) ? `factory/reels/_removed/${d}/poster.jpg` : null;
+      return { id: d, title: meta.title ?? d, status: meta.status, createdAt: meta.createdAt, removedAt: meta.removedAt ?? null, poster };
+    }).sort((a: any, b: any) => String(b.removedAt ?? '').localeCompare(String(a.removedAt ?? ''))) : [];
+    return json(list);
+  }
+  mm = p.match(/^\/reels-removed\/([a-z0-9-]+)\/restore$/);
+  if (mm && m === 'POST') {
+    const id = mm[1]!; const from = F('reels', '_removed', id);
+    if (!safeId(id) || !fs.existsSync(from)) return bad('not found among removed reels', 404);
+    const to = F('reels', id); if (fs.existsSync(to)) return bad('A reel with this name already exists', 409);
+    try { fs.renameSync(from, to); } catch (e) { return bad(`Could not move it back: ${(e as Error).message}`, 409); }
+    const meta = readJson<any>(path.join(to, 'meta.json'), null);
+    if (meta) { delete meta.removedAt; meta.statusHistory = [...(meta.statusHistory ?? []), { at: nowIso(), status: meta.status, note: 'Restored' }]; writeJson(path.join(to, 'meta.json'), meta); }
+    return json({ ok: true });
+  }
   mm = p.match(/^\/reels\/([a-z0-9-]+)\/status$/);
   if (mm && m === 'POST') {
     const id = mm[1]!; if (!safeId(id) || !fs.existsSync(F('reels', id))) return bad('reel not found', 404);
     const b = await body(); const allowed = ['ready', 'approved', 'changes-requested', 'rejected', 'posted', 'needs-voice'];
     if (!allowed.includes(b.status)) return bad('bad status');
-    const mp = F('reels', id, 'meta.json'); const meta = readJson<any>(mp, { id, title: id });
+    const mp = F('reels', id, 'meta.json'); const meta = readJson<any>(mp, null);
+    if (!meta) return bad('Could not read this reel right now: try again in a moment.', 409);
+    const working = ['rendering', 'render-queued', 'needs-final-check', 'improving', 'needs-flow-prompts', 'needs-qc', 'needs-edit', 'needs-script', 'analysing'];
+    if (working.includes(meta.status) && b.status !== 'needs-voice') return bad('The factory is working on this reel right now. Wait until it is ready, then decide.', 409);
+    if (['approved', 'posted'].includes(b.status) && !(meta.files?.instagram && fs.existsSync(path.join(ROOT, meta.files.instagram)))) return bad('There is no finished video yet.', 409);
     meta.status = b.status; meta.statusHistory = [...(meta.statusHistory ?? []), { at: nowIso(), status: b.status, note: b.note ?? '' }];
     // the owner's change request starts a fresh run of the factory's own final check (its rounds count again)
     if (b.status === 'changes-requested') meta.selfCheck = { ...(meta.selfCheck ?? {}), rounds: 0, passed: false, gaveUp: false };
@@ -710,15 +761,20 @@ async function api(req: Request, url: URL): Promise<Response> {
     const form = await req.formData(); const f = form.get('file');
     if (!(f instanceof File)) return bad('no file');
     if (!/\.(mp3|wav)$/i.test(f.name) || f.size > 50 * 1024 * 1024) return bad('upload an MP3 or WAV under 50 MB');
-    await Bun.write(F('reels', id, f.name.toLowerCase().endsWith('.wav') ? 'voice.wav' : 'voice.mp3'), f);
+    const isWav = f.name.toLowerCase().endsWith('.wav');
+    // the upload replaces any earlier voice: the other format is moved aside (else the runner keeps using it)
+    for (const other of ['voice.mp3', 'voice.wav']) { const o = F('reels', id, other); if (fs.existsSync(o)) { try { fs.renameSync(o, F('reels', id, `voice.old-${Date.now()}${path.extname(other)}`)); } catch {} } }
+    await Bun.write(F('reels', id, isWav ? 'voice.wav' : 'voice.mp3'), f);
     const mp = F('reels', id, 'meta.json'); const meta = readJson<any>(mp, { id });
+    // the fingerprint of an earlier AI voice would make the runner throw this upload away as "made from old words"
+    if (meta.voice) { delete meta.voice; writeJson(mp, meta); }
     if (meta.status === 'needs-voice') { meta.status = 'voice-received'; meta.statusHistory = [...(meta.statusHistory ?? []), { at: nowIso(), status: 'voice-received', note: f.name }]; writeJson(mp, meta); }
     writeJson(F('queue', `${Date.now()}-continue-${id}.json`), { type: 'continue', reel: id, requestedAt: nowIso(), status: 'queued' });
     return json({ ok: true });
   }
 
   // queue + runs
-  if (p === '/queue' && m === 'GET') return json(queueFiles().map((f) => ({ file: f, ...readJson(F('queue', f), {}) })));
+  if (p === '/queue' && m === 'GET') return json(queueJobs());
   if (p === '/queue' && m === 'POST') {
     const b = await body(); const job = { type: 'reel', topic: b.topic ?? null, style: b.style ?? null, note: b.note ?? '', requestedAt: nowIso(), status: 'queued' };
     const file = `${Date.now()}-reel.json`; writeJson(F('queue', file), job); return json({ file, ...job }, 201);
@@ -788,8 +844,9 @@ async function api(req: Request, url: URL): Promise<Response> {
   // engine: Claude Code on the owner's own login + renders + built-in scheduler (engine.ts)
   if (p === '/engine' && m === 'GET') {
     const refresh = url.searchParams.has('refresh'), eng = readJson<any>(F('settings.json'), {}).engine ?? {};
-    const claude = await claudeStatus(refresh);
-    if (refresh || agentId() !== 'claude') await agentStatus(agentId(), refresh); // the chosen AI is always fresh
+    // last known sign-in state at once (sign-in files are watched; a stale check refreshes in the background)
+    const claude = refresh ? await claudeStatus(true) : await claudeStatusNow();
+    if (refresh) await agentStatus(agentId(), true);
     const st = allAgentStatus();
     const agents = AGENT_IDS.map((id) => ({ ...AGENTS[id], status: st[id], hasKey: AGENTS[id].keyEnv.some((k) => getEnv(k)), usedKey: agentKeyName(id),
       settings: id === 'claude' ? { auth: eng.auth === 'api-key' ? 'api-key' : 'account', model: eng.model } : { auth: 'account', ...(eng.agents?.[id] ?? {}) } }));

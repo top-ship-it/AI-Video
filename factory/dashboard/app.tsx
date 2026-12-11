@@ -49,7 +49,7 @@ function App() {
   const page = (() => {
     switch (section) {
       case 'reel': return arg ? <ReelPage key={arg} id={arg} go={go} /> : <Library go={go} />;
-      case 'reels': return <Library go={go} tab={arg} />;
+      case 'reels': return <Library key={arg ?? 'all'} go={go} tab={arg} />;
       case 'topics': return <Topics />;
       case 'styles': return <StyleClone />;
       case 'variety': return <Variety />;

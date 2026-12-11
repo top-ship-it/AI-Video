@@ -139,7 +139,7 @@ export function jobs(): Job[] {
 }
 
 export function logsApi(p: string, url: URL): unknown {
-  if (p === 'summary') return summary(Math.min(365, Math.max(1, Number(url.searchParams.get('days') ?? 7))));
+  if (p === 'summary') return summary(Math.min(365, Math.max(1, (Number(url.searchParams.get('days')) || 7))));
   if (p === 'prompts') return prompts();
   if (p === 'prompt') return { text: promptText(url.searchParams.get('id') ?? '') };
   if (p === 'jobs') return jobs().slice(0, 300);

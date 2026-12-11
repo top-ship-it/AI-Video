@@ -571,3 +571,9 @@ html.gl-glass .card, html.gl-glass .side { will-change: auto; }
 .quick { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; align-items: start; }
 .quick-video .reel-video { height: min(620px, calc(100vh - 200px)); }
 @media (max-width: 860px) { .quick { grid-template-columns: 1fr; } }
+.card-remove { position: absolute; top: 8px; left: 8px; z-index: 3; width: 30px; height: 30px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.35); background: rgba(0, 0, 0, 0.5); color: #fff; display: grid; place-items: center; cursor: pointer; opacity: 0; transition: opacity 0.2s, background 0.2s; }
+.card-remove svg { width: 15px; height: 15px; }
+.reel-card:hover .card-remove, .card-remove:focus-visible { opacity: 1; }
+.card-remove:hover { background: rgba(220, 38, 38, 0.85); }
+@media (hover: none) { .card-remove { opacity: 0.85; } }
+.side { overflow-y: auto; }

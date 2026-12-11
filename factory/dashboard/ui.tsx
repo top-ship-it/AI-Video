@@ -135,7 +135,7 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
 const STATUS: Record<string, [string, string]> = {
   ready: ['Ready to review', 'acc'], approved: ['Approved', 'ok'], posted: ['Posted', 'info'], rejected: ['Rejected', 'bad'],
   'changes-requested': ['Changes requested', 'warn'], 'needs-voice': ['Needs voice', 'warn'], uploading: ['Uploading clips', 'info'], 'clips-uploaded': ['Clips uploaded', 'info'], 'needs-edit': ['Claude is editing', 'info'], 'voice-received': ['Voice received', 'info'],
-  rendering: ['Rendering', 'info'], draft: ['Draft', 'plain'], queued: ['Queued', 'plain'], failed: ['Failed', 'bad'], done: ['Done', 'ok'],
+  rendering: ['Rendering', 'info'], draft: ['Draft', 'plain'], queued: ['Waiting to start', 'plain'], failed: ['Failed', 'bad'], done: ['Done', 'ok'],
   analysing: ['Analysing', 'info'], 'needs-script': ['Writing script', 'info'], invalid: ['Needs fixing', 'bad'], 'stills-ready': ['Stills ready', 'info'], running: ['Running', 'info'], waiting: ['Waiting', 'warn'], 'needs-claude': ['Claude will fix', 'info'], new: ['New', 'acc'], used: ['Used', 'plain'], pinned: ['Pinned', 'warn'], off: ['Off', 'bad'], 'render-queued': ['Render queued', 'info'], 'needs-flow-prompts': ['Claude is writing Flow shots', 'info'], 'needs-qc': ['Claude is checking the clips', 'info'], 'needs-final-check': ['Factory is checking itself', 'info'], improving: ['Improving the score', 'info'], stopped: ['Stopped', 'warn'], interrupted: ['Interrupted', 'warn'],
 };
 export const statusLabel = (s: string) => STATUS[s]?.[0] ?? s;

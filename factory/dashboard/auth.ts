@@ -19,7 +19,9 @@ const write = (d: AuthDoc) => { fs.writeFileSync(AUTH_FILE + '.tmp', JSON.string
 const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 const newRecovery = () => Array.from({ length: 4 }, () => crypto.randomBytes(3).toString('hex').toUpperCase()).join('-'); // e.g. 3F9A1C-…
 
-export const isSetUp = () => !!read()?.passwordHash;
+// a password file that exists but can't be read (half-written, damaged) still counts as set up: otherwise anyone on this
+// PC could open the "choose a password" screen. Recover with factory/dashboard/reset-password.ts.
+export const isSetUp = () => !!read()?.passwordHash || fs.existsSync(AUTH_FILE);
 
 // ---- brute-force brake: 5 wrong tries → wait 5 minutes
 const fails: number[] = [];

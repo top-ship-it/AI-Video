@@ -1,6 +1,6 @@
 // "Claude engine" page: Claude Code login check, Run now / Stop, live activity, render queue, built-in schedule.
 import React, { useEffect, useRef, useState } from 'react';
-import { api, copy, fmtDate, I, RenderProgress, Spinner, Status, useApi, useConfirm, useToast } from './ui';
+import { api, copy, fmtDate, I, refreshAll, RenderProgress, Spinner, Status, useApi, useConfirm, useToast } from './ui';
 import { Head } from './pages';
 
 /** Start / Pause / Stop for the whole factory, with its state. Used on the Overview and the Claude engine page. */
@@ -11,7 +11,7 @@ export function ControlBar() {
   if (!data) return null;
   const cur = data.current, paused = data.paused;
   const who = (data.agents ?? []).find((a: any) => a.id === (cur?.agent ?? data.agent))?.short ?? 'Claude';
-  const act = async (fn: () => Promise<any>, ok: string) => { setBusy(true); try { await fn(); toast(ok); } catch (e) { toast((e as Error).message, 'err'); } setBusy(false); reload(); };
+  const act = async (fn: () => Promise<any>, ok: string) => { setBusy(true); try { await fn(); toast(ok); refreshAll(); } catch (e) { toast((e as Error).message, 'err'); } setBusy(false); reload(); };
   const state = paused ? (paused.frozen ? `Paused · render of ${paused.reel} frozen` : cur ? `Pausing after this ${who} run` : 'Paused')
     : cur ? (cur.kind === 'claude' ? `Running · ${who} is working` : `Running · rendering ${cur.reel}`) : data.enabled ? 'Idle · waiting for the next run' : 'Automation off';
   const cls = paused ? 'warn' : cur ? 'ok' : data.enabled ? 'info' : 'bad';
@@ -93,7 +93,7 @@ export function Engine() {
         right={<ControlBar />} />
       <AgentPicker data={data} reload={reload} busy={!!cur} />
       <div className="grid g3">
-        {agentId !== 'claude' ? <AgentCard a={agent} data={data} reload={reload} busy={!!cur} /> :
+        {agentId !== 'claude' ? <AgentCard key={agent.id} a={agent} data={data} reload={reload} busy={!!cur} /> :
         <div className="card">
           <h3><I.shield /> Claude Code</h3>
           <div className="seg" style={{ marginBottom: 12 }}>
@@ -114,7 +114,7 @@ export function Engine() {
             {c.usesApiKey && <div className="note warn">Claude Code is using an API key. Log out and log in with your Claude account, so it runs on your plan.</div>}
             {(c.loggedIn === false || c.usesApiKey || data.login?.status !== 'idle') && <LoginBox login={data.login ?? { status: 'idle' }} reload={reload} />}
             <div className="row">
-              <button className="btn sm ghost" onClick={() => api('/engine?refresh').then(reload)}><I.refresh /> Check again</button>
+              <button className="btn sm ghost" onClick={() => api('/engine?refresh').then(reload).catch((e) => toast((e as Error).message, 'err'))}><I.refresh /> Check again</button>
               {c.loggedIn && <button className="btn sm ghost" disabled={!!cur} onClick={async () => { if (await confirm({ title: 'Log out of Claude?', text: 'The factory stops working until you log in again.', ok: 'Log out', danger: true })) act(() => api('/engine/logout', { body: {} }), 'Logged out'); }}>Log out</button>}
             </div>
           </div>}
@@ -260,7 +260,7 @@ function AgentCard({ a, data, reload, busy }: { a: any; data: any; reload: () =>
           </div>
         </label>
         <div className="row">
-          <button className="btn sm ghost" onClick={() => api('/engine?refresh').then(reload)}><I.refresh /> Check again</button>
+          <button className="btn sm ghost" onClick={() => api('/engine?refresh').then(reload).catch((e) => toast((e as Error).message, 'err'))}><I.refresh /> Check again</button>
           {st.loggedIn && !keyMode && <button className="btn sm ghost" disabled={busy || working} onClick={async () => { if (await confirm({ title: `Sign out of ${a.short}?`, text: 'The factory stops working until you sign in again.', ok: 'Sign out', danger: true })) call('/engine/agent-logout', { agent: a.id }, 'Signed out'); }}>Sign out</button>}
         </div>
       </div>}

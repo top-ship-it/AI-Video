@@ -39,7 +39,12 @@ const LABEL = { analyze: "Look at the clips", qc: "Clip check (Claude)", edit: "
 
 // ------------------------------------------------------------------ small helpers
 const readJson = (p, fb) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return fb; } };
-const writeJson = (p, d) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p + ".tmp", JSON.stringify(d, null, 2) + "\n"); fs.renameSync(p + ".tmp", p); };
+const writeJson = (p, d) => {
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  const tmp = `${p}.${process.pid}-${Math.random().toString(36).slice(2, 8)}.tmp`; // own name: the dashboard writes the same files
+  fs.writeFileSync(tmp, JSON.stringify(d, null, 2) + "\n");
+  try { fs.renameSync(tmp, p); } catch (e) { try { fs.unlinkSync(tmp); } catch {} throw e; }
+};
 const now = () => new Date().toISOString();
 const today = () => new Date().toLocaleDateString("en-CA"); // local date (India), YYYY-MM-DD
 const slug = (s) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || `reel-${Date.now().toString(36)}`; // e.g. an all-Gujarati title
@@ -47,6 +52,7 @@ const slug = (s) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-"
 const bare = (s) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(`--${n}`);
+let APPROVED_RERUN = false; // set by continue: an approved reel's data is rebuilt before its render (no score gate then)
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
 const settings = () => readJson(F("settings.json"), {});
 /** Reel score rules (settings.json "scorecard"): target 5 = every hook / body / close rule met before the render. */
@@ -94,9 +100,18 @@ function log(id, msg) {
   console.log(line);
   if (id) fs.appendFileSync(path.join(reelDir(id), "run.log"), line + "\n");
 }
+/** meta.json, read safely: a file that exists but can't be read right now (Windows locks it for a moment while the
+ *  dashboard replaces it) is read again, never treated as empty — that would wipe the title, recipe and history. */
+function readMetaSafe(p, id) {
+  if (!fs.existsSync(p)) return { id };
+  for (let k = 0; k < 8; k++) {
+    try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60); }
+  }
+  throw new Error(`could not read ${path.relative(ROOT, p)}: not saving over it`);
+}
 function setMeta(id, patch, note) {
   const p = path.join(reelDir(id), "meta.json");
-  const m = readJson(p, { id });
+  const m = readMetaSafe(p, id);
   Object.assign(m, patch);
   // a reel that moved on is no longer failed: drop the old error (it stays in statusHistory and the run files)
   if (patch.status && !["failed", "interrupted", "invalid"].includes(patch.status) && !("error" in patch)) delete m.error;
@@ -193,8 +208,10 @@ function recover() {
   }
   const recovered = [];
   for (const d of fs.readdirSync(F("reels")).filter((x) => !x.startsWith("_"))) {
-    if (readJson(path.join(reelDir(d), "meta.json"), {}).status !== "rendering") continue;
-    setMeta(d, { status: "stills-ready", stage: "render" }, "The render was interrupted (crash, power cut or closed laptop): it will be rendered again");
+    const m0 = readJson(path.join(reelDir(d), "meta.json"), {});
+    if (m0.status !== "rendering") continue;
+    const wasQueued = (m0.statusHistory ?? []).slice(-4).some((h) => h.status === "render-queued");
+    setMeta(d, { status: wasQueued ? "render-queued" : "stills-ready", stage: "render" }, "The render was interrupted (crash, power cut or closed laptop): it will be rendered again");
     try { fs.rmSync(path.join(reelDir(d), "master.new.mp4"), { force: true }); } catch {}
     recovered.push(d);
   }
@@ -654,7 +671,7 @@ const STAGE_FN = {
     const r = await run(id, "node", ["scripts/align.mjs", path.join("factory", "reels", id, "script.md")]);
     if (r.code !== 0) {
       const last = r.out.trim().split("\n").pop();
-      if (/quota|credit|402|insufficient|limit/i.test(r.out)) throw new Error(`not enough ElevenLabs credits for word timing${el ? ` (${el.left} left)` : ""}: wait for the monthly reset or upgrade the plan`);
+      if (/quota|credit|\b402\b|insufficient|character limit|limit exceeded/i.test(r.out)) throw new Error(`not enough ElevenLabs credits for word timing${el ? ` (${el.left} left)` : ""}: wait for the monthly reset or upgrade the plan`);
       throw new Error(`forced alignment failed: ${last}`);
     }
     return { note: r.out.trim().split("\n").pop() };
@@ -694,7 +711,7 @@ const STAGE_FN = {
       const rounds = readJson(path.join(reelDir(id), "meta.json"), {}).scoreRounds ?? 0;
       setMeta(id, { predicted: { overall: pred.overall, label: pred.label, sections: pred.sections.map((x) => ({ name: x.name, score: x.score })), issues: pred.issues, at: now() } });
       log(id, `predicted score ${pred.overall}/5 (${pred.sections.map((x) => `${x.name} ${x.score}`).join(", ")})${pred.issues.length ? `: ${pred.issues.map((x) => x.text).join("; ")}` : ""}`);
-      if (cfg.enforce && fixable.length && pred.overall < cfg.target) {
+      if (cfg.enforce && fixable.length && pred.overall < cfg.target && !APPROVED_RERUN) {
         if (rounds < cfg.maxRounds) {
           const problems = fixable.map((x) => `${x.section}: ${x.text} → ${x.fix}${x.needsVoice ? " (changes the voice)" : ""}`);
           setMeta(id, { status: "invalid", stage: "data", problems, scoreRounds: rounds + 1 }, `predicted score ${pred.overall}/5, target ${cfg.target}: ${problems[0]}`);
@@ -896,6 +913,9 @@ async function cmdContinue(id) {
   const atCheck = STAGES[i] === "check" && meta.status === "needs-final-check" && !flag("pause-after-stills")
     && mtime(path.join(reelDir(id), "edit.json")) <= mtime(path.join(reelDir(id), "master.mp4"));
   if (i > STAGES.indexOf("validate") && !flag("skip-validate") && !approvedRender && !atCheck) i = STAGES.indexOf("validate");
+  // the motion engine keeps ONE reel's spec, word timings and music in motion-as-code/: if another reel was prepared after
+  // this one was approved, rendering now would show that reel. Data + mix run again first (no voice, no credits used).
+  if (approvedRender && meta.kind !== "clips" && STAGES.includes("data")) { i = STAGES.indexOf("data"); APPROVED_RERUN = true; }
   startProgress(id, STAGES);
   STAGES.slice(0, i).forEach((s) => step(s, "done"));
   log(id, `=== continue ${id} from "${STAGES[i]}" ===`);
@@ -1560,7 +1580,7 @@ function validateClips(id) {
   });
   const shotSecs = secs; // the footage before the logo card: the voice has to end inside it
   secs += e.outro === false ? 0 : +(e.outroSeconds ?? 3.2);
-  const [lo, hi] = e.length ?? [8, 75];
+  const [lo, hi] = Array.isArray(e.length) && e.length.length === 2 ? e.length : [8, 75];
   if (secs < Math.min(lo, 8)) errors.push(`the edit is only ${secs.toFixed(1)} s long`);
   if (secs > 90) errors.push(`the edit is ${secs.toFixed(0)} s long: reels this long lose viewers, keep it under 60 s`);
   // the owner wants reels of 30 s or more (2026-12-09): a 30 s+ request may not come out short
@@ -1773,7 +1793,7 @@ ${tracks.map((t) => `- \`${t.file}\`: "${t.title}"${t.genre ? ` (${t.genre})` : 
 function cmdFlowPlan() {
   const topics = readJson(F("topics", "topics.json"), { topics: [] }).topics;
   const used = new Set(fs.readdirSync(F("reels")).flatMap((d) => [readJson(path.join(reelDir(d), "recipe.json"), {}).topic, readJson(path.join(reelDir(d), "meta.json"), {}).request?.topic]).filter(Boolean));
-  const hasRec = (t) => !!(t?.voiceover?.audio && t.voiceover.useAudio !== false && fs.existsSync(path.join(ROOT, t.voiceover.audio)));
+  const hasRec = (t) => !!(t?.voiceover?.audio && t.voiceover.script && t.voiceover.useAudio !== false && fs.existsSync(path.join(ROOT, t.voiceover.audio)) && fs.existsSync(path.join(ROOT, t.voiceover.script)));
   // the owner's recordings one by one (owner, 5 Dec 2026), in season, following the topic mix: a buyer topic after
   // any story / child reel (variety.mjs nextGroupRule), otherwise the next recording in order
   const cands = topics.filter((t) => hasRec(t) && inSeason(t) && t.status !== "off" && t.status !== "used" && !used.has(t.id));
@@ -1784,8 +1804,9 @@ function cmdFlowPlan() {
   const text = rec ? fs.readFileSync(path.join(ROOT, rec.script), "utf8").trim() : `${topic.title}. ${topic.angle ?? ""}`;
   let seconds = 25;
   if (rec) { const r = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path.join(ROOT, rec.audio)], { encoding: "utf8" }); seconds = +r.stdout.trim() || 30; }
-  let id = `${today()}-flow-${slug(topic.id)}`.slice(0, 60);
-  for (let k = 2; fs.existsSync(reelDir(id)); k++) id = `${today()}-flow-${slug(topic.id)}-${k}`.slice(0, 64);
+  const fbase = `${today()}-flow-${slug(topic.id)}`.slice(0, 60);
+  let id = fbase;
+  for (let k = 2; fs.existsSync(reelDir(id)); k++) id = `${fbase}-${k}`; // cut first, then number: the number always shows
   const dir = reelDir(id);
   fs.mkdirSync(path.join(dir, "clips"), { recursive: true });
   const title = `${topic.title.replace(/\s*\(Gujarati\)\s*$/, "")} (Flow)`;
@@ -1919,13 +1940,14 @@ function cmdFlowInbox(id) {
 function cmdClipsNew() {
   const from = opt("from"), title = opt("title", "Clip edit");
   if (from && !fs.existsSync(from)) throw new Error(`no folder ${from}`);
-  let id = `${today()}-clips-${slug(title)}`.slice(0, 60);
-  for (let k = 2; fs.existsSync(reelDir(id)); k++) id = `${today()}-clips-${slug(title)}-${k}`.slice(0, 64);
+  const cbase = `${today()}-clips-${slug(title)}`.slice(0, 60);
+  let id = cbase;
+  for (let k = 2; fs.existsSync(reelDir(id)); k++) id = `${cbase}-${k}`; // cut first, then number: the number always shows
   const cdir = path.join(reelDir(id), "clips");
   fs.mkdirSync(cdir, { recursive: true });
   let n = 0;
   if (from) for (const f of fs.readdirSync(from).filter((x) => VIDEO_RE.test(x)).sort()) fs.copyFileSync(path.join(from, f), path.join(cdir, `${String(++n).padStart(2, "0")}-${f.replace(/[^\w.-]+/g, "_")}`));
-  const len = String(opt("length", "15-30")).split("-").map(Number);
+  const len = String(opt("length", "45-60")).split("-").map(Number).filter((x) => Number.isFinite(x) && x > 0);
   setMeta(id, { id, kind: "clips", title, createdAt: now(), stage: "analyze", status: from ? "clips-uploaded" : "uploading",
     request: { note: opt("note", ""), mode: opt("mode", "music"), length: len.length === 2 ? len : [45, 60], ...(opt("music") ? { music: opt("music") } : {}), ...(opt("captions") ? { captions: opt("captions") } : {}) } }, from ? `${n} clips` : "waiting for uploads");
   return { reel: id, status: from ? "clips-uploaded" : "uploading", clips: n };
@@ -2332,7 +2354,9 @@ async function cmdQueue() {
     const p = F("queue", f), job = readJson(p, {});
     if (job.status && job.status !== "queued") continue;
     if (job.type === "reel") {
-      const res = cmdNewWith(job);
+      let res;
+      try { res = cmdNewWith(job); }
+      catch (e) { writeJson(p, { ...job, status: "failed", error: String(e.message ?? e).slice(0, 300), failedAt: now() }); throw e; }
       writeJson(p, { ...job, status: "needs-script", reel: res.reel, startedAt: now() });
       return { job: f, ...res };
     }
@@ -2513,7 +2537,7 @@ async function cmdStylePreview(sid) {
 }
 function cmdNewWith(job) {
   if (job.topic) args.push("--topic", job.topic);
-  if (job.style) args.push("--style", JSON.stringify(job.style));
+  if (job.style) args.push("--style", JSON.stringify(typeof job.style === "string" ? { style: job.style } : job.style));
   return cmdNew();
 }
 
@@ -2676,7 +2700,9 @@ try {
     if (!id || !fs.existsSync(reelDir(id))) throw new Error(`no reel "${id}" in factory/reels`);
     const m = readJson(path.join(reelDir(id), "meta.json"), {});
     if (["approved", "posted"].includes(m.status)) throw new Error(`reel "${id}" is ${m.status}: the owner decided, it is not re-made`);
-    setMeta(id, { status: "improving", stage: "validate", improveRounds: (m.improveRounds ?? 0) + 1, scoreRounds: 0 }, `improving the score (${m.creedom?.overall ?? m.scorecard?.overall ?? "?"}/5)`);
+    if (!["ready", "failed", "invalid"].includes(m.status)) throw new Error(`reel "${id}" is ${m.status}: only a finished (ready) or stopped reel is improved`);
+    // Creedom scored the old video: it is kept as creedomBefore, so it doesn't ask for more rounds after the new render
+    setMeta(id, { status: "improving", stage: "validate", improveRounds: (m.improveRounds ?? 0) + 1, scoreRounds: 0, ...(m.creedom ? { creedom: null, creedomBefore: m.creedom } : {}) }, `improving the score (${m.creedom?.overall ?? m.scorecard?.overall ?? "?"}/5)`);
     out = { reel: id, status: "improving", next: `node factory/run.mjs continue ${id} --pause-after-stills` };
   }
   else if (cmd === "creedom") { // record Creedom's analysis of this reel: factory/reels/<id>/creedom.json (the get_artifact result)
@@ -2706,7 +2732,7 @@ try {
     const vc = vo ? null : chooseVoice(`preview:${t.id}`, language);
     console.log(brief("preview", { ...sug, topic: t.id, topicTitle: t.title, angle: t.angle, category: t.category, hook: t.hook, language, ...(vo ? { voiceover: vo } : {}), ...(vc ? { voice: { id: vc.id, name: vc.name, model: vc.model } } : {}) }, t)); process.exit(0);
   }
-  else if (cmd === "clip-brief") { fs.writeFileSync(path.join(reelDir(id ?? ""), "brief.md"), clipBrief(id)); out = { reel: id, brief: `factory/reels/${id}/brief.md` }; }
+  else if (cmd === "clip-brief") { if (!id || !fs.existsSync(reelDir(id))) throw new Error("usage: clip-brief <reel id>"); fs.writeFileSync(path.join(reelDir(id ?? ""), "brief.md"), clipBrief(id)); out = { reel: id, brief: `factory/reels/${id}/brief.md` }; }
   else if (cmd === "style-sound") out = cmdStyleSound(id);
   else if (cmd === "cleanup") out = cmdCleanup();
   else if (cmd === "research") out = cmdResearch();

@@ -386,11 +386,12 @@ export async function make(id, opts = {}) {
         }
           // wait for the takes; failed ones are retried in place
           const t0 = Date.now();
-          let retries = 0, lastRetry = 0;
+          let retries = 0, lastRetry = 0, last = { ready: 0, making: 0 };
           const states = async () => { const n = await newTileCount(page, before), st = []; for (let i = 0; i < n; i++) st.push(await tileState(tiles(page).nth(i))); return st; };
           for (;;) {
             const st = await states();
             const ready = st.filter((x) => x === "ready").length, making = st.filter((x) => x === "making").length, failed = st.filter((x) => x === "failed").length;
+            last = { ready, making };
             save({ note: `shot ${s.n}: waiting for Flow (${Math.round((Date.now() - t0) / 1000)} s, ${ready} take${ready === 1 ? "" : "s"} ready, ${cfg.takes} wanted${failed ? `, ${failed} failed` : ""}${retries ? `, ${retries} retried` : ""})` });
             if (ready >= cfg.takes) break;
             if (failed && retries < (cfg.takeRetries ?? 3) && Date.now() - lastRetry > 20000) {
@@ -430,6 +431,9 @@ export async function make(id, opts = {}) {
             const out = path.join(cdir, takeName(cdir, s.n, title || `flow-${i}.mp4`));
             fs.renameSync(tmp, out); files.push(path.basename(out));
           }
+          // takes still being made, or made but not downloaded: they are paid for. Sending the shot again would pay twice,
+          // so the robot stops here and keeps the shot pending; the next robot run collects them.
+          if (!files.length && (last.making > 0 || last.ready > 0)) throw new OwnerNeeded(`shot ${s.n}: Flow is still making the takes (or they would not download) after ${cfg.waitMinutes} minutes. Not sending it again (that would pay twice): start the robot again later and it collects them.`);
           if (!files.length) throw new Error(`shot ${s.n}: no take came back from Flow (all failed or ${cfg.waitMinutes} minutes passed)`);
         } catch (e) {
           if (e instanceof OwnerNeeded || /credit cap|over this reel/.test(e.message) || attempt >= (cfg.shotAttempts ?? 3)) throw e;

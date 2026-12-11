@@ -2,13 +2,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ControlBar } from './engine-page';
 import { uploadMusic } from './music-page';
-import { api, copy, Empty, Field, fmtDate, I, media, Modal, RenderProgress, setReelStatus, Spinner, Status, statusLabel, Toggle, useApi, useConfirm, useToast } from './ui';
+import { api, copy, Empty, Field, fmtDate, I, media, Modal, refreshAll, RenderProgress, setReelStatus, Spinner, Status, statusLabel, Toggle, useApi, useConfirm, useToast } from './ui';
 
 export type Go = (route: string) => void;
 
 /** Run an API action; show `ok` when it worked and the error message when it failed (never fail silently). */
 async function attempt(toast: (t: string, k?: any) => void, fn: () => Promise<unknown>, ok?: string) {
-  try { await fn(); if (ok) toast(ok); return true; } catch (e) { toast((e as Error).message, 'err'); return false; }
+  try { await fn(); if (ok) toast(ok); refreshAll(); return true; } catch (e) { toast((e as Error).message, 'err'); return false; }
 }
 /** Only the parts of `b` that differ from `a` (so a page saves just what it changed). */
 function changes(a: any, b: any): any {
@@ -23,10 +23,10 @@ function changes(a: any, b: any): any {
 
 // ================================================================== OVERVIEW
 export function Overview({ go }: { go: Go }) {
-  const { data, reload } = useApi<any>('/overview', 15000);
+  const { data, reload, error } = useApi<any>('/overview', 15000);
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  if (!data) return <Loading />;
+  if (!data) return <Loading error={error} />;
   const s = data.settings ?? {};
   const el = data.eleven ?? {};
   const latest = data.latest;
@@ -35,9 +35,9 @@ export function Overview({ go }: { go: Go }) {
     setBusy(true);
     try {
       await api('/queue', { body: {} });
-      try { await api('/engine/run', { body: {} }); toast('Claude started making the reel. Follow it on the AI engine page.'); }
-      catch { toast('Added to the queue. It is made on the next scheduled run (log in to Claude Code to start it right away).'); }
-      reload();
+      try { await api('/engine/run', { body: {} }); toast('The AI started making the reel. Follow it on the AI engine page.'); }
+      catch (e) { toast(`Added to the to-do list. It is made on the next run: ${(e as Error).message}`, 'info'); }
+      reload(); refreshAll();
     } catch (e) { toast((e as Error).message, 'err'); }
     setBusy(false);
   };
@@ -59,7 +59,7 @@ export function Overview({ go }: { go: Go }) {
       </div>}
       <div className="grid g4">
         <Kpi v={data.counts.reels} l="Reels made" ico={<I.film />} onClick={() => go('reels')} />
-        <Kpi v={data.counts.approved} l="Approved / posted" ico={<I.check />} onClick={() => go('reels/approved')} />
+        <Kpi v={data.counts.approved} l="Approved / posted" ico={<I.check />} onClick={() => go(data.counts.approved > 0 && data.reelsApprovedOnly === 0 ? 'reels/posted' : 'reels/approved')} />
         <Kpi v={data.counts.waiting} l="Waiting for you" ico={<I.inbox />} onClick={() => go('reels/review')} />
         <Kpi v={data.counts.topicsNew} l="Fresh topics left" ico={<I.list />} onClick={() => go('topics')} />
       </div>
@@ -111,11 +111,11 @@ export function Overview({ go }: { go: Go }) {
         </div>
         <Disk />
         <div className="card span2">
-          <h3><I.list /> Queue <small>{data.queue.length} waiting</small></h3>
+          <h3><I.list /> Factory to-do list <small>{data.queue.length ? `${data.queue.length} job${data.queue.length === 1 ? '' : 's'} waiting` : 'nothing waiting'}</small></h3>
           {data.engineCurrent?.kind === 'render' && <div style={{ marginBottom: 12 }}><RenderProgress p={data.engineCurrent.progress} title={`Rendering “${data.engineCurrent.reel}”`} paused={!!data.paused?.frozen} /></div>}
           {data.current && !(data.engineCurrent?.kind === 'render') && <RunSteps run={data.current} />}
           {data.queue.length ? (
-            <div className="stack">{data.queue.map((q: any, i: number) => <div key={i} className="row between"><span><b>{jobLabel(q)}</b> <span className="muted">· {fmtDate(q.requestedAt)}</span></span><Status s={q.status} /></div>)}</div>
+            <div className="stack">{data.queue.map((q: any, i: number) => <div key={i} className="row between"><span>{q.reel ? <a href={`#/reel/${q.reel}`}><b>{jobLabel(q)}</b></a> : <b>{jobLabel(q)}</b>} <span className="muted">· asked {fmtDate(q.requestedAt)}</span></span><Status s={q.status} /></div>)}</div>
           ) : !data.current && <p className="muted" style={{ margin: 0 }}>Nothing waiting. The factory runs on schedule, or press “Make a reel now”.</p>}
         </div>
       </div>
@@ -151,7 +151,16 @@ function Disk() {
   );
 }
 const freqLabel = (f?: string) => ({ daily: 'Every day', 'every-2-days': 'Every 2nd day', 'every-3-days': 'Every 3rd day', weekly: 'Once a week' } as any)[f ?? ''] ?? f ?? '—';
-const jobLabel = (q: any) => q.type === 'reel' ? `New reel${q.topic ? `: ${q.topic}` : ''}` : q.type === 'fix' ? `Fix: ${q.reel}` : q.type === 'continue' ? `Continue after voice: ${q.reel}` : q.type === 'style-clone' ? `Style Clone: ${q.style}` : q.type;
+/** A queue job in plain words: what the factory will do, and for which reel (its title, not the folder id). */
+const jobLabel = (q: any) => {
+  const reel = q.reelTitle ? `“${q.reelTitle}”` : q.reel;
+  return q.type === 'reel' ? `Make a new reel${q.topic ? ` about ${q.topic}` : ''}`
+    : q.type === 'fix' ? `Make your changes to ${reel}`
+    : q.type === 'continue' ? `Finish ${reel} with your voice`
+    : q.type === 'style-clone' ? `Learn the style “${q.style}”`
+    : q.type === 'research' ? `Find new topics${q.query ? `: ${q.query}` : ''}`
+    : q.type;
+};
 
 function RunSteps({ run }: { run: any }) {
   return (
@@ -223,9 +232,9 @@ function DecisionButtons({ r, onDone, compact }: { r: any; onDone?: () => void; 
     <>
       <div className="row">
         <button className={`btn ok${sm}`} disabled={!r.files?.instagram || r.status === 'approved' || BUSY.includes(r.status)} title={!r.files?.instagram ? 'No finished video yet' : r.status === 'approved' ? 'Already approved' : ''} onClick={() => set('approved')}><I.check /> {r.status === 'approved' ? 'Approved' : 'Approve'}</button>
-        <button className={`btn${sm}`} onClick={() => setAsk(true)}><I.edit /> Request changes</button>
-        <button className={`btn${sm}`} disabled={!r.files?.instagram || r.status === 'posted'} onClick={async () => { if (await confirm({ title: 'Mark as posted?', text: 'Do this after you have uploaded it to Instagram yourself.', ok: 'Mark as posted' })) set('posted', 'Posted manually'); }}><I.upload /> {r.status === 'posted' ? 'Posted' : 'Mark as posted'}</button>
-        <button className={`btn danger${sm}`} disabled={r.status === 'rejected'} onClick={async () => { if (await confirm({ title: 'Reject this reel?', text: 'It will not be posted. The factory moves on to new reels.', ok: 'Reject', danger: true })) set('rejected'); }}><I.x /> Reject</button>
+        <button className={`btn${sm}`} disabled={BUSY.includes(r.status) || r.status === 'changes-requested'} title={BUSY.includes(r.status) ? 'The factory is working on this reel right now' : r.status === 'changes-requested' ? 'Your changes are already with the factory' : ''} onClick={() => setAsk(true)}><I.edit /> Request changes</button>
+        <button className={`btn${sm}`} disabled={!r.files?.instagram || r.status === 'posted' || !['approved', 'ready'].includes(r.status)} title={!['approved', 'ready', 'posted'].includes(r.status) ? 'Approve it first' : ''} onClick={async () => { if (await confirm({ title: 'Mark as posted?', text: 'Do this after you have uploaded it to Instagram yourself.', ok: 'Mark as posted' })) set('posted', 'Posted manually'); }}><I.upload /> {r.status === 'posted' ? 'Posted' : 'Mark as posted'}</button>
+        <button className={`btn danger${sm}`} disabled={r.status === 'rejected' || ['rendering', 'render-queued', 'needs-final-check'].includes(r.status)} onClick={async () => { if (await confirm({ title: 'Reject this reel?', text: 'It will not be posted. The factory moves on to new reels.', ok: 'Reject', danger: true })) set('rejected'); }}><I.x /> Reject</button>
       </div>
       {ask && (
         <Modal title="What should change?" onClose={() => setAsk(false)} footer={<><button className="btn ghost" onClick={() => setAsk(false)}>Cancel</button><button className="btn primary" disabled={!note.trim()} onClick={() => set('changes-requested', note.trim())}>Send to the factory</button></>}>
@@ -236,6 +245,16 @@ function DecisionButtons({ r, onDone, compact }: { r: any; onDone?: () => void; 
       )}
     </>
   );
+}
+/** Remove a reel: it moves to "Removed" (Library tab), where Restore puts it back. Nothing is deleted. */
+async function removeReel(r: any, toast: (t: string, k?: any) => void, confirm: ReturnType<typeof useConfirm>) {
+  if (!(await confirm({ title: `Remove “${r.title}”?`, text: 'It leaves your lists and the factory stops working on it. Nothing is deleted: it goes to Reels → Removed, where you can restore it.', ok: 'Remove', danger: true }))) return false;
+  try { await api(`/reels/${r.id}`, { method: 'DELETE' }); toast('Removed. Find it under Reels → Removed to restore it.'); refreshAll(); return true; }
+  catch (e) { toast((e as Error).message, 'err'); return false; }
+}
+function RemoveButton({ r, onRemoved, sm }: { r: any; onRemoved?: () => void; sm?: boolean }) {
+  const toast = useToast(); const confirm = useConfirm();
+  return <button className={`btn ghost${sm ? ' sm' : ''}`} title="Move this reel to Removed (can be restored)" onClick={async () => { if (await removeReel(r, toast, confirm)) onRemoved?.(); }}><I.trash /> Remove</button>;
 }
 function Downloads({ r }: { r: any }) {
   if (!r.files?.instagram && !r.files?.youtube && !r.files?.master) return null;
@@ -250,12 +269,12 @@ function Downloads({ r }: { r: any }) {
 const scoreOf = (r: any) => (typeof r.scorecard?.overall === 'number' ? r.scorecard.overall : typeof r.predicted?.overall === 'number' ? r.predicted.overall : null);
 
 export function ReelPage({ id, go }: { id: string; go: Go }) {
-  const { data: r, reload } = useApi<any>(`/reels/${id}`, 5000); // refresh: render progress and status change while you watch
+  const { data: r, reload, error } = useApi<any>(`/reels/${id}`, 5000); // refresh: render progress and status change while you watch
   const { data: all } = useApi<any[]>('/reels', 30000);
   const toast = useToast();
   const [still, setStill] = useState<number | null>(null);
   const [tab, setTab] = useState<string | null>(null);
-  if (!r) return <Loading />;
+  if (!r) return <Loading error={error} back={() => go('reels')} />;
   const caption = reelCaption(r);
   // older / newer reel, so the owner can review one after another without going back to the list
   const ids = (all ?? []).map((x) => x.id), at = ids.indexOf(id);
@@ -287,8 +306,8 @@ export function ReelPage({ id, go }: { id: string; go: Go }) {
         <div className="stack" style={{ gap: 18, minWidth: 0 }}>
           {/* things that need the owner (or show the factory working) come first */}
           {r.flow && r.status === 'needs-flow-prompts' && <div className="card"><h3><I.film /> Claude is writing the Flow shots</h3><p className="dim" style={{ fontSize: 13, margin: 0 }}>One concept, one family, one shot per line of your voice, so Flow shows exactly the story ({(r.flow?.lines ?? []).length} voice lines). The prompts appear here when they are ready.</p></div>}
-          {r.flow && r.status === 'uploading' && <FlowStep r={r} onDone={reload} />}
-          {r.status === 'needs-voice' && <VoiceStep r={r} onDone={reload} />}
+          {r.flow && r.status === 'uploading' && <FlowStep r={r} onDone={() => { reload(); refreshAll(); }} />}
+          {r.status === 'needs-voice' && <VoiceStep r={r} onDone={() => { reload(); refreshAll(); }} />}
           {['rendering', 'render-queued'].includes(r.status) && <ReelRender id={id} r={r} />}
           {(['failed', 'invalid'].includes(r.status) && (r.error || r.problems?.length)) && <div className="card" style={{ borderColor: 'rgba(248,113,113,0.45)' }}>
             <h3><I.x /> {r.status === 'failed' ? `Failed at “${r.stage ?? '?'}”` : 'Needs fixing'}</h3>
@@ -309,6 +328,7 @@ export function ReelPage({ id, go }: { id: string; go: Go }) {
               <Downloads r={r} />
               {caption && <button className="btn sm" onClick={() => copy(caption, toast, 'Caption copied')}><I.copy /> Copy caption</button>}
               <button className="btn sm" disabled={!r.voiceText} onClick={() => copy(r.voiceText, toast, 'Script copied')}><I.copy /> Copy script</button>
+              <span style={{ marginLeft: 'auto' }}><RemoveButton r={r} sm onRemoved={() => go('reels')} /></span>
             </div>
           </div>
           <div className="card">
@@ -401,6 +421,19 @@ export const LIB_TABS: { id: string; label: string; hint: string; match: (s: str
   { id: 'fix', label: 'Needs fixing', hint: 'Stopped with a problem: Claude repairs these in the next run', match: (s) => NEEDS_FIX.includes(s) },
   { id: 'rejected', label: 'Rejected', hint: 'Not posted', match: (s) => s === 'rejected' },
 ];
+/** Reels moved to factory/reels/_removed: shown with Restore. */
+function RemovedReels() {
+  const { data, reload } = useApi<any[]>('/reels-removed');
+  const toast = useToast();
+  if (!data) return <Loading />;
+  const restore = async (x: any) => { if (await attempt(toast, () => api(`/reels-removed/${x.id}/restore`, { body: {} }), `Restored “${x.title}”`)) { reload(); refreshAll(); } };
+  return data.length ? <div className="reel-grid">{data.map((x) => (
+    <div key={x.id} className="card reel-card" style={{ cursor: 'default' }}>
+      <div className="phone" style={{ opacity: 0.6 }}>{x.poster ? <img src={media(x.poster)} alt="" loading="lazy" /> : <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}><I.film style={{ width: 40, height: 40 }} /></div>}</div>
+      <div className="t">{x.title}</div><div className="d">{x.removedAt ? `removed ${fmtDate(x.removedAt)}` : 'removed'}</div>
+      <button className="btn sm" style={{ margin: '8px 4px 2px' }} onClick={() => restore(x)}><I.refresh /> Restore</button>
+    </div>))}</div> : <div className="card"><Empty title="Nothing removed" text="Reels you remove land here, and you can restore them." /></div>;
+}
 export function Library({ go, tab }: { go: Go; tab?: string }) {
   const { data } = useApi<any[]>('/reels', 30000);
   const [status, setStatusF] = useState('all');
@@ -414,14 +447,16 @@ export function Library({ go, tab }: { go: Go; tab?: string }) {
   const playing = play ? data.find((r) => r.id === play) : null;
   return (
     <>
-      <Head title="All reels" sub="Everything the factory has made, newest first. Press ▶ to watch a reel and decide without opening it." right={<div className="row" style={{ gap: 8 }}>
+      <Head title={tab === 'removed' ? 'Removed reels' : t.id === 'all' ? 'All reels' : t.label} sub={`${tab === 'removed' ? 'Reels you removed. Restore puts them back.' : t.id === 'all' ? 'Everything the factory has made, newest first.' : t.hint + '.'} Press ▶ to watch a reel and decide without opening it.`} right={<div className="row" style={{ gap: 8 }}>
         <FlowReelButton go={go} />
         <ClipEditButton go={go} />
       </div>} />
-      <div className="tabs lib-tabs" role="tablist">{LIB_TABS.map((x) => {
+      <div className="tabs lib-tabs" role="tablist">{[...LIB_TABS, { id: 'removed', label: 'Removed', hint: 'Reels you removed: restore them from here', match: () => false }].map((x) => {
         const n = data.filter((r) => x.match(r.status)).length;
-        return <button key={x.id} role="tab" aria-selected={x.id === t.id} title={x.hint} className={`tab ${x.id === t.id ? 'on' : ''}${x.id === 'review' && n > 0 ? ' hot' : ''}`} onClick={() => { setStatusF('all'); go(x.id === 'all' ? 'reels' : `reels/${x.id}`); }}>{x.label} <span className="count">{n}</span></button>;
+        const on = tab === 'removed' ? x.id === 'removed' : x.id === t.id;
+        return <button key={x.id} role="tab" aria-selected={on} title={x.hint} className={`tab ${on ? 'on' : ''}${x.id === 'review' && n > 0 ? ' hot' : ''}`} onClick={() => { setStatusF('all'); go(x.id === 'all' ? 'reels' : `reels/${x.id}`); }}>{x.label}{x.id !== 'removed' && <span className="count">{n}</span>}</button>;
       })}</div>
+      {tab === 'removed' ? <RemovedReels /> : <>
       <div className="row" style={{ margin: '0 0 16px', gap: 8 }}>
         <div className="search"><I.search /><input className="input" placeholder="Search by title or topic…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <select className="select" style={{ width: 220 }} value={status} onChange={(e) => setStatusF(e.target.value)} title="Exact status">
@@ -434,20 +469,28 @@ export function Library({ go, tab }: { go: Go; tab?: string }) {
           <div className="phone">
             {r.files?.poster ? <img src={media(r.files.poster)} alt="" loading="lazy" /> : <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}><I.film style={{ width: 40, height: 40 }} /></div>}
             {playable(r) && <button className="play-btn" title="Play here" aria-label={`Play ${r.title}`} onClick={(e) => { e.stopPropagation(); setPlay(r.id); }}><I.play /></button>}
+            <CardRemove r={r} />
             {scoreOf(r) !== null && <span className={`chip ${scoreTone(scoreOf(r)!)} score-chip`} title={r.scorecard ? 'Reel score' : 'Predicted score'}>{scoreOf(r)}/5</span>}
             <div className="over"><Status s={r.status} /></div>
           </div>
           <div className="t">{r.title}</div><div className="d">{fmtDate(r.createdAt)}{r.durationSec ? ` · ${Math.round(r.durationSec)} s` : ''}</div>
         </div>))}</div> : <div className="card"><Empty title={data.length ? `No reels in “${t.label}”` : 'No reels yet'} text={q ? 'Try another search.' : t.hint} /></div>}
+      </>}
       {playing && <QuickPlayer r={playing} list={list.filter(playable)} go={go} onMove={setPlay} onClose={() => setPlay(null)} />}
     </>
   );
 }
+function CardRemove({ r }: { r: any }) {
+  const toast = useToast(); const confirm = useConfirm();
+  return <button className="card-remove" title="Remove (can be restored)" aria-label={`Remove ${r.title}`} onClick={(e) => { e.stopPropagation(); removeReel(r, toast, confirm); }}><I.trash /></button>;
+}
 /** Watch a reel from the list and decide right there; ← → move to the previous / next reel in the list. */
 function QuickPlayer({ r, list, go, onMove, onClose }: { r: any; list: any[]; go: Go; onMove: (id: string) => void; onClose: () => void }) {
   const toast = useToast();
-  const at = list.findIndex((x) => x.id === r.id);
-  const prev = at > 0 ? list[at - 1] : null, next = at >= 0 && at < list.length - 1 ? list[at + 1] : null;
+  // the order is fixed when the player opens: approving a reel moves it to another tab, but Next still goes on from here
+  const [order] = useState(() => list.map((x) => x.id));
+  const at = order.indexOf(r.id);
+  const prev = at > 0 ? { id: order[at - 1]! } : null, next = at >= 0 && at < order.length - 1 ? { id: order[at + 1]! } : null;
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === 'TEXTAREA' || (e.target as HTMLElement)?.tagName === 'INPUT') return;
@@ -463,7 +506,7 @@ function QuickPlayer({ r, list, go, onMove, onClose }: { r: any; list: any[]; go
         <div className="stack" style={{ gap: 12, minWidth: 0 }}>
           <div className="row"><Status s={r.status} /><span className="muted">{fmtDate(r.createdAt)}</span>{scoreOf(r) !== null && <span className={`chip ${scoreTone(scoreOf(r)!)}`}>{r.scorecard ? 'Score' : 'Predicted'} {scoreOf(r)} / 5</span>}</div>
           {r.scorecard?.verdict && <div className={`note${r.scorecard.overall < 3.3 ? ' warn' : ''}`} style={{ fontSize: 13 }}>{r.scorecard.verdict}</div>}
-          <DecisionButtons r={r} compact />
+          <DecisionButtons r={r} compact onDone={() => { if (next) onMove(next.id); }} />
           <div className="row" style={{ gap: 6 }}>
             <Downloads r={r} />
             {caption && <button className="btn sm" onClick={() => copy(caption, toast, 'Caption copied')}><I.copy /> Copy caption</button>}
@@ -473,9 +516,12 @@ function QuickPlayer({ r, list, go, onMove, onClose }: { r: any; list: any[]; go
             <div className="row" style={{ gap: 6 }}>
               <button className="btn sm" disabled={!prev} onClick={() => prev && onMove(prev.id)}><I.left /> Previous</button>
               <button className="btn sm" disabled={!next} onClick={() => next && onMove(next.id)}>Next <I.right /></button>
-              <span className="dim" style={{ fontSize: 12 }}>{at + 1} of {list.length} · ← → keys</span>
+              <span className="dim" style={{ fontSize: 12 }}>{at + 1} of {order.length} · ← → keys{next ? ' · a decision moves on to the next reel' : ''}</span>
             </div>
-            <button className="btn sm primary" onClick={() => { onClose(); go(`reel/${r.id}`); }}><I.eye /> Open full details</button>
+            <div className="row" style={{ gap: 6 }}>
+              <RemoveButton r={r} sm onRemoved={onClose} />
+              <button className="btn sm primary" onClick={() => { onClose(); go(`reel/${r.id}`); }}><I.eye /> Open full details</button>
+            </div>
           </div>
         </div>
       </div>
@@ -841,8 +887,8 @@ export function Automation() {
         </div>
         <VoiceLibrary s={s} set={set} />
         <div className="card span2">
-          <h3><I.list /> Queue <small>{queue?.length ?? 0}</small></h3>
-          {queue?.length ? <div className="stack">{queue.map((q) => <div key={q.file} className="row between"><span><b>{jobLabel(q)}</b> <span className="muted">· {fmtDate(q.requestedAt)}</span>{q.note && <span className="muted"> · “{q.note}”</span>}</span><div className="row"><Status s={q.status} /><button className="btn sm danger" onClick={() => delJob(q.file)}><I.trash /></button></div></div>)}</div> : <p className="muted" style={{ margin: 0 }}>Empty.</p>}
+          <h3><I.list /> Factory to-do list <small>{queue?.length ?? 0} waiting · finished jobs leave this list</small></h3>
+          {queue?.length ? <div className="stack">{queue.map((q) => <div key={q.file} className="row between"><span>{q.reel ? <a href={`#/reel/${q.reel}`}><b>{jobLabel(q)}</b></a> : <b>{jobLabel(q)}</b>} <span className="muted">· asked {fmtDate(q.requestedAt)}</span>{q.note && <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>“{q.note.length > 160 ? q.note.slice(0, 160) + '…' : q.note}”</div>}</span><div className="row"><Status s={q.status} /><button className="btn sm danger" onClick={() => delJob(q.file)}><I.trash /></button></div></div>)}</div> : <p className="muted" style={{ margin: 0 }}>Nothing waiting: the factory has done everything you asked.</p>}
         </div>
         <div className="card">
           <h3><I.refresh /> Reel steps history <small>per reel</small></h3>
@@ -864,6 +910,7 @@ function VoiceLibrary({ s, set }: { s: any; set: (p: string, v: any) => void }) 
   const [newId, setNewId] = useState(''); const [busy, setBusy] = useState(false);
   const [browse, setBrowse] = useState<any[] | null>(null);
   const [playing, setPlaying] = useState<HTMLAudioElement | null>(null);
+  useEffect(() => () => { playing?.pause(); }, [playing]);
   const play = (url?: string) => { playing?.pause(); if (!url) { toast('No preview for this voice', 'err'); return; } const a = new Audio(url); a.play().catch(() => toast('Could not play the preview', 'err')); setPlaying(a); };
   const add = (v: any) => {
     if (voices.some((x) => x.id === v.id)) { toast(`${v.name} is already in the list`, 'err'); return; }
@@ -879,10 +926,11 @@ function VoiceLibrary({ s, set }: { s: any; set: (p: string, v: any) => void }) 
   };
   const openBrowse = async () => { setBusy(true); try { const r = await api<any>('/eleven/voices'); if (!r.ok) toast(r.error, 'err'); else setBrowse(r.voices); } catch (e) { toast((e as Error).message, 'err'); } setBusy(false); };
   // the default voice's preview, fetched once (older settings have no preview link)
+  const [previews, setPreviews] = useState<Record<string, string>>({});
   useEffect(() => {
-    const miss = voices.find((v) => !v.preview);
+    const miss = voices.find((v) => !v.preview && !previews[v.id]);
     if (!miss) return;
-    api<any>(`/eleven/voice/${encodeURIComponent(miss.id)}`).then((r) => { if (r.ok && r.voice.preview) patch(miss.id, 'preview', r.voice.preview); }).catch(() => {});
+    api<any>(`/eleven/voice/${encodeURIComponent(miss.id)}`).then((r) => { if (r.ok && r.voice.preview) setPreviews((p) => ({ ...p, [miss.id]: r.voice.preview })); }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voices.map((v) => v.id).join()]);
   return (
@@ -894,7 +942,7 @@ function VoiceLibrary({ s, set }: { s: any; set: (p: string, v: any) => void }) 
           <thead><tr><th></th><th>Name</th><th>Language</th><th>Tone</th><th>Gender</th><th>Voice ID</th><th>Default</th><th>On</th><th></th></tr></thead>
           <tbody>{voices.map((v) => (
             <tr key={v.id}>
-              <td><button className="btn sm" title="Preview" onClick={() => play(v.preview)}><I.play /></button></td>
+              <td><button className="btn sm" title="Preview" onClick={() => play(v.preview ?? previews[v.id])}><I.play /></button></td>
               <td><input className="input" style={{ minWidth: 150 }} value={v.name} onChange={(e) => patch(v.id, 'name', e.target.value)} />{v.notes && <div className="dim" style={{ fontSize: 11.5, marginTop: 3 }}>{v.notes}</div>}</td>
               <td><select className="select" style={{ minWidth: 120 }} value={v.language ?? 'hinglish'} title="The language this voice speaks; Gujarati voices use the eleven_v4 model" onChange={(e) => save(voices.map((x) => (x.id === v.id ? { ...x, language: e.target.value, model: e.target.value === 'gujarati' ? 'eleven_v4' : undefined } : x)))}><option value="hinglish">Hinglish</option><option value="gujarati">Gujarati</option></select></td>
               <td><select className="select" style={{ minWidth: 130 }} value={v.tone ?? 'narrator'} onChange={(e) => patch(v.id, 'tone', e.target.value)}>{TONES.map((t) => <option key={t} value={t}>{t}</option>)}</select></td>
@@ -1121,7 +1169,12 @@ export function Head({ title, sub, right }: { title: string; sub?: React.ReactNo
 function Kpi({ v, l, ico, onClick }: { v: React.ReactNode; l: string; ico: React.ReactNode; onClick?: () => void }) {
   return <div className="card kpi" role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : undefined} style={onClick ? { cursor: 'pointer' } : undefined} onClick={onClick} onKeyDown={(e) => { if (onClick && (e.key === 'Enter' || e.key === ' ')) onClick(); }}><div className="ico">{ico}</div><div className="v">{v}</div><div className="l">{l}</div></div>;
 }
-function Loading() { return <div className="row" style={{ padding: 40 }}><Spinner /> <span className="muted">Loading…</span></div>; }
+/** Waiting for data; when the request failed, say why (and offer a way back) instead of spinning forever. */
+function Loading({ error, back }: { error?: string | null; back?: () => void }) {
+  if (error) return <div className="card" style={{ maxWidth: 560 }}><h3><I.x /> Could not load this</h3><div className="note warn">{error}</div>
+    <div className="row" style={{ marginTop: 12 }}><button className="btn" onClick={() => location.reload()}><I.refresh /> Try again</button>{back && <button className="btn ghost" onClick={back}>← Back</button>}</div></div>;
+  return <div className="row" style={{ padding: 40 }}><Spinner /> <span className="muted">Loading…</span></div>;
+}
 /** "Flow reel": the factory writes Google Flow prompts (one per voice line, your own recording first); you make the clips in Flow. */
 export function FlowReelButton({ go }: { go: Go }) {
   const toast = useToast(); const [busy, setBusy] = useState(false);
@@ -1316,8 +1369,9 @@ function ClipEditModal({ go, onClose }: { go: Go; onClose: () => void }) {
 
 function DropZone({ accept, label, onFile }: { accept: string; label: string; onFile: (f: File) => void }) {
   const ref = useRef<HTMLInputElement>(null); const [on, setOn] = useState(false);
+  const busy = /…$/.test(label); // "Uploading…": one file at a time
   return (
-    <div className={`drop ${on ? 'on' : ''}`} onClick={() => ref.current?.click()} onDragOver={(e) => { e.preventDefault(); setOn(true); }} onDragLeave={() => setOn(false)}
+    <div className={`drop ${on ? 'on' : ''}`} style={busy ? { pointerEvents: 'none', opacity: 0.6 } : undefined} aria-busy={busy} onClick={() => ref.current?.click()} onDragOver={(e) => { e.preventDefault(); setOn(true); }} onDragLeave={() => setOn(false)}
       onDrop={(e) => { e.preventDefault(); setOn(false); const f = e.dataTransfer.files[0]; if (f) onFile(f); }}>
       <I.upload style={{ width: 28, height: 28 }} /><div style={{ marginTop: 8 }}>{label}</div>
       <input ref={ref} type="file" accept={accept} hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ''; }} />

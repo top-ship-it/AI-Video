@@ -1,6 +1,6 @@
 // "Music": every background track the factory can use: listen, switch off, see how often it was used, upload your
 // own, and choose the music for the next reel.
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api, Field, I, media, Spinner, Toggle, useApi, useConfirm, useToast } from './ui';
 import { Head } from './pages';
 
@@ -22,6 +22,7 @@ export function Music() {
   const toast = useToast(); const confirm = useConfirm();
   const [playing, setPlaying] = useState<string | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => () => { audio.current?.pause(); }, []); // leaving the page stops the music
   const [filter, setFilter] = useState('all');
   const play = (t: any) => {
     audio.current?.pause();

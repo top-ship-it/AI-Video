@@ -131,7 +131,8 @@ export function musicUse(window = V.recentWindow) {
 /** Style packs made with Style Clone that are ready to use. */
 export function stylePacks() {
   const d = path.join(ROOT, "styles");
-  return fs.existsSync(d) ? fs.readdirSync(d).filter((x) => fs.existsSync(path.join(d, x, "style.json")) && JSON.parse(fs.readFileSync(path.join(d, x, "meta.json"), "utf8")).status === "ready") : [];
+  const ready = (x) => { try { return JSON.parse(fs.readFileSync(path.join(d, x, "meta.json"), "utf8")).status === "ready"; } catch { return false; } }; // a pack without meta.json is not ready
+  return fs.existsSync(d) ? fs.readdirSync(d).filter((x) => fs.existsSync(path.join(d, x, "style.json")) && ready(x)) : [];
 }
 const HOOK_FOR_TOPIC = { question: "hook", number: "stats", myth: "myth", "stop-scroll": "statement", story: "statement", list: "checklist" };
 
