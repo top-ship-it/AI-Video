@@ -90,6 +90,25 @@ function brand(lang = "hinglish") {
     ticker: Array.isArray(f.ticker) && f.ticker.length ? f.ticker.map((x) => String(x).toUpperCase()).join("   ·   ") + "   ·   " : null,
   };
 }
+/** Who the reels speak to (brand facts "audience", from Creedom's profile of the account): a brief section. Seasons
+ *  ("MM-DD to MM-DD: what") are listed only while they are on (and 10 days before), so festivals stay in season. */
+function audienceBlock(B) {
+  const a = B.facts.audience;
+  if (!a || typeof a !== "object") return "";
+  const md = (d) => d.getMonth() * 100 + d.getDate() + 100; // MMDD
+  const today = md(new Date()), soon = md(new Date(Date.now() + 10 * 864e5));
+  const inSeason = (Array.isArray(a.seasons) ? a.seasons : []).filter((x) => {
+    const m = String(x).match(/^(\d{2})-(\d{2}) to (\d{2})-(\d{2})/); if (!m) return false;
+    const from = +m[1] * 100 + +m[2], to = +m[3] * 100 + +m[4];
+    const on = (t) => (from <= to ? t >= from && t <= to : t >= from || t <= to);
+    return on(today) || on(soon);
+  }).map((x) => String(x).replace(/^[\d-]+ to [\d-]+:\s*/, ""));
+  const list = (v) => (Array.isArray(v) ? v : v ? [v] : []).map((x) => `  - ${x}`).join("\n");
+  return `
+## Who is watching (brand facts → audience; strategy only, never facts to state)
+- **Viewer:** ${a.viewer ?? "(not set)"}
+${a.hooks ? `- **Hooks that work here:** ${a.hooks}\n` : ""}${a.doMore ? `- **Do more of:**\n${list(a.doMore)}\n` : ""}${a.doLess ? `- **Do less of:**\n${list(a.doLess)}\n` : ""}${a.formats ? `- **Formats that work:**\n${list(a.formats)}\n` : ""}${a.pillars ? `- **Content mix:**\n${list(a.pillars)}\n` : ""}${a.opportunity ? `- **Biggest opportunity:** ${a.opportunity}\n` : ""}${inSeason.length ? `- **In season now** (use it when it fits the topic):\n${list(inSeason)}\n` : ""}`;
+}
 const reEsc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // banned words / phrases, matched whole in any script (Gujarati letters are not \w, so \b does not work for them)
 const bannedRegex = (list) => (list.length ? new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(${list.map(reEsc).join("|")})(?![\\p{L}\\p{M}\\p{N}])`, "giu") : null);
@@ -865,6 +884,7 @@ const STAGE_FN = {
       "## Instagram alt text", (sp.alt || `${spec.title ?? id}: ${c.name ?? ""} invisible grills, explained.`).trim(), "",
       "## YouTube Shorts title", (sp.ytTitle || `${spec.title ?? id} #shorts`).trim().slice(0, 100), "",
       "## YouTube tags", (sp.ytTags || tags.map((x) => x.replace(/^#/, "")).join(", ")).trim(), "",
+      ...(facts.audience?.onlineHours ? ["## When to post", `${facts.audience.onlineHours}: when your viewers are online.`, ""] : []),
       "## Files", "- instagram.mp4: upload to Instagram Reels (30 fps)", "- youtube.mp4: YouTube Shorts (60 fps)", "- master.mp4: full-quality master", "",
       "## Credits", `Music: ${track ? `"${track.title}"${track.artist ? ` by ${track.artist}` : ""} (Mixkit, Mixkit Music Free License)` : spec.music}`,
       ...(spec.kind === "clips" && readJson(path.join(dir, "meta.json"), {}).flow ? [readJson(path.join(dir, "flow.json"), {}).recording ? "Voice: Top Grills' own recording" : "", "Footage: AI video made with Google Flow (Veo); sound effects: Mixkit (free licence)"].filter(Boolean)
@@ -1720,6 +1740,7 @@ ${(B.facts.rules ?? []).map((x) => `- ${x}`).join("\n")}
   (someone eating, a mess, a phone screen with private info). Check the sheets frame by frame; if a clip is mostly him,
   skip it. Then put \`"checked": true\` in edit.json.
 - Never use these words: ${B.banned.join(", ") || "(none)"}.
+${audienceBlock(B)}
 
 ## How a real editor cuts a trending reel
 - **Second 0–1.5: the hook.** The single strongest, most surprising moment first (action, a close-up, motion), with a
@@ -2216,7 +2237,7 @@ ${allowed || "- (no specific facts listed: use only factory/brand/facts.json)"}
 
 ## Brand rules
 ${(facts.rules ?? []).map((x) => `- ${x}`).join("\n")}
-
+${audienceBlock(B)}
 ## Voice: write it so nobody can tell it is AI
 ${voiceBriefBlock(r)}
 **Story reels override the length above: ${wMin}–${wMax} words.** Tell it like a story to a friend, short lines, one picture per line.
@@ -2282,7 +2303,7 @@ ${allowed || "- (no specific facts listed: use only factory/brand/facts.json)"}
 
 ## Brand rules
 ${(facts.rules ?? []).map((x) => `- ${x}`).join("\n")}
-
+${audienceBlock(B)}
 ## Scenes follow the script (owner, 4 Dec 2026: "motion graphics suited to the script")
 Write the voice FIRST. Then split it into beats (one idea each, 2–8 s) and give every beat the scene that SHOWS what
 those words say. The plan below is only a starting idea from the variety planner: keep its scenes where they fit,

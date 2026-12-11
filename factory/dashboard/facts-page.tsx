@@ -100,6 +100,26 @@ function List({ title, icon, hint, items, set, placeholder, chips }: { title: st
   );
 }
 
+/** Who the reels speak to (from Creedom's profile of the account): guidance for the script writer, never facts a reel
+ *  may state. Text fields plus lists; seasons are "MM-DD to MM-DD: what" and show in the brief only while they are on. */
+function Audience({ a, set }: { a: Record<string, any>; set: (o: Record<string, any>) => void }) {
+  const text: [string, string, string][] = [['viewer', 'Who is watching', 'The one person every reel speaks to.'], ['hooks', 'Hooks that work', 'How the first 3 seconds should sound.'],
+    ['onlineHours', 'When they are online', 'Written into post.md as the best time to post.'], ['opportunity', 'Biggest opportunity', 'The kind of reel to try next.']];
+  const lists: [string, string, string, string][] = [['doMore', 'Do more of', 'What works on this account.', 'Add something that works…'], ['doLess', 'Do less of', 'What loses viewers here.', 'Add something to avoid…'],
+    ['formats', 'Formats that work', 'Reel shapes to reuse.', 'Add a format…'], ['pillars', 'Content mix', 'What share of reels goes to each kind of topic.', 'e.g. Buyer checklists: 40%'],
+    ['seasons', 'Seasons and trends', 'Format: MM-DD to MM-DD: what it is. Shown to the AI only while it is on (and 10 days before).', 'e.g. 01-01 to 01-15: Uttarayan kite-string safety']];
+  return (
+    <>
+      <div className="card" style={{ gridColumn: '1 / -1' }}>
+        <h3><I.eye /> Audience &amp; what works <small>guidance for the AI, not facts</small></h3>
+        <p className="muted" style={{ margin: '0 0 12px', fontSize: 13 }}>How the AI writes for your viewers (from Creedom's profile of @topgrillsindia). Nothing here is said as a fact in a reel: claims only come from the facts above.</p>
+        <div className="grid g2" style={{ gap: 12 }}>{text.map(([k, label, hint]) => <Field key={k} label={label} hint={hint}><Value k={k} v={a[k] ?? ''} set={(x) => set({ ...a, [k]: x })} /></Field>)}</div>
+      </div>
+      {lists.map(([k, title, hint, ph]) => <List key={k} title={title} icon={<I.list />} hint={hint} items={Array.isArray(a[k]) ? a[k] : []} set={(v) => set({ ...a, [k]: v })} placeholder={ph} />)}
+    </>
+  );
+}
+
 const FIXED = {
   company: ['name', 'brandLine', 'website', 'phone', 'phoneLabel', 'instagram', 'address'],
   product: ['material', 'cableDiameterMm', 'cableConstruction', 'breakingLoadKgfPerLine', 'track', 'anchorPullOut', 'ratedServiceLifeYears', 'ratedServiceLifeNote', 'warrantyYears', 'warrantyType'],
@@ -136,6 +156,7 @@ export function Facts() {
         <List title="Where it is used" icon={<I.home />} hint="Places reels may mention." items={f.uses ?? []} set={(a) => put('uses', a)} placeholder="Add a place, e.g. Terraces" chips />
         <List title="Brand rules (never break)" icon={<I.shield />} hint="Claude follows these when writing every reel. Keep them short and clear." items={f.rules ?? []} set={(a) => put('rules', a)} placeholder="Add a rule…" />
         <List title="Words reels must never say" icon={<I.x />} hint="Checked automatically: a reel that says or shows one of these is stopped until it is fixed." items={f.bannedWords ?? []} set={(a) => put('bannedWords', a.map((x) => x.toLowerCase()))} placeholder="Add a word, e.g. sasta" chips />
+        <Audience a={f.audience ?? {}} set={(o) => put('audience', o)} />
         <List title="Ticker (scrolling line at the top)" icon={<I.list />} hint="Short facts that scroll across the top of every new reel." items={f.ticker ?? []} set={(a) => put('ticker', a)} placeholder="Add a short fact, e.g. Free site visit" />
       </div>
     </>
