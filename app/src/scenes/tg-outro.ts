@@ -66,7 +66,7 @@ export default class TgOutro extends TgPlate {
       c.shadowColor = 'rgba(0,0,0,0.7)'; c.shadowBlur = 40;
       c.drawImage(this.logo, -w / 2, -h / 2, w, h); c.restore();
     }
-    display(c, this.p('title', 'TOP GRILLS'), W / 2, 650, 130, t, T.logo! + 0.15, { width: 125, s0: 1.2, maxW: W - 120 });
+    display(c, this.p('title', 'TOP GRILLS'), W / 2, 650, 130, t, T.logo! + 0.15, { hero: true, width: 125, s0: 1.2, maxW: W - 120 });
     const tp = prog(t, T.tag1! - 0.1, T.tag1! + 0.6, ease.outCubic);
     if (tp > 0) {
       c.save(); c.globalAlpha = tp; c.font = font(F.serif(600, true), 66); c.fillStyle = HEX.bone; c.textAlign = 'center'; c.textBaseline = 'middle';

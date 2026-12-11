@@ -27,9 +27,11 @@ export default class TgStatement extends TgPlate {
     const x = left ? 80 : W / 2;
     const k = this.p('kicker', '');
     if (k) chip(c, k, left ? 80 : W / 2 - 160, y0 - size * 0.95, t, this.tKicker, HEX.signal);
+    // one hero line in 3D: the accent line, else the first
+    const hero = Math.max(0, this.lines.findIndex((l) => l.accent));
     this.lines.forEach((l, i) => {
       const y = y0 + i * step, t0 = this.ts[i]!;
-      display(c, l.text, x, y, size, t, t0, { width: 125, color: l.accent ? HEX.signal : HEX.bone, align: left ? 'left' : 'center', s0: 1.35, dur: 0.28, maxW: W - 140 });
+      display(c, l.text, x, y, size, t, t0, { hero: hero === i, width: 125, color: l.accent ? HEX.signal : HEX.bone, align: left ? 'left' : 'center', s0: 1.35, dur: 0.28, maxW: W - 140 });
       if (l.accent) {
         const u = prog(t, t0 + 0.15, t0 + 0.5, ease.outCubic);
         if (u > 0) {

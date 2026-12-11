@@ -47,6 +47,7 @@ export default class TgGauge extends TgPlate {
 
     const ga = prog(t, this.ctx.start, this.ctx.start + 0.6, ease.outBack);
     c.save(); c.globalAlpha = Math.min(1, ga);
+    if (!this.p('showWeight', true)) c.translate(W / 2 - CX, 0); // no weight column: the dial sits in the middle
     c.translate(CX, CY); c.scale(0.7 + 0.3 * ga, 0.7 + 0.3 * ga); c.translate(-CX, -CY);
     c.fillStyle = 'rgba(10,10,11,0.7)'; c.beginPath(); c.arc(CX, CY, GR + 20, 0, TAU); c.fill();
     c.strokeStyle = HEX.bone; c.lineWidth = 3; c.beginPath(); c.arc(CX, CY, GR, A0, A1); c.stroke();
@@ -66,14 +67,14 @@ export default class TgGauge extends TgPlate {
     c.beginPath(); c.moveTo(CX - Math.cos(na) * 34, CY - Math.sin(na) * 34); c.lineTo(CX + Math.cos(na) * (GR - 44), CY + Math.sin(na) * (GR - 44)); c.stroke();
     c.fillStyle = HEX.bone; c.beginPath(); c.arc(CX, CY, 18, 0, TAU); c.fill();
     c.restore();
-    ringBurst(c, CX, CY, t, this.tSlam, 60, 520);
+    ringBurst(c, this.p('showWeight', true) ? CX : W / 2, CY, t, this.tSlam, 60, 520);
     if (t > this.tN0 - 0.1) {
       c.save(); c.font = font(F.archivo(112, 900), 190); c.fillStyle = HEX.bone; c.textAlign = 'center'; c.textBaseline = 'middle';
       c.shadowColor = 'rgba(0,0,0,0.6)'; c.shadowBlur = 24;
       c.fillText(`${Math.round(v)}${t >= this.tSlam ? this.p('plus', '+') : ''}`, W / 2, 1060); c.restore();
       mono(c, this.p('unit', 'KGF PER LINE'), W / 2, 1165, 28, rgba('signal', 1), 'center', 10);
     }
-    display(c, this.p('slam', 'ZYADA!'), W / 2, 1265, 96, t, this.tSlam, { color: HEX.signal, width: 125, s0: 1.6 });
+    display(c, this.p('slam', 'ZYADA!'), W / 2, 1265, 96, t, this.tSlam, { hero: true, color: HEX.signal, width: 125, s0: 1.6 });
     const hit = t >= this.tSlam ? Math.max(0, 1 - (t - this.tSlam) / 0.3) : 0;
     return { shake: [hit * 10, hit * -7] as [number, number], flash: hit * 0.08, bloom: 0.7 };
   }

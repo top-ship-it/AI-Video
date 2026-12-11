@@ -10,6 +10,7 @@ import { LineBatch } from '../engine/lines';
 import { F as BASE_F, font } from '../engine/type';
 import { HEX as BASE_HEX, rgba as baseRgba } from '../engine/palette';
 import type { Lyrics, Word } from '../engine/lyrics';
+import { TITLES, renderTitles } from './tg-3d';
 import { clamp, ease, hash, hexToLinear, lerp, polylineLengths, pointAtLength, prog, TAU, type V2 } from '../engine/util';
 
 export { font, W, H, clamp, ease, prog, lerp, TAU };
@@ -18,7 +19,9 @@ export { font, W, H, clamp, ease, prog, lerp, TAU };
 // A style pack (factory/styles/<id>/style.json, copied to data/style.json) can swap the fonts, switch the
 // background chrome on/off, grade the photos (e.g. black & white), set grain/bloom/vignette and the zoom punch.
 // Templates call F.archivo(...) for display text: with a style font it returns that font (per weight).
-type FontRole = { family: string; file: string; upper?: boolean; tracking?: number };
+// indic: a Gujarati / Devanagari font that matches the Latin one (e.g. Poppins → Hind Vadodara, both Indian Type
+// Foundry), so Indian words do not fall back to a system font that looks nothing like the reference (team, 9 Dec 2026)
+type FontRole = { family: string; file: string; upper?: boolean; tracking?: number; indic?: string };
 export const STYLE = {
   display: null as FontRole | null,
   caption: null as FontRole | null,
@@ -73,6 +76,19 @@ export async function loadStyleFonts(fonts: { display?: FontRole; caption?: Font
       const ff = new FontFace(alias(role, w), buf, { weight: String(w) });
       await ff.load();
       document.fonts.add(ff);
+    }
+    // the Indian-script companion under the SAME family name, limited to those letters: added last, so the browser
+    // takes it first for Gujarati / Devanagari and the Latin font for everything else
+    if (r.indic) {
+      const res = await fetch(`fonts/extra/${r.indic}`);
+      if (res.ok) {
+        const ib = await res.arrayBuffer();
+        for (let w = 100; w <= 900; w += 100) {
+          const ff = new FontFace(alias(role, w), ib, { weight: String(w), unicodeRange: 'U+0900-097F, U+0A80-0AFF, U+200C-200D, U+25CC' });
+          await ff.load();
+          document.fonts.add(ff);
+        }
+      }
     }
     STYLE[role] = r;
   }
@@ -131,7 +147,9 @@ applyTheme(undefined);
 
 /** Start time of the first word matching `q` (case/punctuation-insensitive) at or after `from`. */
 export function wordAt(lyrics: Lyrics, q: string, from = 0): number {
-  const w = lyrics.words.find((x) => x.start >= from - 0.25 && bare(x.w) === q.toLowerCase());
+  // compare cleaned words on both sides; a cue may also be one part of a hyphenated word ("મરીન" in "મરીન-ગ્રેડ")
+  const k = bare(q), part = (s: string) => s.split(/[-‐–]/).some((x) => bare(x) === k);
+  const w = lyrics.words.find((x) => x.start >= from - 0.25 && (bare(x.w) === k || part(x.w)));
   if (!w) throw new Error(`word "${q}" not found after ${from.toFixed(2)} s`);
   return w.start;
 }
@@ -160,6 +178,8 @@ export abstract class TgPlate extends Scene {
   bg: PhotoBg | null = null;
   bgImg: HTMLImageElement | null = null;
   brackets = true;
+  embers = true;
+  ticker = true; // story pictures turn the facts ticker off
   private cam: { punch: number[]; hit: number[] } | null = null;
 
   /**
@@ -199,6 +219,8 @@ export abstract class TgPlate extends Scene {
 
   abstract draw(c: CanvasRenderingContext2D, f: Frame): PostOverrides | void;
   drawGlow(_lb: LineBatch, _f: Frame) {}
+  /** Real 3D geometry over the 2D layer (before glow and titles). */
+  draw3D(_renderer: THREE.WebGLRenderer, _out: THREE.WebGLRenderTarget, _f: Frame) {}
   /** A param from the reel spec (scene.params), or the fallback. */
   p<T>(key: string, fallback: T): T { const v = this.ctx.params?.[key]; return v === undefined ? fallback : (v as T); }
   /** Time of the cue word for `key` (spec scene.params.at[key], else `word`), searched from this scene's start. */
@@ -241,19 +263,27 @@ export abstract class TgPlate extends Scene {
       cover(c, this.bgImg, 0, 0, W, H, lerp(b.z0 ?? 1.0, b.z1 ?? 1.12, ease.inOutQuad(f.p)), lerp(b.px0 ?? -0.3, b.px1 ?? 0.3, f.p), b.py ?? 0);
       c.fillStyle = rgba('ink', clamp((b.dark ?? 0.72) * STYLE.look.photoDark, 0, 0.97)); c.fillRect(0, 0, W, H);
       vignette(c);
-    } else if (this.drawnBg) drawnBackdrop(c, f.t);
+    } else if (this.drawnBg) drawnBackdrop(c, f.t, this.ctx.params?.grade);
     if (STYLE.chrome.grid) graphPaper(c, this.bg ? 0.45 : 0.7, 40, -f.t * 5, 0);
+    TITLES.queue = TITLES.on && this.p<boolean>('titles3d', true) !== false ? [] : null;
     const post = this.draw(c, f) ?? {};
+    const titles = TITLES.queue ?? [];
+    TITLES.queue = null;
     if (this.brackets && STYLE.chrome.brackets) brackets(c, f);
-    if (STYLE.chrome.ticker) ticker(c, f.t);
+    if (STYLE.chrome.ticker && this.ticker) ticker(c, f.t);
     if (this.chapter && STYLE.chrome.chapter) chrome(c, this.chapter);
     if (this.caption) drawCaption(c, lyrics, f.t);
-    const tr = transition(c, f, this.p<string>('transition', REEL.transition));
+    const kind = this.p<string>('transition', REEL.transition);
+    const tr = transition(c, f, kind);
     comp.draw(renderer, L.upload(), out, { mode: 'replace' });
+    this.draw3D(renderer, out, f);
     this.glow.clear();
-    if (STYLE.chrome.embers) embers(this.glow, f.t);
+    if (STYLE.chrome.embers && this.embers) embers(this.glow, f.t);
     this.drawGlow(this.glow, f);
     if (this.glow.count) this.glow.render(renderer, out);
+    // the 3D titles sit over the 2D layer, so a transition that covers the frame hides them until it opens
+    const covers = ['iris', 'slats', 'shutter'].includes(kind) ? clamp((f.lt - 0.18) / 0.27) : 1;
+    renderTitles(renderer, out, titles, covers);
     // zoom punch at the cut
     const punch = 1 - prog(f.lt, 0, 0.35, ease.outCubic);
     const cam = this.camera(f);
@@ -264,13 +294,23 @@ export abstract class TgPlate extends Scene {
 // ------------------------------------------------------------------ motion layer helpers
 /** Drawn background for infographic scenes: theme gradient, a slow drifting light, and thin vertical cables with a
  *  glint running down them (the invisible-grill motif). Changes every frame, so it never looks like a still photo. */
-export function drawnBackdrop(c: CanvasRenderingContext2D, t: number) {
+// Grades only filter photos, so a motion-graphics reel (no photos, owner 4 Dec 2026) looked the same in every scene.
+// The drawn backdrop's slow light takes a mood colour from the scene's named grade instead (11 Dec 2026), so colour
+// follows the story; no grade / natural / style keeps the theme's signal colour as before.
+const GLOW: Record<string, [number, number, number, number]> = {
+  vivid: [58, 246, 246, 0.26], fresh: [70, 230, 170, 0.22], warm: [255, 170, 80, 0.2], golden: [255, 196, 90, 0.22],
+  sunset: [255, 120, 70, 0.22], cool: [80, 140, 255, 0.22], muted: [150, 160, 165, 0.1], cinematic: [40, 190, 200, 0.16],
+  dramatic: [235, 60, 60, 0.2], mono: [220, 220, 220, 0.12], noir: [200, 200, 200, 0.08],
+};
+export function drawnBackdrop(c: CanvasRenderingContext2D, t: number, grade?: unknown) {
   const g = c.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, HEX.ink2 ?? HEX.ink); g.addColorStop(1, HEX.ink);
   c.fillStyle = g; c.fillRect(0, 0, W, H);
   const cx = W * (0.5 + 0.28 * Math.sin(t * 0.21)), cy = H * (0.34 + 0.12 * Math.cos(t * 0.16));
   const r = c.createRadialGradient(cx, cy, 0, cx, cy, W * 0.95);
-  r.addColorStop(0, rgba('signal', 0.2)); r.addColorStop(0.55, rgba('signal', 0.05)); r.addColorStop(1, rgba('signal', 0));
+  const m = typeof grade === 'string' ? GLOW[grade] : undefined;
+  const glow = (a: number) => (m ? `rgba(${m[0]},${m[1]},${m[2]},${(a / 0.2) * m[3]})` : rgba('signal', a));
+  r.addColorStop(0, glow(0.2)); r.addColorStop(0.55, glow(0.05)); r.addColorStop(1, glow(0));
   c.fillStyle = r; c.fillRect(0, 0, W, H);
   const n = 13;
   for (let i = 0; i < n; i++) {
@@ -486,7 +526,7 @@ export function mono(c: CanvasRenderingContext2D, text: string, x: number, y: nu
 }
 
 /** Big Archivo display text with a pop-in at t0; shrinks to fit maxW. */
-export function display(c: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, t: number, t0: number, o: { color?: string; width?: number; weight?: number; align?: CanvasTextAlign; s0?: number; alpha?: number; dur?: number; maxW?: number } = {}) {
+export function display(c: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, t: number, t0: number, o: { color?: string; width?: number; weight?: number; align?: CanvasTextAlign; s0?: number; alpha?: number; dur?: number; maxW?: number; hero?: boolean } = {}) {
   const p = prog(t, t0, t0 + (o.dur ?? 0.35), ease.outCubic);
   if (p <= 0) return 0;
   const s = (o.s0 ?? 1.25) + (1 - (o.s0 ?? 1.25)) * p;
@@ -497,12 +537,24 @@ export function display(c: CanvasRenderingContext2D, text: string, x: number, y:
   const mw = o.maxW ?? W - 100, tw = c.measureText(text).width;
   const fit = tw > mw ? mw / tw : 1;
   c.globalAlpha = clamp(p * 2) * (o.alpha ?? 1);
+  if (TITLES.queue && o.hero) { // the scene's hero words: real 3D letters, drawn over the frame by TgPlate.render
+    const m = c.getTransform(), pt = m.transformPoint({ x, y }), k = Math.hypot(m.a, m.b);
+    TITLES.queue.push({ text, font: c.font, spacing: c.letterSpacing, x: pt.x, y: pt.y, size, scale: s * fit * k, rot: Math.atan2(m.b, m.a),
+      color: o.color ?? HEX.bone, align: o.align ?? 'center', alpha: c.globalAlpha, p, t, t0 });
+    c.restore();
+    return p;
+  }
   c.translate(x, y);
   c.scale(s * fit, s * fit);
-  c.fillStyle = o.color ?? HEX.bone;
+  // flat titles, modern finish (as in the Top Grills website reels): blur into focus, a top-lit gradient, soft shadow
+  const col = o.color ?? HEX.bone;
+  const g = c.createLinearGradient(0, -size * 0.5, 0, size * 0.5);
+  g.addColorStop(0, col); g.addColorStop(1, shade(col, 0.22));
+  c.fillStyle = g;
   c.textAlign = o.align ?? 'center';
   c.textBaseline = 'middle';
-  c.shadowColor = 'rgba(0,0,0,0.6)'; c.shadowBlur = 24;
+  if (p < 1) c.filter = `blur(${((1 - p) * 12).toFixed(1)}px)`;
+  c.shadowColor = 'rgba(0,0,0,0.55)'; c.shadowBlur = 22; c.shadowOffsetY = 6;
   c.fillText(text, 0, 0);
   c.restore();
   return p;
@@ -701,33 +753,39 @@ export function drawCaption(c: CanvasRenderingContext2D, lyrics: Lyrics, t: numb
     const nx = ch[i + 1];
     const live = said && (nx ? t < nx.start : t < k.end + 0.3);
     const word = text(k);
-    c.shadowColor = 'rgba(0,0,0,0.8)'; c.shadowBlur = 14;
+    c.shadowColor = 'rgba(0,0,0,0.55)'; c.shadowBlur = 18; c.shadowOffsetY = 4;
+    // modern entry (website reels): the word sharpens from a blur and settles up as it is spoken
+    const qIn = said ? prog(t, k.start - 0.05, k.start + 0.16, ease.outCubic) : 1;
+    c.save();
+    if (qIn < 1) { c.filter = `blur(${((1 - qIn) * 9).toFixed(1)}px)`; c.translate(0, (1 - qIn) * 14); }
+    const kg = c.createLinearGradient(0, y - size * 0.5, 0, y + size * 0.5);
+    kg.addColorStop(0, HEX.ember); kg.addColorStop(1, shade(HEX.ember, 0.3));
     switch (style) {
       case 'glass-pill':
-        c.fillStyle = live ? HEX.signal : k.key && said ? HEX.ember : said ? HEX.bone : rgba('bone', 0.5);
+        c.fillStyle = live ? HEX.signal : k.key && said ? kg : said ? HEX.bone : rgba('bone', 0.5);
         c.shadowBlur = 0; c.fillText(word, x, y + 2); break;
       case 'underline': {
-        c.fillStyle = said ? (k.key ? HEX.ember : HEX.bone) : rgba('bone', 0.4);
+        c.fillStyle = said ? (k.key ? kg : HEX.bone) : rgba('bone', 0.4);
         c.fillText(word, x, y + 2);
         if (live) { const q = prog(t, k.start, k.start + 0.18, ease.outCubic); c.shadowBlur = 0; c.fillStyle = HEX.signal; c.fillRect(x, y + size * 0.55, ws[i]! * q, 8); }
         break;
       }
       case 'typewriter': {
         const n = !said ? 0 : live ? Math.ceil(word.length * clamp((t - k.start) / Math.max(0.08, (nx?.start ?? k.end) - k.start))) : word.length;
-        c.shadowBlur = 0; c.fillStyle = k.key ? HEX.ember : HEX.bone; c.fillText(word.slice(0, n), x, y + 2);
+        c.shadowBlur = 0; c.fillStyle = k.key ? kg : HEX.bone; c.fillText(word.slice(0, n), x, y + 2);
         if (live && Math.floor(t * 4) % 2 === 0) { const cw = c.measureText(word.slice(0, n)).width; c.fillStyle = HEX.signal; c.fillRect(x + cw + 3, y - size * 0.45, size * 0.5, size * 0.9); }
         break;
       }
       case 'glow':
         if (live) { c.shadowColor = HEX.signal; c.shadowBlur = 30; c.fillStyle = HEX.bone; c.fillText(word, x, y + 2); c.fillText(word, x, y + 2); }
-        else { c.fillStyle = k.key && said ? HEX.ember : said ? rgba('bone', 0.85) : rgba('bone', 0.35); c.fillText(word, x, y + 2); }
+        else { c.fillStyle = k.key && said ? kg : said ? rgba('bone', 0.85) : rgba('bone', 0.35); c.fillText(word, x, y + 2); }
         break;
       case 'bold-stroke': { // pro reel captions: heavy caps, thick black outline, the live word bigger in the accent colour
         const sc = live ? 1 + 0.05 + 0.05 * (1 - prog(t, k.start, k.start + 0.16, ease.outCubic)) : 1; // a small bounce; the gap below leaves room
         c.save(); c.translate(x + ws[i]! / 2, y + 2); c.scale(sc, sc);
         c.lineJoin = 'round'; c.miterLimit = 2; c.lineWidth = size * 0.2; c.strokeStyle = 'rgba(0,0,0,0.92)'; c.shadowBlur = 18;
         c.strokeText(word, -ws[i]! / 2, 0);
-        c.shadowBlur = 0; c.fillStyle = live ? HEX.signal : k.key && said ? HEX.ember : HEX.bone;
+        c.shadowBlur = 0; c.fillStyle = live ? HEX.signal : k.key && said ? kg : HEX.bone;
         c.fillText(word, -ws[i]! / 2, 0);
         c.restore();
         break;
@@ -736,9 +794,10 @@ export function drawCaption(c: CanvasRenderingContext2D, lyrics: Lyrics, t: numb
         if (live) {
           const q = prog(t, k.start - 0.02, k.start + 0.12, ease.outCubic);
           c.save(); c.shadowColor = 'transparent'; c.fillStyle = HEX.signal;
-          c.beginPath(); c.moveTo(x - 10, y - size * 0.5); c.lineTo(x - 10 + (ws[i]! + 22) * q, y - size * 0.56); c.lineTo(x - 14 + (ws[i]! + 22) * q, y + size * 0.52); c.lineTo(x - 14, y + size * 0.58); c.closePath(); c.fill();
+          const mt = c.measureText(word), up = Math.max(size * 0.5, mt.actualBoundingBoxAscent - 2 + 10), dn = Math.max(size * 0.52, mt.actualBoundingBoxDescent + 2 + 8); // tall enough for Gujarati / Hindi marks above and below the line
+          c.beginPath(); c.moveTo(x - 10, y + 2 - up); c.lineTo(x - 10 + (ws[i]! + 22) * q, y + 2 - up - size * 0.06); c.lineTo(x - 14 + (ws[i]! + 22) * q, y + 2 + dn); c.lineTo(x - 14, y + 2 + dn + size * 0.06); c.closePath(); c.fill();
           c.restore(); c.fillStyle = HEX.ink; c.shadowBlur = 0;
-        } else c.fillStyle = k.key && said ? HEX.ember : said ? HEX.bone : rgba('bone', 0.55);
+        } else c.fillStyle = k.key && said ? kg : said ? HEX.bone : rgba('bone', 0.55);
         c.fillText(word, x, y + 2);
         break;
       }
@@ -756,11 +815,13 @@ export function drawCaption(c: CanvasRenderingContext2D, lyrics: Lyrics, t: numb
       default: // orange-tile
         if (live) {
           c.shadowColor = 'transparent'; c.fillStyle = HEX.signal;
-          c.beginPath(); c.roundRect(x - 10, y - size * 0.62, ws[i]! + 20, size * 1.2, 10); c.fill();
+          const mt = c.measureText(word), up = Math.max(size * 0.62, mt.actualBoundingBoxAscent + 10), dn = Math.max(size * 0.58, mt.actualBoundingBoxDescent + 10); // fits Gujarati / Hindi marks
+          c.beginPath(); c.roundRect(x - 10, y + 2 - up, ws[i]! + 20, up + dn, 10); c.fill();
           c.fillStyle = HEX.ink;
-        } else c.fillStyle = k.key && said ? HEX.ember : said ? HEX.bone : rgba('bone', 0.45);
+        } else c.fillStyle = k.key && said ? kg : said ? HEX.bone : rgba('bone', 0.45);
         c.fillText(word, x, y + 2);
     }
+    c.restore();
     x += ws[i]! + gap;
   });
   c.restore();

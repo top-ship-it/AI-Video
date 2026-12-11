@@ -41,8 +41,8 @@ export function balconyHead(paths: Path[], t: number, t0: number, t1: number) {
 }
 
 /** Real photo revealed inside the drawn opening (X-ray), alpha a. */
-export function xray(c: CanvasRenderingContext2D, img: HTMLImageElement, a: number, z = 1.1) {
-  if (a <= 0) return;
+export function xray(c: CanvasRenderingContext2D, img: HTMLImageElement | null, a: number, z = 1.1) {
+  if (a <= 0 || !img) return; // photo "none" (motion-graphics-only reels): the drawing stays on its own
   c.save(); c.globalAlpha = a;
   cover(c, img, X0, Y0, X1 - X0, Y1 - Y0, z);
   c.fillStyle = 'rgba(10,10,11,0.25)'; c.fillRect(X0, Y0, X1 - X0, Y1 - Y0);
@@ -51,13 +51,14 @@ export function xray(c: CanvasRenderingContext2D, img: HTMLImageElement, a: numb
 
 export default class TgBlueprint extends TgPlate {
   paths = balconyPaths();
-  photo!: HTMLImageElement;
+  photo: HTMLImageElement | null = null;
   t0 = 0; t1 = 0; tTitle = 0; tChip = 0;
 
   override async setup() {
     this.chapter = this.p('chapter', '02 / ENGINEERING');
     this.useBg({ src: 'tg/facade.jpg', dark: 0.86 });
-    this.photo = await loadImg(this.p('photo', 'tg/balcony.jpg'));
+    const ph = this.p<string>('photo', 'tg/balcony.jpg');
+    this.photo = ph === 'none' ? null : await loadImg(ph);
     this.t0 = this.ctx.start + 0.1;
     this.tTitle = this.at('title', 'invisible');
     this.tChip = this.at('chip', 'engineering');

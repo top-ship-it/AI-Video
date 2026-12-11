@@ -32,7 +32,7 @@ export default class TgSeal extends TgPlate {
     }
     mono(c, this.p('kicker', 'SAATH MEIN MILTI HAI'), CX, 360, 26, rgba('bone', prog(t, this.t0, this.t0 + 0.4)), 'center', 8);
     const big = this.p('big', '7');
-    display(c, big, CX, CY + 20, big.length <= 2 ? 440 : big.length <= 4 ? 240 : 150, t, this.tBig, { width: 125, color: HEX.signal, s0: 1.7, dur: 0.25, maxW: R * 1.7 });
+    display(c, big, CX, CY + 20, big.length <= 2 ? 440 : big.length <= 4 ? 240 : 150, t, this.tBig, { hero: true, width: 125, color: HEX.signal, s0: 1.7, dur: 0.25, maxW: R * 1.7 });
     ringBurst(c, CX, CY, t, this.tBig, R, R + 260);
     const p = prog(t, this.tSub - 0.6, this.tSub, ease.outCubic);
     if (p > 0) {

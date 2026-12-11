@@ -12,13 +12,14 @@ export default class TgLines extends TgPlate {
   paths = balconyPaths();
   XS: number[] = [];
   lines: Path[] = [];
-  photo!: HTMLImageElement;
+  photo: HTMLImageElement | null = null;
   t0 = 0; t1 = 0; tDim = 1e9; tHot = 1e9; tStamp = 1e9;
 
   override async setup() {
     this.chapter = this.p('chapter', '05 / SPACING + TENSION');
     this.useBg({ src: 'tg/commercial.jpg', dark: 0.86 });
-    this.photo = await loadImg(this.p('photo', 'tg/sunset.jpg'));
+    const ph = this.p<string>('photo', 'tg/sunset.jpg');
+    this.photo = ph === 'none' ? null : await loadImg(ph);
     const n = this.p('n', 9);
     this.XS = Array.from({ length: n }, (_, i) => X0 + ((X1 - X0) * (i + 1)) / (n + 1));
     this.lines = this.XS.map((x) => mkPath([{ x, y: Y0 }, { x, y: Y1 }]));

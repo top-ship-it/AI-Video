@@ -31,7 +31,7 @@ export default class TgHook extends TgPlate {
     const fade = prog(t, this.tFade0, this.tFade1, ease.inOutCubic);
     c.fillStyle = rgba('ink', 0.62 * (1 - fade) + 0.1); c.fillRect(0, 0, W, 1920);
     mono(c, this.p('kicker', this.spoken('sawaal') ? 'EK SAWAAL' : ''), W / 2, 560, 30, rgba('signal', prog(t, this.ctx.start + 0.1, this.ctx.start + 0.6) * (1 - fade)), 'center', 12);
-    display(c, this.p('title', 'SAFETY'), W / 2, 770, 300, t, this.tTitle, { width: 125, alpha: 1 - 0.9 * fade, s0: 1.4, dur: 0.3, maxW: W - 80 });
+    display(c, this.p('title', 'SAFETY'), W / 2, 770, 300, t, this.tTitle, { hero: true, width: 125, alpha: 1 - 0.9 * fade, s0: 1.4, dur: 0.3, maxW: W - 80 });
     ringBurst(c, W / 2, 770, t, this.tTitle, 60, 620);
     penStroke(c, this.line, prog(t, this.tLine0, this.tLine1, ease.inOutCubic), rgba('bone', 0.9), 3);
     const s1 = this.p('sub1', this.ghost ? 'JO DIKHE HI NAHI…' : ''), s2 = this.tSub2 < 1e9 ? this.p('sub2', 'KYA YEH SACH MEIN KAAM KARTI HAI?') : '';

@@ -32,9 +32,9 @@ export default class TgReveal extends TgPlate {
     if (wipe > 0 && wipe < 1) { c.fillStyle = HEX.signal; c.fillRect(0, yw - 3, W, 6); }
     const ch = this.p('chip', 'REAL TOP GRILLS INSTALLATION');
     if (ch) chip(c, ch, 60, 320, t, this.ctx.start + 0.5, HEX.bone);
-    display(c, this.p('word1', 'SAFE'), 80, 520, 230, t, this.t1, { align: 'left', width: 125, maxW: W - 160 });
+    display(c, this.p('word1', 'SAFE'), 80, 520, 230, t, this.t1, { hero: true, align: 'left', width: 125, maxW: W - 160 });
     ringBurst(c, 300, 520, t, this.t1, 40, 360, 'bone');
-    display(c, this.p('word2', 'OPEN'), 80, 740, 230, t, this.t2, { align: 'left', width: 125, color: HEX.signal, maxW: W - 160 });
+    display(c, this.p('word2', 'OPEN'), 80, 740, 230, t, this.t2, { hero: true, align: 'left', width: 125, color: HEX.signal, maxW: W - 160 });
     ringBurst(c, 300, 740, t, this.t2, 40, 360);
     const u = prog(t, this.t2 + 0.1, this.t2 + 0.5, ease.outCubic);
     if (u > 0) { c.fillStyle = HEX.signal; c.fillRect(80, 850, 560 * u, 10); }

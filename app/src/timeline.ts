@@ -65,6 +65,6 @@ export function makeTimeline(ly: Lyrics, au: AudioData): TimelineEntry[] {
     load: scene(`tg-${s.plate}`),
     start: starts[i]!,
     end: i + 1 < starts.length ? starts[i + 1]! : au.duration,
-    params: { transition: transitionFor(i), ...(s.params ?? {}), contact: SPEC.contact },
+    params: { transition: transitionFor(i), ...(s.params ?? {}), contact: SPEC.contact, story: (SPEC as any).story ?? null },
   }));
 }
