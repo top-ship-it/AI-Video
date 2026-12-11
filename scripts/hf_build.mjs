@@ -375,7 +375,7 @@ const PLATES = {
       <div class="display" id="${id}-name" style="font-size:110px">${tx(p.title ?? "TOP GRILLS")}</div>
       ${p.tag1 ? `<div class="serif${lt(p.tag1)}" id="${id}-t1">${tx(p.tag1)}</div>` : ""}${p.tag2 ? `<div class="serif sig${lt(p.tag2)}" id="${id}-t2">${tx(p.tag2)}</div>` : ""}
       ${p.chip ? `<div class="chip${lt(p.chip)}" id="${id}-chip">${tx(p.chip)}</div>` : ""}
-      <div class="contact"><div id="${id}-ph"><span class="mono small">${tx(c.phoneLabel ?? "Call / WhatsApp")}</span><b>${tx(c.phone)}</b></div>
+      <div class="contact"><div id="${id}-ph"><span class="mono small">${tx(c.phoneLabel ?? "Call / WhatsApp")}</span><b class="sig">${tx(c.phone)}</b></div>
         <div id="${id}-ig"><span class="mono small">INSTAGRAM</span><b>${tx(c.instagram)}</b></div><div id="${id}-url"><span class="mono small">WEBSITE</span><b class="sig">${tx(c.website)}</b></div></div></div>`;
   },
   generic(p, i, id) { // hubs or anything new: show its text fields in order
@@ -411,7 +411,7 @@ const sections = spec.scenes.map((s, i) => {
     transition(tr, id, start);
   }
   const chap = String(p.chapter ?? "").split("/");
-  return `<section id="${id}" class="clip scene" data-start="${start}" data-duration="${r2(end - start)}" data-track-index="0">
+  return `<section id="${id}" class="clip scene${s.plate === "outro" ? " tg-end" : ""}" data-start="${start}" data-duration="${r2(end - start)}" data-track-index="0">
     <div class="bg" style="${filter ? `filter:${filter};` : ""}">${bg ? `<img id="${id}-bgimg" src="${bg}">` : `<div class="bg-plain"></div>`}<div class="bg-dark" style="opacity:${dark}"></div></div>
     <div class="stage" id="${id}-stage"><div class="cam" id="${id}-cam">${inner}</div></div>
     <div class="chrome-top"><span><span class="ash">${tx((chap[0] ?? "").trim())}</span>${chap[1] ? ` / ${tx(chap[1].trim())}` : ""}</span><span class="sig">${tx(spec.brand ?? "TOP GRILLS")}</span></div>
@@ -526,6 +526,17 @@ html,body{width:${W}px;height:${H}px;background:${T.ink};overflow:hidden}
 .ms{position:relative;display:flex;align-items:center;gap:30px}.dot{position:absolute;left:-76px;width:40px;height:40px;border-radius:50%;background:${T.ink};border:6px solid ${T.signal}}
 .ring{position:relative;width:720px;height:720px}.ring-in{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 .logo{width:230px;height:230px;object-fit:contain;filter:drop-shadow(0 10px 40px rgba(0,0,0,.6))}
+/* the end card always wears the Top Grills palette (owner, 11 Dec 2026): carbon #18191B, graphite #282A2D,
+   warm white #F2EFE9, brushed steel #87969F, champagne gold #C5A572, whatever the reel's theme */
+.tg-end .bg-plain{background:radial-gradient(110% 70% at 50% 32%,#282A2D,#18191B)}
+.tg-end .bg-dark{background:linear-gradient(180deg,#18191Bcc,#18191Bee)}
+.tg-end .bg::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 79px,rgba(135,150,159,.07) 79px 81px)}
+.tg-end .display{color:#F2EFE9;-webkit-text-fill-color:#F2EFE9;background:none;text-shadow:0 6px 30px rgba(0,0,0,.5)}
+.tg-end .serif{color:#87969F}.tg-end .serif.sig,.tg-end .sig{color:#C5A572;-webkit-text-fill-color:#C5A572}
+.tg-end .chip{background:#C5A572;color:#18191B;border:none}
+.tg-end .contact b{color:#F2EFE9}.tg-end .contact b.sig{color:#C5A572;-webkit-text-fill-color:#C5A572}.tg-end .mono,.tg-end .kicker,.tg-end .ash{color:#87969F}
+.tg-end .chrome-top{color:#87969F}
+.tg-end .logo{filter:drop-shadow(0 18px 40px rgba(0,0,0,.6))}
 .col.outro{gap:16px;margin-top:-90px}.outro .serif{font-size:62px}.outro .contact{margin-top:6px;gap:10px}.outro .contact b{font-size:42px}.outro .mono{color:${T.bone};opacity:.85}
 .contact{display:flex;flex-direction:column;gap:18px;margin-top:20px}.contact>div{display:flex;flex-direction:column;align-items:center;gap:4px}.contact b{font-size:50px;font-weight:800}
 .chrome-top{position:absolute;left:60px;right:60px;top:200px;display:flex;justify-content:space-between;font-family:'JetBrains Mono',monospace;font-size:26px;letter-spacing:0.2em;text-transform:uppercase;color:${T.bone}}

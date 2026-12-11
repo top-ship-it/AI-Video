@@ -33,7 +33,7 @@ function AuthScreen({ first, onDone }: { first: boolean; onDone: () => void }) {
   };
   if (recovery) return (
     <div className="auth-wrap"><div className="card auth-card">
-      <div className="brand-mark" style={{ margin: '0 auto 14px' }}>TG</div>
+      <img className="brand-logo big" src="/logo-mark.png" alt="Top Grills" style={{ margin: '0 auto 14px' }} />
       <h2>Save your recovery code</h2>
       <p className="muted">If you ever forget your password, this code lets you set a new one. Write it down or keep it somewhere safe: it is shown only once.</p>
       <div className="recovery mono">{recovery}</div>
@@ -44,7 +44,7 @@ function AuthScreen({ first, onDone }: { first: boolean; onDone: () => void }) {
   return (
     <div className="auth-wrap">
       <form className="card auth-card" onSubmit={submit}>
-        <div className="brand-mark" style={{ margin: '0 auto 14px' }}>TG</div>
+        <img className="brand-logo big" src="/logo-mark.png" alt="Top Grills" style={{ margin: '0 auto 14px' }} />
         <h2>{mode === 'setup' ? 'Create your dashboard password' : mode === 'login' ? 'Reel Factory' : 'Reset your password'}</h2>
         <p className="muted">{mode === 'setup' ? 'Only someone with this password can open the dashboard, run Claude or change keys.' : mode === 'login' ? 'Log in to continue.' : 'Enter the recovery code you saved when you created the password.'}</p>
         <div className="stack" style={{ gap: 12, textAlign: 'left' }}>

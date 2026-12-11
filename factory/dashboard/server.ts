@@ -941,6 +941,8 @@ const server = Bun.serve({
       if (req.headers.get('sec-fetch-site') === 'cross-site') return bad('Blocked: cross-site request', 403);
     }
     try {
+      // the brand logo (sidebar + login screen): public, it is on every reel anyway
+      if (url.pathname === '/logo-mark.png') return new Response(Bun.file(path.join(import.meta.dir, 'logo-mark.png')), { headers: { 'content-type': 'image/png', 'cache-control': 'max-age=86400' } });
       if (url.pathname.startsWith('/api/auth/')) return await authApi(req, url);
       if ((url.pathname.startsWith('/api/') || url.pathname.startsWith('/media/')) && !auth.loggedIn(req)) return json({ error: 'Please log in.', login: true }, 401);
       if (url.pathname.startsWith('/api/')) return await api(req, url);

@@ -12,7 +12,7 @@ overlay draws:
   - card: dark glass cards (checklist, stepper, equation, status) that build on spoken words
   - callout: dot, leader line and an outlined label pill
   - ring: the white ring around a face bubble (the bubble video itself is laid in by ffmpeg)
-  - end: the cream end card (logo, wordmark, address and phone typed on)
+  - end: the end card in the Top Grills palette (logo, gold wordmark, handle / website and phone typed on)
   - leak: the warm light-leak wash on a cut (short or long)
 Sizes are written for a 1080x1920 frame and scaled to the spec's W.
 """
@@ -34,6 +34,8 @@ THEMES = {  # hero gradient top, bottom, accent (sampled from the account's reel
 RED = (229, 72, 77)
 PANEL = (31, 42, 44, 226)
 GREY = (79, 87, 89)
+# the owner's Top Grills palette (11 Dec 2026), used by the end card
+CARBON, GRAPHITE, WARM, STEEL, GOLD = (24, 25, 27), (40, 42, 45), (242, 239, 233), (135, 150, 159), (197, 165, 114)
 
 spec = json.load(open(sys.argv[1], encoding="utf-8"))
 OUT = sys.argv[2]
@@ -622,14 +624,17 @@ def draw_end(frame, ev, t):
         yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
         d = np.sqrt(((xx - W / 2) / W) ** 2 + ((yy - H * 0.42) / H) ** 2 * 0.8)
         k = np.clip(d / 0.75, 0, 1)[..., None]
-        c0, c1 = np.array([248, 245, 238], np.float32), np.array([214, 210, 202], np.float32)
+        c0, c1 = np.array(GRAPHITE, np.float32), np.array(CARBON, np.float32)
         bg = c0 * (1 - k) + c1 * k
+        # faint brushed-steel cables, like the grill (vertical, every 80 px at 1080 wide)
+        cab = (np.abs(((xx / K) % 80.0) - 40.0) > 39.0).astype(np.float32)[..., None]
+        bg = bg * (1 - 0.07 * cab) + np.array(STEEL, np.float32) * 0.07 * cab
         ev["_bg"] = Image.fromarray(np.dstack([bg, np.full((H, W, 1), 255, np.float32)]).astype(np.uint8), "RGBA")
         lw = int(W * 0.42)
         ev["_logo"] = logo_src().resize((lw, int(logo_src().height * lw / logo_src().width)), Image.LANCZOS)
         m, bb = mask_of(spec.get("wordmark", "TOPGRILLS"), HERO_FONT, S(66), 0.04)
-        hi = styled(m, (255, 255, 255), 0)
-        word = styled(m, (58, 58, 58), 0.35)
+        hi = styled(m, (226, 204, 160), 0)
+        word = styled(m, GOLD, 0.45)
         wm = Image.new("RGBA", word.size, (0, 0, 0, 0))
         wm.alpha_composite(hi, (0, 0))
         wm.alpha_composite(word, (S(2), S(2)))
@@ -641,7 +646,7 @@ def draw_end(frame, ev, t):
     lgs = lg.resize((int(lg.width * sc), int(lg.height * sc)), Image.BILINEAR) if p > 0 else lg
     cy = H * 0.31
     shadow = Image.new("RGBA", lgs.size, (0, 0, 0, 0))
-    shadow.putalpha(lgs.getchannel("A").point(lambda v: v * 0.35))
+    shadow.putalpha(lgs.getchannel("A").point(lambda v: v * 0.6))
     card.alpha_composite(blur(shadow, S(14)), (int(W / 2 - lgs.width / 2), int(cy - lgs.height / 2 + S(16))))
     card.alpha_composite(lgs, (int(W / 2 - lgs.width / 2), int(cy - lgs.height / 2)))
     word = ev["_word"]
@@ -652,18 +657,22 @@ def draw_end(frame, ev, t):
     fa = font(SMALL_FONT, S(40))
     chars = max(0.0, (t - a - 0.25) * FPS * 1.5)
     ya = H * 0.64
+    # a short gold rule between the wordmark and the contact lines
+    rw = S(150) * clamp((t - a - 0.1) * FPS / 8)
+    if rw > 1:
+        dr.line([(W / 2 - rw, ya - S(46)), (W / 2 + rw, ya - S(46))], fill=GOLD + (200,), width=max(1, S(3)))
     if chars > 0 and ev.get("pin", True):  # pin (only for an address; the reels carry handle + website instead)
         px, py, pr = W / 2, ya - S(52), S(17)
-        dr.ellipse((px - pr, py - pr * 1.6, px + pr, py + pr * 0.4), fill=(43, 43, 43))
-        dr.polygon([(px - pr * 0.85, py - pr * 0.3), (px + pr * 0.85, py - pr * 0.3), (px, py + pr * 1.25)], fill=(43, 43, 43))
-        dr.ellipse((px - pr * 0.4, py - pr * 1.0, px + pr * 0.4, py - pr * 0.2), fill=(248, 245, 238))
+        dr.ellipse((px - pr, py - pr * 1.6, px + pr, py + pr * 0.4), fill=GOLD)
+        dr.polygon([(px - pr * 0.85, py - pr * 0.3), (px + pr * 0.85, py - pr * 0.3), (px, py + pr * 1.25)], fill=GOLD)
+        dr.ellipse((px - pr * 0.4, py - pr * 1.0, px + pr * 0.4, py - pr * 0.2), fill=GRAPHITE)
     left = chars
     for j, ln in enumerate(lines):
         if left <= 0:
             break
         full = fa.getlength(ln)
         shown = ln[: int(left)]
-        dr.text((W / 2 - full / 2, ya + j * S(54)), shown, font=fa, fill=(34, 34, 34))
+        dr.text((W / 2 - full / 2, ya + j * S(54)), shown, font=fa, fill=WARM)
         left -= len(ln)
     done_at = a + 0.25 + sum(len(x) for x in lines) / (FPS * 1.5) + 0.15
     phone = str(ev.get("phone", ""))
@@ -673,9 +682,9 @@ def draw_end(frame, ev, t):
         yp = ya + len(lines) * S(54) + S(70)
         full = fp.getlength(phone)
         ix = W / 2 - full / 2 - S(58)
-        dr.rounded_rectangle((ix, yp + S(10), ix + S(30), yp + S(62)), S(7), outline=(43, 43, 43), width=S(5))
-        dr.line([(ix + S(10), yp + S(54)), (ix + S(20), yp + S(54))], fill=(43, 43, 43), width=S(3))
-        dr.text((W / 2 - full / 2, yp), phone[:n], font=fp, fill=(34, 34, 34))
+        dr.rounded_rectangle((ix, yp + S(10), ix + S(30), yp + S(62)), S(7), outline=GOLD, width=S(5))
+        dr.line([(ix + S(10), yp + S(54)), (ix + S(20), yp + S(54))], fill=GOLD, width=S(3))
+        dr.text((W / 2 - full / 2, yp), phone[:n], font=fp, fill=GOLD)
     paste(frame, card, 0, 0, clamp((t - a) * FPS / 5))
 
 

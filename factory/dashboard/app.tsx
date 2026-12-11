@@ -70,7 +70,7 @@ function App() {
   return (
     <div className="app">
       <aside className="side">
-        <div className="brand"><div className="brand-mark">TG</div><div><b>Reel Factory</b><span>Top Grills</span></div></div>
+        <div className="brand"><img className="brand-logo" src="/logo-mark.png" alt="Top Grills" /><div><b>Reel Factory</b><span>Top Grills</span></div></div>
         {NAV.map((n, i) => {
           const Icon = I[n.icon];
           const badge = n.id === 'reels' ? waiting : n.id === 'reels/approved' ? approved : 0;
