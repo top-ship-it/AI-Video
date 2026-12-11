@@ -75,11 +75,11 @@ export function Overview({ go }: { go: Go }) {
               <div className="stack">
                 <div style={{ fontSize: 24, fontWeight: 800 }}>{latest.title}</div>
                 <div className="row">
-                  {latest.spec && <span className="chip plain">{latest.spec.scenes} scenes</span>}
+                  {latest.spec?.scenes > 0 && <span className="chip plain">{latest.spec.scenes} scenes</span>}
                   {latest.spec?.theme && <span className="chip plain">Theme: {String(latest.spec.theme)}</span>}
                   {latest.durationSec && <span className="chip plain">{Math.round(latest.durationSec)} s</span>}
                 </div>
-                <p className="muted" style={{ lineHeight: 1.6, margin: '4px 0' }}>{latest.voiceText?.replace(/\[[^\]]*\]|\*/g, '').slice(0, 220)}…</p>
+                {(() => { const v = String(latest.voiceText ?? '').replace(/\[[^\]]*\]|\*/g, '').trim(); return v ? <p className="muted" style={{ lineHeight: 1.6, margin: '4px 0' }}>{v.length > 220 ? `${v.slice(0, 220)}…` : v}</p> : null; })()}
                 <div className="row"><button className="btn primary" onClick={() => go(`reel/${latest.id}`)}><I.eye /> Open & review</button>
                   {latest.files?.instagram && <a className="btn" href={media(latest.files.instagram)} download><I.download /> Instagram file</a>}</div>
               </div>
@@ -559,7 +559,13 @@ export function Topics() {
   };
   const del = async (t: any) => { if (await confirm({ title: 'Delete topic?', text: `“${t.title}” will be removed from the topic bank.`, ok: 'Delete', danger: true })) { await attempt(toast, () => api(`/topics/${t.id}`, { method: 'DELETE' }), 'Topic deleted'); reload(); } };
   const setSt = async (t: any, status: string, msg?: string) => { await attempt(toast, () => api(`/topics/${t.id}`, { method: 'PUT', body: { status } }), msg ?? (status === 'pinned' ? 'Pinned: this topic is made next' : 'Unpinned')); reload(); };
-  const makeNow = (t: any) => attempt(toast, () => api('/queue', { body: { topic: t.id } }), `Queued a reel about “${t.title}”`);
+  // ⚡ = make it now, like "Make a reel now" on the Overview: queue it, then start the factory (or say why it waits)
+  const makeNow = async (t: any) => {
+    try { await api('/queue', { body: { topic: t.id } }); } catch (e) { toast((e as Error).message, 'err'); return; }
+    try { await api('/engine/run', { body: {} }); toast(`Making a reel about “${t.title}” now. Follow it on the AI engine page.`); }
+    catch (e) { toast(`Queued “${t.title}”. It is made on the next run: ${(e as Error).message}`, 'info'); }
+    refreshAll();
+  };
   const research = () => attempt(toast, () => api('/research', { body: {} }), 'Topic research queued: Claude searches what buyers said in the last 30 days at the next factory run. New topics arrive switched off.');
   return (
     <>

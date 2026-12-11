@@ -598,7 +598,9 @@ async function checkReady(id: AgentId) {
     const useKey = settings().engine?.auth === 'api-key';
     if (useKey && !envValue('ANTHROPIC_API_KEY')) throw new Error('"Claude API key" is chosen, but no ANTHROPIC_API_KEY is saved on the API keys page.');
     if (!useKey) {
-      const st = await claudeStatus(true);
+      let st = await claudeStatus(true);
+      // one "not logged in" answer can be a blip (the login was being refreshed): ask once more before giving up
+      if (st.loggedIn === false) { await Bun.sleep(8000); st = await claudeStatus(true); }
       if (st.loggedIn === false) throw new Error('Claude Code is not logged in. Log in first (AI engine page).');
       if (st.usesApiKey) throw new Error('Claude Code is logged in with an API key. Choose "Claude API key" on the AI engine page, or log in with your Claude account.');
     }
@@ -852,7 +854,9 @@ export function tick() {
     startClaude('schedule').catch((e) => {
       const r = newRun('claude', 'schedule'); r.status = 'failed'; r.endedAt = nowIso(); r.error = (e as Error).message; save(r);
       push(r, { kind: 'error', text: r.error });
-      report(`The scheduled run couldn't start: ${r.error}`);
+      // a missed login is often fixed within minutes (or by the owner): try again in 30 min, not 12 h later
+      const at = /not (logged|signed) in/i.test(r.error ?? '') ? scheduleRetry(30) : null;
+      report(`The scheduled run couldn't start: ${r.error}${at ? ` The dashboard tries again at ${hhmm(at)}.` : ''}`);
     });
   } catch (e) { console.error('scheduler:', e); }
 }

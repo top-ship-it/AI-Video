@@ -55,7 +55,10 @@ function queueJobs() {
 function writeJson(p: string, data: unknown) {
   fs.mkdirSync(path.dirname(p), { recursive: true });
   const tmp = `${p}.${process.pid}-${Math.random().toString(36).slice(2, 8)}.tmp`; // own name: the runner writes the same files
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n');
+  // keep the file's own line endings (a CRLF file saved as LF shows every line as changed in git)
+  let crlf = false; try { crlf = fs.readFileSync(p, 'utf8').slice(0, 4096).includes('\r\n'); } catch {}
+  const text = JSON.stringify(data, null, 2) + '\n';
+  fs.writeFileSync(tmp, crlf ? text.replace(/\n/g, '\r\n') : text);
   try { fs.renameSync(tmp, p); } catch (e) { try { fs.unlinkSync(tmp); } catch {} throw e; }
 }
 const isObj = (v: any) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -497,7 +500,8 @@ async function media(req: Request, rel: string) {
 async function api(req: Request, url: URL): Promise<Response> {
   const p = url.pathname.replace(/^\/api/, '');
   const m = req.method;
-  const body = async () => { try { return await req.json(); } catch { return {}; } };
+  // an empty body is {}; a body that is not JSON is refused (it used to count as {} and "save" nothing)
+  const body = async () => { const t = await req.text(); if (!t.trim()) return {}; try { return JSON.parse(t); } catch { throw Object.assign(new Error('The request was not valid JSON.'), { status: 400 }); } };
 
   if (p === '/overview' && m === 'GET') {
     const reels = listReels();
@@ -557,7 +561,7 @@ async function api(req: Request, url: URL): Promise<Response> {
   if (p === '/topics' && m === 'POST') {
     const b = await body(); const doc = readJson<any>(topicsFile, { topics: [] });
     if (!b.title) return bad('title is required');
-    let id = slug(b.id || b.title); while (doc.topics.some((t: any) => t.id === id)) id += '-2';
+    const base = slug(b.id || b.title); let id = base; for (let k = 2; doc.topics.some((t: any) => t.id === id); k++) id = `${base}-${k}`;
     const t = { id, category: b.category ?? 'Invisible Grill Technology', title: b.title, angle: b.angle ?? '', hook: b.hook ?? 'question', facts: b.facts ?? [], status: b.status ?? 'new' };
     doc.topics.unshift(t); writeJson(topicsFile, doc); return json(t, 201);
   }
@@ -762,7 +766,9 @@ async function api(req: Request, url: URL): Promise<Response> {
     const files = fs.readdirSync(cdir), taken = new Set(files.map((x) => parseInt(x, 10)).filter((x) => x > 0));
     if (files.length >= 40) return bad('at most 40 clips per edit');
     const named = parseInt(f.name.match(/^(?:shot|clip)?[\s_-]*(\d{1,2})(?!\d)/i)?.[1] ?? '', 10);
-    const n = named > 0 && named <= 40 && !taken.has(named) ? named : Math.max(0, ...taken) + 1;
+    // the same shot number uploaded again (a better take) replaces the old file, so later shots keep their numbers
+    if (named > 0 && named <= 40 && taken.has(named)) for (const x of files) if (parseInt(x, 10) === named) { try { fs.unlinkSync(path.join(cdir, x)); } catch {} }
+    const n = named > 0 && named <= 40 ? named : Math.max(0, ...taken) + 1;
     await Bun.write(path.join(cdir, `${String(n).padStart(2, '0')}-${f.name.replace(/[^\w.-]+/g, '_')}`), f);
     return json({ ok: true, n });
   }
@@ -801,7 +807,9 @@ async function api(req: Request, url: URL): Promise<Response> {
   // queue + runs
   if (p === '/queue' && m === 'GET') return json(queueJobs());
   if (p === '/queue' && m === 'POST') {
-    const b = await body(); const job = { type: 'reel', topic: b.topic ?? null, style: b.style ?? null, note: b.note ?? '', requestedAt: nowIso(), status: 'queued' };
+    const b = await body();
+    if (b.topic != null && !readJson<any>(topicsFile, { topics: [] }).topics.some((t: any) => t.id === b.topic)) return bad(`There is no topic "${String(b.topic).slice(0, 60)}" in the topic bank.`);
+    const job = { type: 'reel', topic: b.topic ?? null, style: b.style ?? null, note: b.note ?? '', requestedAt: nowIso(), status: 'queued' };
     const file = `${Date.now()}-reel.json`; writeJson(F('queue', file), job); return json({ file, ...job }, 201);
   }
   if (p === '/research' && m === 'POST') { // topic research with the last30days skill: Claude runs it at the next factory run
@@ -814,7 +822,7 @@ async function api(req: Request, url: URL): Promise<Response> {
     const d = F('runs', 'reports');
     return json(fs.existsSync(d) ? fs.readdirSync(d).filter((f) => f.endsWith('.md')).sort().reverse().slice(0, 14).map((f) => ({ date: f.replace(/\.md$/, ''), text: fs.readFileSync(path.join(d, f), 'utf8') })) : []);
   }
-  if (p === '/runs' && m === 'GET') return json(fs.existsSync(F('runs')) ? fs.readdirSync(F('runs')).filter((f) => f.endsWith('.json')).sort().reverse().slice(0, 50).map((f) => ({ file: f, ...readJson(F('runs', f), {}) })) : []);
+  if (p === '/runs' && m === 'GET') return json(fs.existsSync(F('runs')) ? fs.readdirSync(F('runs')).filter((f) => /^\d.*\.json$/.test(f)).sort().reverse().slice(0, 50).map((f) => ({ file: f, ...readJson(F('runs', f), {}) })) : []);
 
   // style clone
   if (p === '/styles' && m === 'GET') return json(fs.existsSync(F('styles')) ? fs.readdirSync(F('styles')).filter((d) => fs.existsSync(F('styles', d, 'meta.json'))).map((d) => readJson(F('styles', d, 'meta.json'), {})).sort((a: any, b: any) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '')) : []);
@@ -948,6 +956,8 @@ const server = Bun.serve({
       if (url.pathname.startsWith('/api/')) return await api(req, url);
       if (url.pathname.startsWith('/media/')) return await media(req, url.pathname.slice(7));
     } catch (e) {
+      const st = (e as any).status; // a plain-English refusal thrown on purpose (e.g. a body that is not JSON)
+      if (st >= 400 && st < 500) return bad((e as Error).message, st);
       console.error(e);
       return bad(`Server error: ${(e as Error).message}`, 500);
     }
