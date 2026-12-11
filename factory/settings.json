@@ -5,7 +5,7 @@
     "frequency": "every-2-days",
     "quality": "final",
     "maxRetries": 1,
-    "runner": "claude-app"
+    "runner": "dashboard"
   },
   "voice": {
     "mode": "api",
@@ -135,7 +135,8 @@
   },
   "engine": {
     "model": "claude-opus-5-5",
-    "effort": "high"
+    "effort": "high",
+    "agent": "claude"
   },
   "mainCharacter": {
     "image": "factory/house/main-character.png",

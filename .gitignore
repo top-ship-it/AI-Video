@@ -49,3 +49,12 @@ __pycache__/
 # the Flow robot's own Chrome profile (holds the Google login)
 factory/.flow-chrome/
 factory/runs/flow-robot/
+
+# GitHub copy (2026-12-11): the full factory lives at github.com/top-ship-it/AI-Video (private)
+!/README.md
+!/HOSTING.md
+!/.gitmodules
+!/motion-as-code
+!/audio/
+!/audio/**
+!.env.example

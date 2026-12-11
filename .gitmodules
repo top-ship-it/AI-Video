@@ -1,0 +1,4 @@
+[submodule "motion-as-code"]
+	path = motion-as-code
+	url = https://github.com/top-ship-it/AI-Video.git
+	branch = engine/motion-as-code
