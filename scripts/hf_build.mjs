@@ -418,14 +418,17 @@ const sections = spec.scenes.map((s, i) => {
   </section>`;
 });
 
+// Shared fx layers (#fx-sweep, #fx-slats…) move in and back out at every cut. Both halves are fromTo with
+// immediateRender:false so each tween knows its own start: a still seeked straight to a late time (stills, review
+// frames) used to leave the layer stuck over the frame, e.g. a full orange frame on the end card.
 function transition(tr, id, t) {
   const st = `#${id}-stage`;
   switch (tr) {
     case "flash": A.set("#fx-flash", { opacity: 0 }, 0); JS.push(`tl.fromTo("#fx-flash",{opacity:0.95},{opacity:0,duration:0.3,ease:"power2.out"},${t});`); break;
-    case "leak": JS.push(`tl.fromTo("#fx-leak",{opacity:0,x:-200},{opacity:0.85,x:0,duration:0.25,ease:"power2.out"},${r2(t - 0.12)});tl.to("#fx-leak",{opacity:0,x:200,duration:0.45,ease:"power2.in"},${r2(t + 0.13)});`); break;
-    case "sweep": JS.push(`tl.fromTo("#fx-sweep",{xPercent:-110},{xPercent:0,duration:0.22,ease:"power3.in"},${r2(t - 0.22)});tl.to("#fx-sweep",{xPercent:110,duration:0.26,ease:"power3.out"},${t});`); break;
-    case "slats": JS.push(`tl.fromTo("#fx-slats .slat",{scaleX:0},{scaleX:1,duration:0.18,stagger:0.025,ease:"power2.in",transformOrigin:"left center"},${r2(t - 0.3)});tl.to("#fx-slats .slat",{scaleX:0,duration:0.2,stagger:0.025,ease:"power2.out",transformOrigin:"right center"},${t});`); break;
-    case "shutter": JS.push(`tl.fromTo("#fx-sh-a",{yPercent:-100},{yPercent:0,duration:0.16,ease:"power3.in"},${r2(t - 0.16)});tl.fromTo("#fx-sh-b",{yPercent:100},{yPercent:0,duration:0.16,ease:"power3.in"},${r2(t - 0.16)});tl.to("#fx-sh-a",{yPercent:-100,duration:0.22,ease:"power3.out"},${r2(t + 0.04)});tl.to("#fx-sh-b",{yPercent:100,duration:0.22,ease:"power3.out"},${r2(t + 0.04)});`); break;
+    case "leak": JS.push(`tl.fromTo("#fx-leak",{opacity:0,x:-200},{immediateRender:false,opacity:0.85,x:0,duration:0.25,ease:"power2.out"},${r2(t - 0.12)});tl.fromTo("#fx-leak",{opacity:0.85,x:0},{immediateRender:false,opacity:0,x:200,duration:0.45,ease:"power2.in"},${r2(t + 0.13)});`); break;
+    case "sweep": JS.push(`tl.fromTo("#fx-sweep",{xPercent:-110},{immediateRender:false,xPercent:0,duration:0.22,ease:"power3.in"},${r2(t - 0.22)});tl.fromTo("#fx-sweep",{xPercent:0},{immediateRender:false,xPercent:110,duration:0.26,ease:"power3.out"},${t});`); break;
+    case "slats": JS.push(`tl.fromTo("#fx-slats .slat",{scaleX:0},{immediateRender:false,scaleX:1,duration:0.18,stagger:0.025,ease:"power2.in",transformOrigin:"left center"},${r2(t - 0.3)});tl.fromTo("#fx-slats .slat",{scaleX:1},{immediateRender:false,scaleX:0,duration:0.2,stagger:0.025,ease:"power2.out",transformOrigin:"right center"},${t});`); break;
+    case "shutter": JS.push(`tl.fromTo("#fx-sh-a",{yPercent:-100},{immediateRender:false,yPercent:0,duration:0.16,ease:"power3.in"},${r2(t - 0.16)});tl.fromTo("#fx-sh-b",{yPercent:100},{immediateRender:false,yPercent:0,duration:0.16,ease:"power3.in"},${r2(t - 0.16)});tl.fromTo("#fx-sh-a",{yPercent:0},{immediateRender:false,yPercent:-100,duration:0.22,ease:"power3.out"},${r2(t + 0.04)});tl.fromTo("#fx-sh-b",{yPercent:0},{immediateRender:false,yPercent:100,duration:0.22,ease:"power3.out"},${r2(t + 0.04)});`); break;
     case "iris": JS.push(`tl.fromTo("${st}",{clipPath:"circle(0% at 50% 45%)"},{clipPath:"circle(80% at 50% 45%)",duration:0.5,ease:"power3.out"},${t});`); break;
     case "zoom": JS.push(`tl.fromTo("${st}",{scale:1.4,opacity:0.3},{scale:1,opacity:1,duration:0.4,ease:"power3.out"},${t});`); break;
     case "whip": JS.push(`tl.fromTo("${st}",{x:420,filter:"blur(24px)"},{x:0,filter:"blur(0px)",duration:0.32,ease:"power3.out"},${t});`); break;

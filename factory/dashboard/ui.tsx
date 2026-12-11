@@ -1,5 +1,6 @@
 // Shared UI: API client, icons, modal, confirm, toasts, small components.
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 // ------------------------------------------------------------------ API
 export async function api<T = any>(path: string, opts: { method?: string; body?: any; form?: FormData } = {}): Promise<T> {
@@ -77,7 +78,9 @@ export function Modal({ title, onClose, children, wide, footer }: { title: strin
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
-  return (
+  // Portal to <body>: a modal opened from the sidebar or a card would otherwise be trapped in that element's
+  // stacking context and the page would paint over it.
+  return createPortal(
     <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`card modal ${wide ? 'wide' : ''}`} role="dialog" aria-label={title}>
         <div className="row between" style={{ marginBottom: 14 }}>
@@ -87,7 +90,8 @@ export function Modal({ title, onClose, children, wide, footer }: { title: strin
         {children}
         {footer && <div className="row" style={{ justifyContent: 'flex-end', marginTop: 18 }}>{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
