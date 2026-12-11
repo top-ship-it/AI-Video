@@ -17,9 +17,17 @@ const HINTS: Record<string, string> = {
 };
 const human = (k: string) => LABELS[k] ?? k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
 
+/** A number box that can be empty while you type (clearing it no longer saves 0); empty on leaving = the old number. */
+function NumberBox({ v, set }: { v: number; set: (x: number) => void }) {
+  const [draft, setDraft] = useState(String(v));
+  useEffect(() => { if (draft.trim() === '' || Number(draft) !== v) setDraft(String(v)); }, [v]); // eslint-disable-line
+  return <input className="input" type="number" step="any" value={draft}
+    onChange={(e) => { setDraft(e.target.value); if (e.target.value.trim() !== '' && Number.isFinite(Number(e.target.value))) set(Number(e.target.value)); }}
+    onBlur={() => { if (draft.trim() === '') setDraft(String(v)); }} />;
+}
 /** One value: number box, short text or long text. */
 function Value({ k, v, set }: { k: string; v: any; set: (x: any) => void }) {
-  if (typeof v === 'number') return <input className="input" type="number" step="any" value={v} onChange={(e) => set(e.target.value === '' ? 0 : Number(e.target.value))} />;
+  if (typeof v === 'number') return <NumberBox v={v} set={set} />;
   const s = String(v ?? '');
   return s.length > 60 ? <textarea className="textarea" style={{ minHeight: 64 }} value={s} onChange={(e) => set(e.target.value)} />
     : <input className="input" value={s} onChange={(e) => set(e.target.value)} />;
@@ -41,7 +49,7 @@ function Group({ title, icon, obj, set, canAdd, fixed }: { title: string; icon: 
         {Object.entries(obj).map(([k, v]) => (
           Array.isArray(v) ? (
             <Field key={k} label={k === 'lengthSeconds' ? 'Reel length (seconds, from – to)' : human(k)}>
-              <div className="row" style={{ flexWrap: 'nowrap' }}>{v.map((x: any, i: number) => <input key={i} className="input" type="number" value={x} onChange={(e) => { const a = [...v]; a[i] = Number(e.target.value); set({ ...obj, [k]: a }); }} />)}</div>
+              <div className="row" style={{ flexWrap: 'nowrap' }}>{v.map((x: any, i: number) => <NumberBox key={i} v={Number(x)} set={(n) => { const a = [...v]; a[i] = n; set({ ...obj, [k]: a }); }} />)}</div>
             </Field>
           ) : (
             <div key={k} className="fact-row">

@@ -10,7 +10,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 import { logUsage } from '../../scripts/usage_log.mjs';
-import { AGENTS, AGENT_IDS, LIMIT_RE, adapterNote, agentCommands, flushFeed, readAgentStatus, resolveBin, runSpec, parseLine, loginSpec, type AgentId, type RunFacts } from './agents';
+import { AGENTS, AGENT_IDS, LIMIT_RE, PLAIN_LIMIT_RE, adapterNote, agentCommands, flushFeed, readAgentStatus, resolveBin, runSpec, parseLine, loginSpec, type AgentId, type RunFacts } from './agents';
 
 const ROOT = path.resolve(import.meta.dir, '..', '..');
 const F = (...p: string[]) => path.join(ROOT, 'factory', ...p);
@@ -366,9 +366,42 @@ function push(run: Run, ev: { kind: string; text: string }) {
   fs.appendFileSync(logFile(run.id), JSON.stringify(e) + '\n');
 }
 /** Never show keys or tokens in the feed, even if a tool printed one. */
-const redact = (s: string) => String(s ?? '')
-  .replace(/(sk[-_][A-Za-z0-9_-]{8})[A-Za-z0-9_-]+/g, '$1…')
-  .replace(/((?:KEY|TOKEN|SECRET|PASSWORD)[A-Z_]*\s*[=:]\s*)\S+/gi, '$1••••');
+export const redact = (s: string) => {
+  let t = String(s ?? '')
+    .replace(/(sk[-_][A-Za-z0-9_-]{8})[A-Za-z0-9_-]+/g, '$1…')                       // OpenAI / Anthropic / ElevenLabs sk_…
+    .replace(/\b(AIza[0-9A-Za-z_-]{6})[0-9A-Za-z_-]{20,}/g, '$1…')                  // Google / Gemini
+    .replace(/\b((?:ghp|gho|ghu|ghs|github_pat)_[A-Za-z0-9]{4})[A-Za-z0-9_]{16,}/g, '$1…') // GitHub
+    .replace(/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{12,}/gi, '$1••••')
+    .replace(/((?:KEY|TOKEN|SECRET|PASSWORD|AUTH)[A-Z_]*["']?\s*[=:]\s*["']?)[^\s"',}]+/gi, '$1••••')
+    .replace(/(xi-api-key["']?\s*[:=]\s*["']?)[^\s"',}]+/gi, '$1••••');
+  for (const v of envSecrets()) if (t.includes(v)) t = t.split(v).join(`${v.slice(0, 4)}…`); // any saved key, whatever its shape
+  return t;
+};
+/** The values saved in .env.local (8+ characters), to hide them anywhere in the feed. Re-read at most every 30 s. */
+let secretsCache: { at: number; values: string[] } = { at: 0, values: [] };
+function envSecrets() {
+  if (Date.now() - secretsCache.at < 30_000) return secretsCache.values;
+  const values: string[] = [];
+  try {
+    for (const l of fs.readFileSync(path.join(ROOT, '.env.local'), 'utf8').split(/\r?\n/)) {
+      const m = l.match(/^\s*[A-Z][A-Z0-9_]*\s*=\s*["']?([^"'\s#]+)/i);
+      if (m && m[1]!.length >= 8) values.push(m[1]!);
+    }
+  } catch {}
+  secretsCache = { at: Date.now(), values };
+  return values;
+}
+/** The names in .env.local. Bun loads that file into the dashboard's own environment, so every program it starts
+ *  would inherit every key; the factory's scripts read .env.local themselves, so the keys are taken out. */
+function envNames(): string[] {
+  try { return fs.readFileSync(path.join(ROOT, '.env.local'), 'utf8').split(/\r?\n/).map((l) => l.match(/^\s*([A-Z][A-Z0-9_]*)\s*=/i)?.[1]).filter(Boolean) as string[]; } catch { return []; }
+}
+export function childEnv(): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = { ...process.env };
+  for (const k of envNames()) delete env[k];
+  for (const a of AGENT_IDS) for (const k of AGENTS[a].keyEnv) delete env[k];
+  return env;
+}
 
 /** Change a reel's status the way run.mjs does (meta.json + history). */
 function setReelStatus(reel: string, from: string[], status: string, note: string, extra: Record<string, unknown> = {}) {
@@ -394,6 +427,13 @@ const factoryBusy = () => { const l = readJson<any>(F('runs', 'lock'), null); re
 for (const f of fs.readdirSync(DIR).filter((f) => f.endsWith('.json') && !NOT_RUNS.includes(f))) {
   const r = readJson<Run>(path.join(DIR, f), null as any);
   if (r?.status === 'running' && !alive(r.pid)) { r.status = 'interrupted'; r.endedAt = r.endedAt ?? nowIso(); r.error = 'The dashboard was closed while this ran.'; save(r); }
+  // an AI run still going from before the restart: nobody reads its output any more and the next run would overlap
+  // it, so it is stopped (the work it finished is kept; the next run carries on). A render finishes by itself (run.mjs
+  // holds the factory lock and sets the reel's status).
+  else if (r?.status === 'running' && r.kind === 'claude' && r.pid) {
+    try { process.platform === 'win32' ? Bun.spawnSync(['taskkill', '/PID', String(r.pid), '/T', '/F']) : process.kill(r.pid); } catch {}
+    r.status = 'interrupted'; r.endedAt = nowIso(); r.error = 'The dashboard restarted while this ran, so it was stopped. The next run carries on.'; save(r);
+  }
 }
 
 function newRun(kind: Run['kind'], trigger: string, reel?: string): Run {
@@ -535,7 +575,7 @@ function keepAwake(level: number) {
   awakeLevel = level;
   if (!level) return;
   const flags = level === 2 ? 2147483651 : 2147483649; // ES_CONTINUOUS | ES_SYSTEM_REQUIRED (| ES_DISPLAY_REQUIRED)
-  const ps = `Add-Type -Name P -Namespace W -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint f);'; while ($true) { [W.P]::SetThreadExecutionState([uint32]${flags}) | Out-Null; Start-Sleep -Seconds 50 }`;
+  const ps = `Add-Type -Name P -Namespace W -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint f);'; while (Get-Process -Id ${process.pid} -ErrorAction SilentlyContinue) { [W.P]::SetThreadExecutionState([uint32]${flags}) | Out-Null; Start-Sleep -Seconds 20 }`;
   awake = Bun.spawn(['powershell', '-NoProfile', '-WindowStyle', 'Hidden', '-Command', ps], { stdout: 'ignore', stderr: 'ignore' });
 }
 process.on('exit', () => { try { awake?.kill(); } catch {} });
@@ -581,8 +621,7 @@ export async function startAgent(trigger = 'manual'): Promise<Run> {
   // from here to `current = …` everything is synchronous, so two runs can no longer start at once
   if (current) throw new Error(busyMsg());
   const prompt = adapterNote(id) + fs.readFileSync(F('prompts', 'factory-run.md'), 'utf8');
-  const env: Record<string, string | undefined> = { ...process.env };
-  for (const a of AGENT_IDS) for (const k of AGENTS[a].keyEnv) delete env[k]; // a login never falls back to a key by accident
+  const env = childEnv(); // no .env.local keys; and a login never falls back to a key by accident
   env.REEL_FACTORY_ENGINE = 'dashboard'; // tells run.mjs plan that this run comes from the dashboard
   let spec: { argv: string[]; stdin?: string; how: string; model?: string };
   let keyUsed = false;
@@ -613,10 +652,10 @@ export async function startAgent(trigger = 'manual'): Promise<Run> {
   const reportFile = F('runs', 'reports', `${new Date().toLocaleDateString('en-CA')}.md`);
   const reportBefore = fs.existsSync(reportFile) ? fs.statSync(reportFile).size : 0;
   const facts: RunFacts & { tools: number; seen: string } = { tools: 0, seen: '' };
-  let err = '';
+  let err = '', errSeen = '';
   const handle = (line: string) => {
     line = line.trim(); if (!line) return;
-    for (const ev of parseLine(id, line, facts)) { push(run, ev); if (ev.kind === 'text' || ev.kind === 'error') facts.seen += ` ${ev.text}`; }
+    for (const ev of parseLine(id, line, facts)) { push(run, ev); if (ev.kind === 'text' || ev.kind === 'error') facts.seen += ` ${ev.text}`; if (ev.kind === 'error') errSeen += ` ${ev.text}`; }
   };
   const reading = (async () => {
     const dec = new TextDecoder(); let buf = '';
@@ -630,7 +669,7 @@ export async function startAgent(trigger = 'manual'): Promise<Run> {
   const errDone = (async () => { err = await new Response(proc.stderr).text(); })();
   proc.exited.then(async (code) => {
     await Promise.race([Promise.all([reading, errDone]), Bun.sleep(3000)]); // the last output reaches the parser first
-    for (const ev of flushFeed(id, facts)) { push(run, ev); facts.seen += ` ${ev.text}`; }
+    for (const ev of flushFeed(id, facts)) { push(run, ev); facts.seen += ` ${ev.text}`; if (ev.kind === 'error') errSeen += ` ${ev.text}`; }
     Object.assign(run, { tools: facts.tools, endedAt: nowIso(), summary: facts.summary, turns: facts.turns, durationMs: facts.durationMs ?? (Date.now() - Date.parse(run.startedAt)) });
     Object.assign(run as any, { tokens: facts.tokens, costUsd: facts.costUsd, model: facts.model });
     if (facts.error && !run.error) run.error = facts.error;
@@ -641,7 +680,9 @@ export async function startAgent(trigger = 'manual'): Promise<Run> {
     if (watchdog) { clearTimeout(watchdog); watchdog = null; }
     // the owner always gets a report line, also when the AI couldn't write one
     if (run.status === 'failed' || run.status === 'stopped') {
-      if (LIMIT_RE.test(`${facts.seen} ${err} ${run.error ?? ''}`)) {
+      // the AI's own words often mention "quota" or "429" (an ElevenLabs quota, a web page): only errors count, or the
+      // last thing it said when that is a plain usage-limit message
+      if (LIMIT_RE.test(`${errSeen} ${err} ${run.error ?? ''}`) || PLAIN_LIMIT_RE.test(facts.seen.slice(-400))) {
         // the AI may say when the limit resets ("resets 3:20pm", Codex: "Try again at 3:20 PM"): try again 5 minutes after that, else in an hour
         const m = `${facts.seen} ${err} ${run.summary ?? ''}`.match(/(?:resets?|try again)\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i);
         let wait = 60;
@@ -674,7 +715,7 @@ export function startRender(reel: string, trigger = 'worker'): Run {
   if (!/^[a-z0-9][a-z0-9-]{0,80}$/.test(reel) || !fs.existsSync(F('reels', reel))) throw new Error('No such reel.');
   const quality = settings().automation?.quality ?? 'final';
   const run = newRun('render', trigger, reel);
-  const proc = Bun.spawn(['node', 'factory/run.mjs', 'continue', reel, '--quality', quality], { cwd: ROOT, stdout: 'pipe', stderr: 'pipe' });
+  const proc = Bun.spawn(['node', 'factory/run.mjs', 'continue', reel, '--quality', quality], { cwd: ROOT, stdout: 'pipe', stderr: 'pipe', env: childEnv() });
   run.pid = proc.pid; save(run);
   current = { run, proc };
   push(run, { kind: 'info', text: `Rendering ${reel} (${quality}). This takes a long time; you can close this page.` });
@@ -792,7 +833,7 @@ export function tick() {
     }
     // 2. the scheduled Claude run
     const want = s.engine?.keepAwake !== false;
-    keepAwake(!want ? 0 : current && !(paused?.frozen) ? 2 : a.runner === 'dashboard' && a.enabled ? 1 : 0);
+    keepAwake(!want ? 0 : current ? 2 : a.runner === 'dashboard' && a.enabled ? 1 : 0);
     if (a.runner !== 'dashboard' || !a.enabled || current || factoryBusy()) return;
     const st = readJson<any>(schedFile, {});
     const now = Date.now();
@@ -801,7 +842,11 @@ export function tick() {
       startClaude('retry').catch((e) => report(`The retry couldn't start: ${(e as Error).message}`));
       return;
     }
-    const due = slots(new Date()).filter((d) => +d <= now && now - +d < 3 * 3600e3).map((d) => d.toISOString()).find((k) => !(st.done ?? []).includes(k));
+    // yesterday's slots too (a 23:00 slot seen at 00:10), and a slot missed while the laptop slept still runs once,
+    // up to 11 h late (the next slot is 12 h after it)
+    const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+    const due = [...slots(yesterday), ...slots(new Date())].filter((d) => +d <= now && now - +d < 11 * 3600e3)
+      .sort((a, b) => +b - +a).map((d) => d.toISOString()).slice(0, 1).find((k) => !(st.done ?? []).includes(k));
     if (!due) return;
     writeJson(schedFile, { ...st, done: [...(st.done ?? []), due].slice(-20), lastTriggerAt: nowIso() });
     startClaude('schedule').catch((e) => {

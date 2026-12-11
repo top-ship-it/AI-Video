@@ -107,6 +107,8 @@ You are ${AGENTS[id].label}, not Claude Code. The instructions below were writte
 
 // ------------------------------------------------------------------ usage-limit text (all agents)
 export const LIMIT_RE = /usage limit|limit reached|limit will reset|rate.?limit|5-hour limit|weekly limit|overloaded|\b429\b|quota|RESOURCE_EXHAUSTED|too many requests|premium request|out of credits|insufficient.?(credits|balance|quota)/i;
+/** A plain "you hit your usage limit" message, safe to look for in the AI's own words (no "quota" or "429"). */
+export const PLAIN_LIMIT_RE = /usage limit|limit reached|limit will reset|5-hour limit|weekly limit|hit your (?:usage )?limit|resets? (?:at )?\d{1,2}(?::\d{2})?\s*(?:am|pm)/i;
 
 // ------------------------------------------------------------------ status: commands to run, and what they mean
 const HOME = os.homedir();

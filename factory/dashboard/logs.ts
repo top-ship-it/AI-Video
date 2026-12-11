@@ -83,7 +83,7 @@ function summary(days: number) {
   };
 }
 
-type Prompt = { id: string; to: 'ElevenLabs' | 'Claude'; kind: string; at: string; reel?: string; chars: number; title: string };
+type Prompt = { id: string; to: string; kind: string; at: string; reel?: string; chars: number; title: string };
 export function prompts(): Prompt[] {
   const out: Prompt[] = [];
   for (const id of reelIds()) {

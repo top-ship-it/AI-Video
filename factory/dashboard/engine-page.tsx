@@ -91,6 +91,7 @@ export function Engine() {
     <>
       <Head title="AI engine" sub={`${agent.label} works for you in the background, signed in with your own account or an API key. One AI at a time.`}
         right={<ControlBar />} />
+      <EngineStatusLine data={data} agent={agent} ready={!!ready} keyMode={!!keyMode} />
       <AgentPicker data={data} reload={reload} busy={!!cur} />
       <div className="grid g3">
         {agentId !== 'claude' ? <AgentCard key={agent.id} a={agent} data={data} reload={reload} busy={!!cur} /> :
@@ -175,6 +176,26 @@ export function Engine() {
 /** The AI that made a run (older runs have no `agent`: they were Claude). */
 const runName = (r: any, data: any) => (data.agents ?? []).find((a: any) => a.id === (r.agent ?? 'claude'))?.short ?? 'Claude';
 
+/** One line that says it all: working, ready (and when the next run is), paused, or what is missing. */
+function EngineStatusLine({ data, agent, ready, keyMode }: { data: any; agent: any; ready: boolean; keyMode: boolean }) {
+  const c = data.claude ?? {}, cur = data.current, isClaude = (data.agent ?? 'claude') === 'claude';
+  const name = agent.short ?? 'Claude';
+  const why = isClaude
+    ? !c.installed ? 'Claude Code is not installed on this computer.'
+      : keyMode && !data.hasApiKey ? '"Claude API key" is chosen, but no ANTHROPIC_API_KEY is saved.'
+      : c.usesApiKey ? 'Claude Code is signed in with an API key instead of your Claude account.'
+      : c.loggedIn === false ? 'Claude Code is not signed in. Sign in below.' : 'Its sign-in could not be checked yet.'
+    : agent.status?.installed === false ? `${agent.label ?? name} is not installed on this computer.`
+      : agent.status?.loggedIn === false ? `${name} is not signed in. Sign in below.` : `${name} is not ready yet.`;
+  const schedule = data.runner === 'dashboard' && data.enabled
+    ? data.nextRun ? `Next scheduled run: ${fmtDate(data.nextRun)}.` : 'The schedule is on.'
+    : data.runner === 'dashboard' ? 'Automation is off: it runs only when you press Run now.' : 'The Claude app runs the schedule.';
+  const [cls, text] = cur ? ['', <><b>Working now:</b> {cur.kind === 'render' ? `rendering ${cur.reel}` : `${name} is making reels`}{data.paused ? ' (paused)' : ''}.</>]
+    : data.paused ? ['warn', <><b>Paused.</b> Nothing new starts until you press Start.</>]
+    : !ready ? ['warn', <><b>Not ready:</b> {why} Scheduled runs can't start.</>]
+    : ['', <><b>Ready:</b> {name} is signed in{keyMode ? ' with your API key' : ''}. {schedule}{data.retryAt ? ` After a usage limit it tries again at ${fmtDate(data.retryAt)}.` : ''}</>];
+  return <div className={`note ${cls}`} role="status" style={{ marginBottom: 16 }}>{text}</div>;
+}
 function EmptyEngine({ ready, name }: { ready: boolean; name: string }) {
   return <div className="muted" style={{ padding: '18px 4px', lineHeight: 1.6 }}>{ready
     ? <>Press <b>Start</b> and watch {name} work here: it checks what's due, writes scripts, reviews stills and queues renders, then writes a report for you.</>

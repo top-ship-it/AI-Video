@@ -424,15 +424,24 @@ export const LIB_TABS: { id: string; label: string; hint: string; match: (s: str
 /** Reels moved to factory/reels/_removed: shown with Restore. */
 function RemovedReels() {
   const { data, reload } = useApi<any[]>('/reels-removed');
-  const toast = useToast();
+  const toast = useToast(); const confirm = useConfirm();
   if (!data) return <Loading />;
   const restore = async (x: any) => { if (await attempt(toast, () => api(`/reels-removed/${x.id}/restore`, { body: {} }), `Restored “${x.title}”`)) { reload(); refreshAll(); } };
-  return data.length ? <div className="reel-grid">{data.map((x) => (
+  const gb = (b: number) => b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`;
+  const purge = async (x: any) => {
+    if (!(await confirm({ title: 'Delete for good?', text: `“${x.title}” and all its files (${gb(x.bytes ?? 0)}) are deleted from this computer. This cannot be undone.`, ok: 'Delete for good', danger: true }))) return;
+    if (await attempt(toast, () => api(`/reels-removed/${x.id}`, { method: 'DELETE' }), `Deleted “${x.title}”`)) reload();
+  };
+  const total = data.reduce((a, x) => a + (x.bytes ?? 0), 0);
+  return data.length ? <><div className="dim" style={{ fontSize: 12.5, margin: '0 0 12px' }}>{data.length} removed reel{data.length === 1 ? '' : 's'} · {gb(total)} on disk. Restore puts a reel back; Delete for good frees the space.</div><div className="reel-grid">{data.map((x) => (
     <div key={x.id} className="card reel-card" style={{ cursor: 'default' }}>
       <div className="phone" style={{ opacity: 0.6 }}>{x.poster ? <img src={media(x.poster)} alt="" loading="lazy" /> : <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}><I.film style={{ width: 40, height: 40 }} /></div>}</div>
       <div className="t">{x.title}</div><div className="d">{x.removedAt ? `removed ${fmtDate(x.removedAt)}` : 'removed'}</div>
-      <button className="btn sm" style={{ margin: '8px 4px 2px' }} onClick={() => restore(x)}><I.refresh /> Restore</button>
-    </div>))}</div> : <div className="card"><Empty title="Nothing removed" text="Reels you remove land here, and you can restore them." /></div>;
+      <div className="row" style={{ gap: 6, margin: '8px 4px 2px' }}>
+        <button className="btn sm" onClick={() => restore(x)}><I.refresh /> Restore</button>
+        <button className="btn sm danger" onClick={() => purge(x)} title="Delete this reel's files from the computer"><I.trash /> Delete for good</button>
+      </div>
+    </div>))}</div></> : <div className="card"><Empty title="Nothing removed" text="Reels you remove land here, and you can restore them." /></div>;
 }
 export function Library({ go, tab }: { go: Go; tab?: string }) {
   const { data } = useApi<any[]>('/reels', 30000);
@@ -447,7 +456,7 @@ export function Library({ go, tab }: { go: Go; tab?: string }) {
   const playing = play ? data.find((r) => r.id === play) : null;
   return (
     <>
-      <Head title={tab === 'removed' ? 'Removed reels' : t.id === 'all' ? 'All reels' : t.label} sub={`${tab === 'removed' ? 'Reels you removed. Restore puts them back.' : t.id === 'all' ? 'Everything the factory has made, newest first.' : t.hint + '.'} Press ▶ to watch a reel and decide without opening it.`} right={<div className="row" style={{ gap: 8 }}>
+      <Head title={tab === 'removed' ? 'Removed reels' : t.id === 'all' ? 'All reels' : t.label} sub={tab === 'removed' ? 'Reels you removed. Restore puts them back.' : `${t.id === 'all' ? 'Everything the factory has made, newest first.' : t.hint + '.'} Press ▶ to watch a reel and decide without opening it.`} right={<div className="row" style={{ gap: 8 }}>
         <FlowReelButton go={go} />
         <ClipEditButton go={go} />
       </div>} />
@@ -549,7 +558,7 @@ export function Topics() {
     } catch (e) { toast((e as Error).message, 'err'); }
   };
   const del = async (t: any) => { if (await confirm({ title: 'Delete topic?', text: `“${t.title}” will be removed from the topic bank.`, ok: 'Delete', danger: true })) { await attempt(toast, () => api(`/topics/${t.id}`, { method: 'DELETE' }), 'Topic deleted'); reload(); } };
-  const setSt = async (t: any, status: string) => { await attempt(toast, () => api(`/topics/${t.id}`, { method: 'PUT', body: { status } }), status === 'pinned' ? 'Pinned: this topic is made next' : 'Unpinned'); reload(); };
+  const setSt = async (t: any, status: string, msg?: string) => { await attempt(toast, () => api(`/topics/${t.id}`, { method: 'PUT', body: { status } }), msg ?? (status === 'pinned' ? 'Pinned: this topic is made next' : 'Unpinned')); reload(); };
   const makeNow = (t: any) => attempt(toast, () => api('/queue', { body: { topic: t.id } }), `Queued a reel about “${t.title}”`);
   const research = () => attempt(toast, () => api('/research', { body: {} }), 'Topic research queued: Claude searches what buyers said in the last 30 days at the next factory run. New topics arrive switched off.');
   return (
@@ -564,7 +573,7 @@ export function Topics() {
         </div>
         <div style={{ overflowX: 'auto' }}>
           <table className="table">
-            <thead><tr><th>Topic</th><th>Category</th><th>Hook</th><th>Status</th><th style={{ textAlign: 'right' }}>Actions</th></tr></thead>
+            <thead><tr><th>Topic</th><th>Category</th><th>Hook</th><th>Status</th><th style={{ textAlign: 'right' }} title="⚡ make now · 📌 make next · switch on/off · edit · delete">Actions</th></tr></thead>
             <tbody>{list.map((t: any) => (
               <tr key={t.id}>
                 <td style={{ minWidth: 260 }}><b>{t.title}</b>{t.source?.tool === 'last30days' && <span className="chip acc plain" style={{ marginLeft: 8 }} title={`From research: “${t.source.query}” (${t.source.addedOn})`}>research</span>}<div className="muted" style={{ fontSize: 13, marginTop: 3 }}>{t.angle}</div>
@@ -575,6 +584,7 @@ export function Topics() {
                 <td><div className="row" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
                   <button className="btn sm" title="Make a reel about this now" onClick={() => makeNow(t)}><I.bolt /></button>
                   <button className="btn sm" title={t.status === 'pinned' ? 'Unpin' : 'Pin: make this one next'} onClick={() => setSt(t, t.status === 'pinned' ? 'new' : 'pinned')}><I.pin /></button>
+                  <Toggle on={t.status !== 'off'} onChange={(v) => setSt(t, v ? 'new' : 'off', v ? `Switched on: “${t.title}” can be made` : `Switched off: the factory skips “${t.title}”`)} />
                   <button className="btn sm" title="Edit" onClick={() => setEdit({ ...t })}><I.edit /></button>
                   <button className="btn sm danger" title="Delete" onClick={() => del(t)}><I.trash /></button>
                 </div></td>
@@ -813,6 +823,7 @@ export function Automation() {
   const set = (path: string, v: any) => { const n = structuredClone(s); const ks = path.split('.'); let o = n; ks.slice(0, -1).forEach((k) => (o = o[k] ??= {})); o[ks.at(-1)!] = v; setS(n); };
   const save = async () => { if (await attempt(toast, () => api('/settings', { method: 'PUT', body: changes(data, s) ?? {} }), 'Settings saved')) reload(); };
   const dirty = JSON.stringify(s) !== JSON.stringify(data);
+  const discard = () => setS(structuredClone(data));
   const delJob = async (f: string) => { if (await confirm({ title: 'Remove from queue?', text: 'This job will not run.', ok: 'Remove', danger: true })) { await attempt(toast, () => api(`/queue/${f}`, { method: 'DELETE' }), 'Removed from the queue'); rq(); } };
   return (
     <>
@@ -896,6 +907,10 @@ export function Automation() {
           {runs?.length ? <div className="stack">{runs.slice(0, 12).map((r) => <div key={r.file} className="row between"><span>{r.reel ?? r.file} <span className="dim" style={{ fontSize: 12 }}>{fmtDate(r.startedAt)}</span></span><Status s={r.status} /></div>)}</div> : <p className="muted" style={{ margin: 0 }}>No runs yet.</p>}
         </div>
       </div>
+      {dirty && <div className="savebar" role="region" aria-label="Unsaved changes">
+        <span><b>Unsaved changes.</b> They take effect once you save.</span>
+        <div className="row" style={{ gap: 8 }}><button className="btn ghost" onClick={discard}>Discard</button><button className="btn primary" onClick={save}><I.check /> Save settings</button></div>
+      </div>}
     </>
   );
 }
@@ -1319,16 +1334,21 @@ function ClipEditModal({ go, onClose }: { go: Go; onClose: () => void }) {
     if (files.length < 2) { toast('Add at least 2 clips', 'err'); return; }
     if (ownMusic && !ownRights) { toast('Tick that you have the right to use your music', 'err'); return; }
     setBusy(true);
+    let made = ''; // the reel created for these clips: removed again if the upload fails half-way (no empty reels left behind)
     try {
       const [a, b] = len.split('-').map(Number);
       let chosen = music;
       if (ownMusic) chosen = (await uploadMusic(ownMusic, ownMusic.name.replace(/\.[^.]+$/, ''), ['own'])).file;
       const r = await api<any>('/clips/new', { body: { title: title || 'Clip edit', note, mode, length: [a, b], music: chosen || undefined, captions: /voice/.test(mode) ? captions : undefined } });
+      made = r.reel;
       for (let i = 0; i < files.length; i++) await upload(r.reel, files[i]!, i);
       const d = await api<any>(`/reels/${r.reel}/clips/done`, { method: 'POST' });
       toast(d.started ? 'Clips uploaded. Claude is editing them now.' : `Clips uploaded. Claude edits them on the next run${d.note ? ` (${d.note})` : ''}.`);
-      onClose(); go(`reel/${r.reel}`);
-    } catch (e) { toast((e as Error).message, 'err'); setBusy(false); setProg(null); }
+      made = ''; onClose(); go(`reel/${r.reel}`);
+    } catch (e) {
+      if (made) await api(`/reels/${made}`, { method: 'DELETE' }).catch(() => {});
+      toast(`${(e as Error).message}${made ? '. The half-made reel was removed; your clips are still in this list, try again.' : ''}`, 'err'); setBusy(false); setProg(null); refreshAll();
+    }
   };
   return (
     <Modal title="Edit my clips into a reel" wide onClose={() => !busy && onClose()}>

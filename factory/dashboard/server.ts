@@ -13,7 +13,7 @@ import { logsApi } from './logs';
 import { musicUse, musicFamily } from '../../scripts/variety.mjs';
 import { omniCost, OMNI_DEFAULTS } from '../omni.mjs';
 import { dbStatus, startDbSync, syncDb } from './db';
-import { agentId, agentKeyName, agentLogout, agentStatus, allAgentStatus, cancelAgentLogin, cancelLogin, claudeStatus, claudeStatusNow, engineState, feed, installAgent, loginState, logout, pauseFactory, resumeFactory, startAgentLogin, startClaude, startLogin, startRender, stopRun, submitLoginCode } from './engine';
+import { agentId, agentKeyName, childEnv, agentLogout, agentStatus, allAgentStatus, cancelAgentLogin, cancelLogin, claudeStatus, claudeStatusNow, engineState, feed, installAgent, loginState, logout, pauseFactory, resumeFactory, startAgentLogin, startClaude, startLogin, startRender, stopRun, submitLoginCode } from './engine';
 import { AGENTS, AGENT_IDS, type AgentId } from './agents';
 
 const ROOT = path.resolve(import.meta.dir, '..', '..'); // D:\AI Video
@@ -160,7 +160,7 @@ async function flowTick() {
       };
       const id = waiting.find(pick);
       if (id) {
-        flowRobotProc = Bun.spawn(['node', 'factory/flow-robot.mjs', 'make', id], { cwd: ROOT, stdout: 'ignore', stderr: 'pipe' });
+        flowRobotProc = Bun.spawn(['node', 'factory/flow-robot.mjs', 'make', id], { cwd: ROOT, env: childEnv(), stdout: 'ignore', stderr: 'pipe' });
         flowRobotProc.exited.then(async () => {
           flowRobotProc = null;
           if (readJson<any>(F('reels', id, 'meta.json'), {}).status === 'clips-uploaded') await startClaude('flow-robot').catch((e) => console.error(`flow-robot ${id}: ${(e as Error).message}`));
@@ -168,13 +168,30 @@ async function flowTick() {
       }
     }
     if (s.flowInbox?.enabled !== false) {
-      const r = Bun.spawnSync(['node', 'factory/run.mjs', 'flow-inbox'], { cwd: ROOT });
+      const r = await runCmd(['node', 'factory/run.mjs', 'flow-inbox'], { cwd: ROOT });
       let o: any = null; try { o = JSON.parse(r.stdout.toString()); } catch {}
       if (o?.completed) await startClaude('flow-inbox').catch((e) => console.error(`flow-inbox: ${(e as Error).message}`));
     }
   } catch (e) { console.error(`flow tick: ${(e as Error).message}`); } finally { flowTickBusy = false; }
 }
 setInterval(flowTick, 15000);
+
+/** Run a factory script without blocking the dashboard (a sync call froze every page until it ended): the same
+ *  shape as Bun.spawnSync's result, with stdout/stderr as text. Killed after `timeout` ms (default 10 min). */
+async function runCmd(argv: string[], o: { cwd?: string; timeout?: number } = {}) {
+  const proc = Bun.spawn(argv, { cwd: o.cwd ?? ROOT, stdout: 'pipe', stderr: 'pipe', env: childEnv() });
+  const timer = setTimeout(() => { try { proc.kill(); } catch {} }, o.timeout ?? 600_000);
+  const [stdout, stderr, exitCode] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+  clearTimeout(timer);
+  return { stdout, stderr, exitCode };
+}
+
+/** Size of a folder and everything in it, in bytes. */
+function dirBytes(d: string): number {
+  let n = 0;
+  try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); n += e.isDirectory() ? dirBytes(p) : fs.statSync(p).size; } } catch {}
+  return n;
+}
 
 // ------------------------------------------------------------------ .env.local (API keys)
 const SECRET_RE = /(KEY|TOKEN|SECRET|PASSWORD|DATABASE_URL)/;
@@ -575,9 +592,17 @@ async function api(req: Request, url: URL): Promise<Response> {
     const list = fs.existsSync(dir) ? fs.readdirSync(dir).filter((d) => fs.statSync(path.join(dir, d)).isDirectory()).map((d) => {
       const meta = readJson<any>(path.join(dir, d, 'meta.json'), { title: d });
       const poster = fs.existsSync(path.join(dir, d, 'poster.jpg')) ? `factory/reels/_removed/${d}/poster.jpg` : null;
-      return { id: d, title: meta.title ?? d, status: meta.status, createdAt: meta.createdAt, removedAt: meta.removedAt ?? null, poster };
+      return { id: d, title: meta.title ?? d, status: meta.status, createdAt: meta.createdAt, removedAt: meta.removedAt ?? null, poster, bytes: dirBytes(path.join(dir, d)) };
     }).sort((a: any, b: any) => String(b.removedAt ?? '').localeCompare(String(a.removedAt ?? ''))) : [];
     return json(list);
+  }
+  // delete a removed reel for good (frees its disk space). Only from the Removed list, never a live reel.
+  mm = p.match(/^\/reels-removed\/([a-z0-9-]+)$/);
+  if (mm && m === 'DELETE') {
+    const id = mm[1]!; const dir = F('reels', '_removed', id);
+    if (!safeId(id) || !fs.existsSync(dir)) return bad('not found among removed reels', 404);
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { return bad(`Could not delete it: ${(e as Error).message}`, 409); }
+    return json({ ok: true });
   }
   mm = p.match(/^\/reels-removed\/([a-z0-9-]+)\/restore$/);
   if (mm && m === 'POST') {
@@ -624,7 +649,7 @@ async function api(req: Request, url: URL): Promise<Response> {
     await Bun.write(path.join(ROOT, rel), f);
     const track = { id, file: rel, title, mood: mood.length ? mood : ['own'], energy: 2, own: true, license: 'Your own music (you confirmed the right to use it)', addedAt: nowIso() };
     lib.tracks.push(track); writeJson(F('music', 'library.json'), lib);
-    Bun.spawnSync(['node', 'scripts/music_analyze.mjs'], { cwd: ROOT }); // tempo + beat grid for cutting on the beat
+    await runCmd(['node', 'scripts/music_analyze.mjs'], { cwd: ROOT }); // tempo + beat grid for cutting on the beat
     const after = readJson<any>(F('music', 'library.json'), { tracks: [] }).tracks.find((t: any) => t.id === id) ?? track;
     return json({ ok: true, track: after }, 201);
   }
@@ -651,7 +676,7 @@ async function api(req: Request, url: URL): Promise<Response> {
   if (p === '/flow/new' && m === 'POST') {
     const b = await body();
     const args = ['node', 'factory/run.mjs', 'flow-plan', ...(typeof b.topic === 'string' && /^[a-z0-9-]+$/.test(b.topic) ? ['--topic', b.topic] : [])];
-    const r = Bun.spawnSync(args, { cwd: ROOT });
+    const r = await runCmd(args, { cwd: ROOT });
     let o: any;
     try { o = JSON.parse(r.stdout.toString()); } catch { o = null; }
     if (o) { // Claude writes the shots as a film (factory/FLOW.md) right away, or on the next run if it is busy
@@ -670,7 +695,7 @@ async function api(req: Request, url: URL): Promise<Response> {
     if (flowAutoRunning.has(id) || (readJson<any>(F('reels', id, 'flow.json'), {}).auto?.state === 'running' && flowAutoAlive(readJson<any>(F('reels', id, 'flow.json'), {})))) return bad('clips are already being made for this reel');
     if (!getEnv('GEMINI_API_KEY') && !getEnv('GOOGLE_GEMINI_API_KEY')) return bad('add your Gemini API key first (Settings → API keys)');
     flowAutoRunning.add(id);
-    const proc = Bun.spawn(['node', 'factory/run.mjs', 'flow-auto', id], { cwd: ROOT, stdout: 'ignore', stderr: 'pipe' });
+    const proc = Bun.spawn(['node', 'factory/run.mjs', 'flow-auto', id], { cwd: ROOT, env: childEnv(), stdout: 'ignore', stderr: 'pipe' });
     proc.exited.then(async (code) => {
       flowAutoRunning.delete(id);
       const err = code === 0 ? '' : (await new Response(proc.stderr).text()).trim().split('\n').pop() ?? '';
@@ -691,13 +716,13 @@ async function api(req: Request, url: URL): Promise<Response> {
   if (p === '/flow/account/check' && m === 'POST') {
     if (flowLoginProc) return bad('the sign-in window is still open: finish signing in and close it');
     if (flowRobotProc) return json({ ...readJson<any>(F('runs', 'flow-robot', 'login.json'), {}), robotBusy: true });
-    const r = Bun.spawnSync(['node', 'factory/flow-robot.mjs', 'status'], { cwd: ROOT, timeout: 90000 });
+    const r = await runCmd(['node', 'factory/flow-robot.mjs', 'status'], { cwd: ROOT, timeout: 90000 });
     try { return json(JSON.parse(r.stdout.toString())); } catch { return bad(`could not check Flow: ${r.stderr.toString().trim().split('\n').pop() || 'no answer'}`, 500); }
   }
   if (p === '/flow/login' && m === 'POST') {
     if (flowLoginProc) return bad('the sign-in window is already open');
     if (flowRobotProc) return bad('the Flow robot is making clips right now: sign in when it is done');
-    flowLoginProc = Bun.spawn(['node', 'factory/flow-robot.mjs', 'login'], { cwd: ROOT, stdout: 'ignore', stderr: 'ignore' });
+    flowLoginProc = Bun.spawn(['node', 'factory/flow-robot.mjs', 'login'], { cwd: ROOT, env: childEnv(), stdout: 'ignore', stderr: 'ignore' });
     flowLoginProc.exited.then(() => { flowLoginProc = null; }).catch(() => { flowLoginProc = null; });
     return json({ ok: true });
   }
@@ -720,7 +745,7 @@ async function api(req: Request, url: URL): Promise<Response> {
     const mode = ['music', 'voice', 'voice+music', 'text'].includes(b.mode) ? b.mode : 'music';
     const args = ['node', 'factory/run.mjs', 'clips-new', '--title', String(b.title || 'Clip edit').slice(0, 60), '--note', String(b.note ?? '').slice(0, 800), '--mode', mode, '--length', `${len[0]}-${len[1]}`,
       ...(typeof b.music === 'string' && b.music ? ['--music', b.music] : []), ...(typeof b.captions === 'string' && b.captions ? ['--captions', b.captions] : [])];
-    const r = Bun.spawnSync(args, { cwd: ROOT });
+    const r = await runCmd(args, { cwd: ROOT });
     try { const o = JSON.parse(r.stdout.toString()); return json({ ok: true, reel: o.reel }); } catch { return bad(`could not create the clip edit: ${r.stderr.toString().trim().split('\n').pop()}`, 500); }
   }
   mm = p.match(/^\/reels\/([a-z0-9-]+)\/clips$/);
@@ -814,7 +839,7 @@ async function api(req: Request, url: URL): Promise<Response> {
   if (p === '/looks' && m === 'GET') return json({ themes: THEMES, captions: CAPTIONS, transitions: TRANSITIONS, music: readJson<any>(F('music', 'library.json'), { tracks: [] }).tracks });
   if (p === '/suggest' && m === 'GET') {
     // the same recipe the factory would pick next (scripts/variety.mjs), run as a separate process
-    const r = Bun.spawnSync(['node', 'scripts/variety.mjs', 'suggest'], { cwd: ROOT });
+    const r = await runCmd(['node', 'scripts/variety.mjs', 'suggest'], { cwd: ROOT });
     if (r.exitCode !== 0) return bad(r.stderr.toString().trim().split('\n').pop() || 'suggest failed', 500);
     return json(JSON.parse(r.stdout.toString()));
   }
@@ -867,7 +892,7 @@ async function api(req: Request, url: URL): Promise<Response> {
   if (p === '/engine/feed' && m === 'GET') { const f = feed(url.searchParams.get('id') ?? '', Number(url.searchParams.get('since') ?? 0)); return f ? json(f) : bad('bad run id'); }
   // disk: free space, what the factory may clean up, other big folders (node factory/run.mjs cleanup)
   if (p === '/storage' && (m === 'GET' || m === 'POST')) {
-    const proc = Bun.spawn(['node', 'factory/run.mjs', 'cleanup', ...(m === 'POST' ? ['--apply'] : [])], { cwd: ROOT, stdout: 'pipe', stderr: 'pipe' });
+    const proc = Bun.spawn(['node', 'factory/run.mjs', 'cleanup', ...(m === 'POST' ? ['--apply'] : [])], { cwd: ROOT, env: childEnv(), stdout: 'pipe', stderr: 'pipe' });
     const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
     try { return json(JSON.parse(out)); } catch { return bad(err.trim().split('\n').pop() || 'disk check failed', 500); }
   }

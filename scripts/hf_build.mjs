@@ -581,7 +581,9 @@ console.log(`hf: built ${path.relative(ROOT, path.join(HF, "index.html"))} · ${
 const HF_BIN = path.join(HF_DIR, "node_modules", "hyperframes", "dist", "cli.js");
 const env = { ...process.env, HYPERFRAMES_NO_TELEMETRY: "1", DO_NOT_TRACK: "1", HYPERFRAMES_NO_UPDATE_CHECK: "1", HYPERFRAMES_NO_AUTO_INSTALL: "1" };
 function hf(argv) {
-  const bin = fs.existsSync(HF_BIN) ? ["node", [HF_BIN, ...argv]] : ["npx", ["--prefix", `"${HF_DIR}"`, "hyperframes", ...argv]];
+  // npx runs through the shell, which splits on spaces: every argument is quoted there (the folder is "D:\AI Video")
+  const q = (a) => (/[\s"&|<>^()]/.test(a) ? `"${String(a).replace(/"/g, '\\"')}"` : a);
+  const bin = fs.existsSync(HF_BIN) ? ["node", [HF_BIN, ...argv]] : ["npx", ["--prefix", HF_DIR, "hyperframes", ...argv].map(q)];
   const r = spawnSync(bin[0], bin[1], { cwd: HF, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], shell: bin[0] === "npx", maxBuffer: 1 << 26 });
   const out = `${r.stdout ?? ""}${r.stderr ?? ""}`;
   if (r.status !== 0) throw new Error(`hyperframes ${argv[0]} failed: ${out.trim().split("\n").filter((l) => /error|fail/i.test(l)).slice(-3).join(" | ") || out.trim().split("\n").slice(-3).join(" | ")}`);

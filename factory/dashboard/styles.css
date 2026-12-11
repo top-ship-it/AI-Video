@@ -577,3 +577,8 @@ html.gl-glass .card, html.gl-glass .side { will-change: auto; }
 .card-remove:hover { background: rgba(220, 38, 38, 0.85); }
 @media (hover: none) { .card-remove { opacity: 0.85; } }
 .side { overflow-y: auto; }
+
+/* Automation: unsaved changes stay in view while you scroll */
+.savebar { position: sticky; bottom: 16px; z-index: 20; margin-top: 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 16px; border-radius: 16px; background: rgba(255, 250, 240, 0.95); border: 1px solid rgba(168, 115, 28, 0.4); color: #6e4a12;
+  backdrop-filter: blur(12px); box-shadow: 0 10px 30px rgba(40, 44, 50, 0.18); font-size: 13.5px; }

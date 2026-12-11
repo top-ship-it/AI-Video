@@ -21,9 +21,13 @@ export const media = (rel?: string | null): string => (rel ? `/media/${rel.split
 export function useApi<T>(path: string | null, every?: number) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // a slow answer that comes back after a newer one (or after the page moved to another reel) is dropped
+  const seq = useRef(0);
   const reload = useCallback(async () => {
     if (!path) return;
-    try { setData(await api<T>(path)); setError(null); } catch (e) { setError((e as Error).message); }
+    const n = ++seq.current;
+    try { const d = await api<T>(path); if (n === seq.current) { setData(d); setError(null); } }
+    catch (e) { if (n === seq.current) setError((e as Error).message); }
   }, [path]);
   useEffect(() => {
     reload();
@@ -92,8 +96,9 @@ export const useConfirm = () => useContext(ConfirmCtx);
 export function ConfirmHost({ children }: { children: React.ReactNode }) {
   const [q, setQ] = useState<{ title: string; text: string; ok?: string; danger?: boolean } | null>(null);
   const res = useRef<((v: boolean) => void) | undefined>(undefined);
-  const ask = useCallback((x: NonNullable<typeof q>) => new Promise<boolean>((r) => { res.current = r; setQ(x); }), []);
-  const done = (v: boolean) => { res.current?.(v); setQ(null); };
+  // a second question while one is open: the first one counts as "Cancel" (its caller is never left waiting)
+  const ask = useCallback((x: NonNullable<typeof q>) => new Promise<boolean>((r) => { res.current?.(false); res.current = r; setQ(x); }), []);
+  const done = (v: boolean) => { const r = res.current; res.current = undefined; r?.(v); setQ(null); };
   return (
     <ConfirmCtx.Provider value={ask}>
       {children}
@@ -134,9 +139,9 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
 }
 const STATUS: Record<string, [string, string]> = {
   ready: ['Ready to review', 'acc'], approved: ['Approved', 'ok'], posted: ['Posted', 'info'], rejected: ['Rejected', 'bad'],
-  'changes-requested': ['Changes requested', 'warn'], 'needs-voice': ['Needs voice', 'warn'], uploading: ['Uploading clips', 'info'], 'clips-uploaded': ['Clips uploaded', 'info'], 'needs-edit': ['Claude is editing', 'info'], 'voice-received': ['Voice received', 'info'],
+  'changes-requested': ['Changes requested', 'warn'], 'needs-voice': ['Needs voice', 'warn'], uploading: ['Uploading clips', 'info'], 'clips-uploaded': ['Clips uploaded', 'info'], 'needs-edit': ['AI is editing the clips', 'info'], 'voice-received': ['Voice received', 'info'],
   rendering: ['Rendering', 'info'], draft: ['Draft', 'plain'], queued: ['Waiting to start', 'plain'], failed: ['Failed', 'bad'], done: ['Done', 'ok'],
-  analysing: ['Analysing', 'info'], 'needs-script': ['Writing script', 'info'], invalid: ['Needs fixing', 'bad'], 'stills-ready': ['Stills ready', 'info'], running: ['Running', 'info'], waiting: ['Waiting', 'warn'], 'needs-claude': ['Claude will fix', 'info'], new: ['New', 'acc'], used: ['Used', 'plain'], pinned: ['Pinned', 'warn'], off: ['Off', 'bad'], 'render-queued': ['Render queued', 'info'], 'needs-flow-prompts': ['Claude is writing Flow shots', 'info'], 'needs-qc': ['Claude is checking the clips', 'info'], 'needs-final-check': ['Factory is checking itself', 'info'], improving: ['Improving the score', 'info'], stopped: ['Stopped', 'warn'], interrupted: ['Interrupted', 'warn'],
+  analysing: ['Looking at the clips', 'info'], 'needs-script': ['Writing script', 'info'], invalid: ['Needs fixing (failed a check)', 'bad'], 'stills-ready': ['Preview stills ready', 'info'], running: ['Running', 'info'], waiting: ['Waiting', 'warn'], 'needs-claude': ['The AI will do it next run', 'info'], new: ['Fresh', 'acc'], used: ['Used', 'plain'], pinned: ['Pinned', 'warn'], off: ['Switched off', 'bad'], 'render-queued': ['Waiting to render', 'info'], 'needs-flow-prompts': ['AI is writing the Flow shots', 'info'], 'needs-qc': ['AI is checking the clips', 'info'], 'needs-final-check': ['Final check by the factory', 'info'], improving: ['Improving the score', 'info'], stopped: ['Stopped', 'warn'], interrupted: ['Interrupted', 'warn'],
 };
 export const statusLabel = (s: string) => STATUS[s]?.[0] ?? s;
 export function Status({ s }: { s?: string }) {

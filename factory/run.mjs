@@ -225,6 +225,14 @@ function dirBytes(p) {
 }
 
 // ------------------------------------------------------------------ voice script parsing (same rules as align.mjs / mac_data.mjs)
+/** The spoken words of ## Voice, as a short hash: *key word* stars, punctuation, case and spacing don't count, so a
+ *  caption or punctuation tweak (e.g. a score round adding "?") doesn't pay ElevenLabs for a new voice or new timings. */
+function voiceHash(id) {
+  const words = scriptParts(id).voice.replace(/\*/g, "").toLowerCase().replace(/[.,!?;:"'“”‘’…–—()-]/g, " ").replace(/\s+/g, " ").trim();
+  return createHash("sha1").update(words).digest("hex").slice(0, 12);
+}
+/** The hash voices made before 11 Dec 2026 were saved with (stars and spacing only). */
+const voiceHashOld = (id) => createHash("sha1").update(scriptParts(id).voice.replace(/\*/g, "").replace(/\s+/g, " ").trim()).digest("hex").slice(0, 12);
 function scriptParts(id) {
   const raw = fs.readFileSync(path.join(reelDir(id), "script.md"), "utf8");
   const sec = (name) => raw.split(new RegExp(`^## ${name}\\s*$`, "m"))[1]?.split(/^## /m)[0]?.trim() ?? "";
@@ -266,7 +274,8 @@ function validate(id) {
   if (!sp.voice) errors.push('script.md needs a "## Voice" section');
   const story = isStory(readJson(path.join(dir, "spec.json"), {}));
   const [wMin, wMax] = story ? [Math.round(45 * B.wps), Math.round(90 * B.wps)] : B.words;
-  if (n < Math.round(wMin * 0.65) || n > Math.round(wMax * 1.1)) errors.push(`voice script has ${n} words: aim for ${wMin}–${wMax} (${B.secMin}–${B.secMax} s, from brand facts)`);
+  const [sMin, sMax] = story ? [45, 90] : [B.secMin, B.secMax];
+  if (n < Math.round(wMin * 0.65) || n > Math.round(wMax * 1.1)) errors.push(`voice script has ${n} words: aim for ${wMin}–${wMax} (${sMin}–${sMax} s${story ? " for a story reel" : ", from brand facts"})`);
   else if (n < Math.round(wMin * 0.88) || n > wMax) warnings.push(`voice script has ${n} words (≈ ${Math.round(n / B.wps)} s); ${wMin}–${wMax} is the sweet spot`);
   // words the brand never says (Brand facts → "Words reels must never say"), in the voice AND on screen
   const bannedRe = bannedRegex(B.banned);
@@ -627,10 +636,13 @@ const STAGE_FN = {
     // the words the voice was made from: if Claude rewrites ## Voice later (e.g. on "changes requested"), the old
     // ElevenLabs voice no longer says them, so it is moved aside and made again. The owner's own recording and an
     // uploaded voice (no hash) are never replaced.
-    const textHash = createHash("sha1").update(scriptParts(id).voice.replace(/\*/g, "").replace(/\s+/g, " ").trim()).digest("hex").slice(0, 12);
+    const textHash = voiceHash(id);
     const vfile = ["voice.mp3", "voice.wav"].map((f) => path.join(dir, f)).find((f) => fs.existsSync(f));
     const madeFrom = readJson(path.join(dir, "meta.json"), {}).voice?.textHash;
-    if (vfile && (ownerVoice(id) || !madeFrom || madeFrom === textHash)) return { note: "voice file present" };
+    if (vfile && (ownerVoice(id) || !madeFrom || madeFrom === textHash || madeFrom === voiceHashOld(id))) {
+      if (madeFrom && madeFrom !== textHash && !ownerVoice(id)) setMeta(id, { voice: { ...readJson(path.join(dir, "meta.json"), {}).voice, textHash } });
+      return { note: "voice file present" };
+    }
     if (vfile) {
       const old = path.join(dir, `voice.old-${Date.now()}${path.extname(vfile)}`);
       fs.renameSync(vfile, old);
@@ -660,11 +672,18 @@ const STAGE_FN = {
     return { note: `${chars} characters, voice ${vc.name}` };
   },
   async align(id) {
-    const dir = reelDir(id);
+    const dir = reelDir(id), wordsHash = voiceHash(id);
     const al = path.join(dir, "alignment.json"), vo = fs.existsSync(path.join(dir, "voice.mp3")) ? path.join(dir, "voice.mp3") : path.join(dir, "voice.wav");
     // timings are stale when the voice OR the script changed after them (the captions come from script.md's words)
     const sm = path.join(dir, "script.md"), newest = Math.max(fs.statSync(vo).mtimeMs, fs.existsSync(sm) ? fs.statSync(sm).mtimeMs : 0);
     if (fs.existsSync(al) && fs.statSync(al).mtimeMs >= newest && !flag("realign")) return { note: "timings already match the voice and script" };
+    // script.md changed, but not the spoken words (a caption, a *key word*, the spec notes): the timings still fit, so
+    // ElevenLabs is not paid again. Only when the voice file is older than the timings.
+    const meta0 = readJson(path.join(dir, "meta.json"), {});
+    if (fs.existsSync(al) && fs.statSync(al).mtimeMs >= fs.statSync(vo).mtimeMs && meta0.alignHash === wordsHash && !flag("realign")) {
+      fs.utimesSync(al, new Date(), new Date());
+      return { note: "the spoken words did not change: timings kept (no credits used)" };
+    }
     if (vo.endsWith(".wav")) { const r0 = await run(id, "ffmpeg", ["-v", "error", "-y", "-i", vo, "-b:a", "192k", path.join(dir, "voice.mp3")]); if (r0.code) throw new Error("could not convert voice.wav"); }
     const el = await elevenCredits();
     if (el) log(id, `ElevenLabs credits left before word timing: ${el.left}`);
@@ -674,6 +693,7 @@ const STAGE_FN = {
       if (/quota|credit|\b402\b|insufficient|character limit|limit exceeded/i.test(r.out)) throw new Error(`not enough ElevenLabs credits for word timing${el ? ` (${el.left} left)` : ""}: wait for the monthly reset or upgrade the plan`);
       throw new Error(`forced alignment failed: ${last}`);
     }
+    setMeta(id, { alignHash: wordsHash });
     return { note: r.out.trim().split("\n").pop() };
   },
   async data(id) {
@@ -1511,8 +1531,10 @@ function repeatedWords(id, e, days = 21) {
     const f = path.join(reelDir(other), "edit.json");
     if (!fs.existsSync(f) || fs.statSync(f).mtimeMs < since) continue;
     const theirs = new Set(screenWords(readJson(f, {})));
+    if (theirs.size < 4) continue;
     const shared = mine.filter((w) => theirs.has(w));
-    if (shared.length >= 3 && shared.length / mine.length > 0.25) hits.push({ id: other, shared });
+    // the same rule both ways: reel A repeating reel B is judged like B repeating A (the shorter list decides)
+    if (shared.length >= 3 && shared.length / Math.min(mine.length, theirs.size) > 0.25) hits.push({ id: other, shared });
   }
   return hits;
 }
@@ -1872,14 +1894,16 @@ async function cmdFlowAuto(id) {
   const todo = flow.shots.filter((s) => !has(s.n)).slice(0, cfg.maxClips);
   const cost = omniCost(todo.length, cfg.seconds, cfg.resolution, cfg), cap = Number(opt("max-dollars", cfg.maxDollarsPerReel ?? 5));
   if (cost > cap) throw new Error(`${todo.length} clips would cost about $${cost}, over the $${cap} cap (settings.flowAuto.maxDollarsPerReel)`);
-  const save = (auto) => { flow.auto = { ...flow.auto, ...auto, at: now() }; writeJson(fp, flow); };
+  // read flow.json again on every save: the Flow inbox (every 15 s) writes its own part of it meanwhile
+  const save = (auto) => { const cur = readJson(fp, flow); cur.auto = { ...cur.auto, ...auto, at: now() }; flow.auto = cur.auto; writeJson(fp, cur); };
   save({ state: "running", pid: process.pid, model: cfg.model, resolution: cfg.resolution, seconds: cfg.seconds, total: todo.length, done: 0, failed: [], estimate: cost, error: null });
   setMeta(id, {}, `Making ${todo.length} clips with ${cfg.model} (about $${cost})`);
   let done = 0; const failed = [];
   for (const s of todo) {
     const out = path.join(cdir, `${String(s.n).padStart(2, "0")}-omni.mp4`);
     let err = null;
-    for (let tryN = 1; tryN <= 2; tryN++) {
+    // one try by default: a clip that timed out may still have been made and billed (settings.flowAuto.tries to change)
+    for (let tryN = 1; tryN <= Math.max(1, Math.min(3, Number(cfg.tries ?? 1))); tryN++) {
       try { await makeClip({ key, prompt: s.prompt, out, cfg, errFile: path.join(dir, "omni-last-error.json"), log: (m) => save({ note: `shot ${s.n}: ${m}` }) }); err = null; break; }
       catch (e) { err = e; if (/billing|quota|API key|permission|401|403|429/i.test(e.message)) break; }
     }
@@ -2360,7 +2384,15 @@ async function cmdQueue() {
       writeJson(p, { ...job, status: "needs-script", reel: res.reel, startedAt: now() });
       return { job: f, ...res };
     }
-    if (job.type === "continue") { fs.unlinkSync(p); return { job: f, ...(await cmdContinue(job.reel)) }; }
+    if (job.type === "continue") {
+      // the job stays until the run is over: a crash in the middle leaves it marked, not lost
+      writeJson(p, { ...job, status: "running", startedAt: now() });
+      let res;
+      try { res = await cmdContinue(job.reel); }
+      catch (e) { writeJson(p, { ...job, status: "failed", error: String(e.message ?? e).slice(0, 300), failedAt: now() }); throw e; }
+      writeJson(p, { ...job, status: "done", doneAt: now() });
+      return { job: f, ...res };
+    }
     if (job.type === "fix") {
       // the fix is edited against today's rules: a clip reel's brief is written again first (effects, captions, music)
       if (readJson(path.join(reelDir(job.reel), "meta.json"), {}).kind === "clips") fs.writeFileSync(path.join(reelDir(job.reel), "brief.md"), clipBrief(job.reel));
