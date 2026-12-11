@@ -352,6 +352,8 @@ function reelInfo(id: string): any {
     draft: fs.existsSync(path.join(d, 'draft.mp4')) ? `factory/reels/${id}/draft.mp4` : null,
     clipCount: meta.kind === 'clips' && fs.existsSync(path.join(d, 'clips')) ? fs.readdirSync(path.join(d, 'clips')).filter((f) => /\.(mov|mp4|m4v|mkv|webm|avi)$/i.test(f)).length : undefined,
     stills, script, voiceText, post: read('post.md'),
+    // the last style check of the stills (run.mjs style-check writes it): a reel it stopped waits for the owner's decision
+    styleCheck: (() => { const c = readJson<any>(path.join(d, 'style-check.json'), null); return c ? { ok: !!c.ok, errors: (c.errors ?? []).slice(0, 8), style: c.style ?? null } : null; })(),
     flow: meta.flow ? flowSummary(d) : null,
     spec: spec ? { theme: spec.theme, format: spec.format, hook: spec.hook, plates: (spec.scenes ?? []).map((s: any) => s.plate), music: spec.music, scenes: (spec.scenes ?? []).length, captionStyle: spec.captionStyle ?? 'orange-tile', transitions: spec.transitions ?? ['sweep'], style: spec.style ?? null, fontPair: spec.style ? null : spec.fontPair ?? 'base', look: spec.style ? null : (typeof spec.look === 'string' ? spec.look : 'clean') } : null,
   };

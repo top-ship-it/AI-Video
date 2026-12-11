@@ -213,6 +213,7 @@ function ReelVideo({ r, autoPlay }: { r: any; autoPlay?: boolean }) {
   if (r.files?.instagram) return <video key={r.files.instagram} className="phone reel-video" src={media(r.files.instagram)} poster={media(r.files.poster)} controls playsInline autoPlay={autoPlay} />;
   if (r.draft) return <div><video key={r.draft} className="phone reel-video" src={media(r.draft)} controls playsInline autoPlay={autoPlay} /><p className="dim" style={{ fontSize: 12, textAlign: 'center', margin: '6px 0 0' }}>Draft (half size, fast) · the final render follows</p></div>;
   if (r.files?.poster) return <div className="phone reel-video"><img src={media(r.files.poster)} alt="" /></div>;
+  if (r.stills?.length) return <div><div className="phone reel-video"><img src={media(r.stills[0])} alt="" /></div><p className="dim" style={{ fontSize: 12, textAlign: 'center', margin: '6px 0 0' }}>Preview still · no video yet</p></div>;
   if (r.kind === 'clips') return <Empty title={r.status === 'uploading' ? 'Uploading clips…' : `${r.clipCount ?? 0} clips uploaded`} text={['clips-uploaded', 'needs-edit'].includes(r.status) ? 'Claude is looking at the clips and writing the edit.' : ''} />;
   return <Empty title="No video yet" />;
 }
@@ -315,7 +316,7 @@ export function ReelPage({ id, go }: { id: string; go: Go }) {
             {r.problems?.length > 0 && <ul className="muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>{r.problems.map((p: string, i: number) => <li key={i}>{p}</li>)}</ul>}
             <p className="dim" style={{ margin: '10px 0 0', fontSize: 12.5 }}>Claude repairs this in the next run. Full log: <span className="mono">factory/reels/{r.id}/run.log</span></p>
           </div>}
-          {r.status === 'stills-ready' && r.problems?.length > 0 && <StyleStop r={r} onDone={() => { reload(); refreshAll(); }} />}
+          {r.status === 'stills-ready' && !r.styleWaived && (r.styleCheck?.ok === false || r.problems?.length > 0) && <StyleStop r={r} onDone={() => { reload(); refreshAll(); }} />}
           {r.status === 'needs-final-check' && <div className="card"><h3><I.check /> The factory is checking the final video itself</h3>
             <p className="dim" style={{ fontSize: 13, margin: 0 }}>Round {r.selfCheck?.rounds ?? 1}. Claude watches the real render like you would, fixes every mistake it finds, renders again and checks again. It comes to you only when it passes.</p>
             {r.problems?.length > 0 && <ul className="muted" style={{ margin: '8px 0 0', paddingLeft: 18, lineHeight: 1.6 }}>{r.problems.map((p: string, i: number) => <li key={i}>{p}</li>)}</ul>}
@@ -379,7 +380,7 @@ function StyleStop({ r, onDone }: { r: any; onDone: () => void }) {
     <div className="card" style={{ borderColor: 'rgba(251,191,36,0.4)' }}>
       <h3><I.eye /> Waiting for your decision: the style check stopped it</h3>
       <p className="muted" style={{ margin: '0 0 8px', fontSize: 13.5 }}>The preview stills are ready (Stills tab), but they don't match the style pack this reel was given. Look at the stills, then decide.</p>
-      <ul className="muted" style={{ margin: '0 0 12px', paddingLeft: 18, lineHeight: 1.6, fontSize: 13 }}>{r.problems.slice(0, 5).map((p: string, i: number) => <li key={i}>{p}</li>)}</ul>
+      <ul className="muted" style={{ margin: '0 0 12px', paddingLeft: 18, lineHeight: 1.6, fontSize: 13 }}>{(r.styleCheck?.ok === false ? r.styleCheck.errors : r.problems).slice(0, 5).map((p: string, i: number) => <li key={i}>{p}</li>)}</ul>
       <div className="row"><button className="btn primary" disabled={busy} onClick={go}><I.play /> Render it anyway</button><span className="dim" style={{ fontSize: 12.5 }}>Or press “Request changes” below and say what should change.</span></div>
     </div>
   );
