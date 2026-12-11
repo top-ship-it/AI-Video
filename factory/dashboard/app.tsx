@@ -1,7 +1,7 @@
 // Top Grills Reel Factory dashboard: shell + hash routing.
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ConfirmHost, I, ToastHost, useApi } from './ui';
+import { ConfirmHost, foldAll, I, ToastHost, useApi, useFoldCards } from './ui';
 import './liquid';
 import { startGlass } from './glass';
 startGlass(); // real refractive glass (falls back to the CSS glass without WebGL2)
@@ -63,6 +63,7 @@ function App() {
       default: return <Overview go={go} />;
     }
   })();
+  useFoldCards(section || 'overview'); // card headings open and close (dropdowns), remembered per page
   const active = section === 'reel' ? 'reels' : route === 'reels/approved' ? 'reels/approved' : section;
   // phone: the menu is a sideways strip; keep the current page's icon in view
   useEffect(() => { document.querySelector('.nav.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [active]);
@@ -85,7 +86,10 @@ function App() {
         <AccountMenu />
         <div className="side-foot">Runs on this laptop only<br />localhost · v1</div>
       </aside>
-      <main className="main">{page}</main>
+      <main className="main">
+        {['facts', 'automation', 'engine'].includes(section) && <div className="fold-bar"><button className="btn sm ghost" onClick={() => foldAll(true)}>Open all</button><button className="btn sm ghost" onClick={() => foldAll(false)}>Close all</button></div>}
+        {page}
+      </main>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 // "Music": every background track the factory can use: listen, switch off, see how often it was used, upload your
 // own, and choose the music for the next reel.
 import React, { useEffect, useRef, useState } from 'react';
-import { api, Field, I, media, Spinner, Toggle, useApi, useConfirm, useToast } from './ui';
+import { api, Field, FoldGroup, I, media, Spinner, Toggle, useApi, useConfirm, useToast } from './ui';
 import { Head } from './pages';
 
 // mood families (scripts/variety.mjs): a reel may not repeat the family of the two reels before it
@@ -42,10 +42,13 @@ export function Music() {
           <option value="all">All tracks</option><option value="own">My own uploads</option><option value="off">Switched off</option>{FAMILIES.map((f) => <option key={f} value={`family:${f}`}>Family: {f}</option>)}{MOODS.map((m) => <option key={m} value={m}>{m}</option>)}</select>} />
       <UploadCard onDone={reload} />
       <div className="card">
-        <div style={{ overflowX: 'auto' }}>
-          <table className="table">
-            <thead><tr><th></th><th>Track</th><th>Tempo</th><th>Family</th><th>Mood</th><th>Used</th><th>On</th><th></th></tr></thead>
-            <tbody>{list.map((t) => (
+        {(() => {
+          // one dropdown per music family; a filter shows one flat list instead
+          const table = (rows: any[]) => (
+            <div style={{ overflowX: 'auto' }}>
+              <table className="table">
+                <thead><tr><th></th><th>Track</th><th>Tempo</th><th>Family</th><th>Mood</th><th>Used</th><th>On</th><th></th></tr></thead>
+                <tbody>{rows.map((t) => (
               <tr key={t.id} style={{ opacity: t.enabled === false ? 0.5 : 1 }}>
                 <td><button className={`btn sm ${playing === t.file ? 'primary' : ''}`} onClick={() => play(t)} title="Listen">{playing === t.file ? '❚❚' : <I.play />}</button></td>
                 <td><b>{t.title}</b>{t.own && <span className="chip acc" style={{ marginLeft: 6 }}>yours</span>}<div className="dim" style={{ fontSize: 12 }}>{[t.artist, t.genre, t.sound?.duration ? `${Math.round(t.sound.duration)} s` : ''].filter(Boolean).join(' · ')}</div></td>
@@ -59,9 +62,16 @@ export function Music() {
                   {t.own && <button className="btn sm danger" style={{ marginLeft: 6 }} onClick={() => del(t)} title="Delete"><I.trash /></button>}
                 </td>
               </tr>))}</tbody>
-          </table>
-          {!list.length && <p className="muted">No tracks here.</p>}
-        </div>
+              </table>
+            </div>);
+          if (!list.length) return <p className="muted">No tracks here.</p>;
+          if (filter !== 'all') return table(list);
+          const fams = [...FAMILIES, ...new Set(list.map((t) => t.family ?? '').filter((f) => !FAMILIES.includes(f)))];
+          return <div>{fams.map((f) => [f, list.filter((t) => (t.family ?? '') === f)] as [string, any[]]).filter(([, rows]) => rows.length).map(([f, rows]) => {
+            const off = rows.filter((t) => t.enabled === false).length, own = rows.filter((t) => t.own).length;
+            return <FoldGroup key={f} id={`music:${f}`} title={f ? f[0].toUpperCase() + f.slice(1) : 'No family'} count={rows.length} extra={<>{own > 0 && <span className="chip acc plain">{own} yours</span>}{off > 0 && <span className="dim" style={{ fontSize: 12.5 }}>{off} off</span>}</>}>{table(rows)}</FoldGroup>;
+          })}</div>;
+        })()}
       </div>
     </>
   );

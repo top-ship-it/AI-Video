@@ -161,6 +161,67 @@ export async function copy(text: string, toast: (t: string, k?: any) => void, wh
   try { await navigator.clipboard.writeText(text); toast(what); } catch { toast('Could not copy. Select the text and press Ctrl+C.', 'err'); }
 }
 
+// ------------------------------------------------------------------ dropdown cards
+// Every top-level card whose first child is an <h3> opens and closes when its heading is clicked, so long pages
+// stay short. The choice is remembered per page and heading. On the long set-up pages the cards start closed
+// (except the first one) until the user opens them.
+const FOLD_START_CLOSED = new Set(['facts', 'automation', 'engine']);
+const foldStore = {
+  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+};
+export function useFoldCards(page: string) {
+  useEffect(() => {
+    const main = document.querySelector('main');
+    if (!main) return;
+    // the heading's first line without counts ("Do more of 4" and "Do more of 5" are the same card)
+    const keyOf = (h: HTMLElement) => `fold:${page}:${(h.textContent ?? '').split('\n')[0].replace(/[\d·,.:]+/g, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 40)}`;
+    const heads = () => [...main.querySelectorAll<HTMLElement>('.card > h3:first-child')].filter((h) => !h.parentElement!.parentElement?.closest('.card'));
+    const set = (h: HTMLElement, open: boolean) => { h.parentElement!.dataset.fold = open ? 'open' : 'closed'; h.setAttribute('aria-expanded', String(open)); };
+    const apply = () => heads().forEach((h, i) => {
+      if (h.dataset.foldKey) return;
+      const k = keyOf(h); h.dataset.foldKey = k;
+      h.setAttribute('role', 'button'); h.tabIndex = 0; h.title = h.title || 'Open or close';
+      const saved = foldStore.get(k);
+      set(h, saved ? saved === 'open' : !(FOLD_START_CLOSED.has(page) && i > 0));
+    });
+    const toggle = (h: HTMLElement) => { const open = h.parentElement!.dataset.fold !== 'open'; set(h, open); foldStore.set(h.dataset.foldKey!, open ? 'open' : 'closed'); };
+    const headOf = (e: Event) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('button, a, input, select, textarea, label')) return null; // controls inside a heading keep working
+      const h = t.closest<HTMLElement>('h3[data-fold-key]');
+      return h && main.contains(h) ? h : null;
+    };
+    const onClick = (e: MouseEvent) => { const h = headOf(e); if (h) toggle(h); };
+    const onKey = (e: KeyboardEvent) => { if (e.key !== 'Enter' && e.key !== ' ') return; const h = headOf(e); if (h) { e.preventDefault(); toggle(h); } };
+    apply();
+    const mo = new MutationObserver(apply);
+    mo.observe(main, { childList: true, subtree: true });
+    main.addEventListener('click', onClick); main.addEventListener('keydown', onKey);
+    return () => { mo.disconnect(); main.removeEventListener('click', onClick); main.removeEventListener('keydown', onKey); };
+  }, [page]);
+}
+/** Open or close every dropdown card on the page. */
+export function foldAll(open: boolean) {
+  document.querySelectorAll<HTMLElement>('main h3[data-fold-key]').forEach((h) => {
+    h.parentElement!.dataset.fold = open ? 'open' : 'closed'; h.setAttribute('aria-expanded', String(open)); foldStore.set(h.dataset.foldKey!, open ? 'open' : 'closed');
+  });
+}
+/** A dropdown group inside a card (a category of topics, a music family, a style pack). Remembers its state. */
+export function FoldGroup({ id, title, count, extra, defaultOpen = false, children }: { id: string; title: React.ReactNode; count?: number; extra?: React.ReactNode; defaultOpen?: boolean; children: React.ReactNode }) {
+  const k = `fold:${id}`;
+  const [open, setOpen] = useState(() => { const v = foldStore.get(k); return v ? v === 'open' : defaultOpen; });
+  const shown = open;
+  return (
+    <div className={`fold-group${shown ? ' open' : ''}`}>
+      <button type="button" className="fold-head" aria-expanded={shown} onClick={() => { const v = !shown; setOpen(v); foldStore.set(k, v ? 'open' : 'closed'); }}>
+        <span className="chev" aria-hidden />{title}{count != null && <span className="count">{count}</span>}{extra && <span className="fold-extra">{extra}</span>}
+      </button>
+      {shown && <div className="fold-body">{children}</div>}
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ icons (stroke, 24px grid)
 const ico = (d: React.ReactNode) => (p: React.SVGProps<SVGSVGElement>) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" {...p}>{d}</svg>

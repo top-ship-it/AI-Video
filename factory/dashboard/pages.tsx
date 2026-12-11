@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ControlBar } from './engine-page';
 import { uploadMusic } from './music-page';
-import { api, copy, Empty, Field, fmtDate, I, media, Modal, refreshAll, RenderProgress, setReelStatus, Spinner, Status, statusLabel, Toggle, useApi, useConfirm, useToast } from './ui';
+import { api, copy, Empty, Field, fmtDate, FoldGroup, I, media, Modal, refreshAll, RenderProgress, setReelStatus, Spinner, Status, statusLabel, Toggle, useApi, useConfirm, useToast } from './ui';
 
 export type Go = (route: string) => void;
 
@@ -571,14 +571,17 @@ export function Topics() {
           <input className="input" style={{ maxWidth: 320 }} placeholder="Search topics…" value={q} onChange={(e) => setQ(e.target.value)} />
           <select className="select" style={{ maxWidth: 320 }} value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">All categories</option>{CATS.map((c) => <option key={c}>{c}</option>)}</select>
         </div>
-        <div style={{ overflowX: 'auto' }}>
-          <table className="table">
-            <thead><tr><th>Topic</th><th>Category</th><th>Hook</th><th>Status</th><th style={{ textAlign: 'right' }} title="⚡ make now · 📌 make next · switch on/off · edit · delete">Actions</th></tr></thead>
-            <tbody>{list.map((t: any) => (
+        {(() => {
+          // one table per category, each a dropdown; a search or a chosen category shows one flat list instead
+          const table = (rows: any[], showCat: boolean) => (
+            <div style={{ overflowX: 'auto' }}>
+              <table className="table">
+                <thead><tr><th>Topic</th>{showCat && <th>Category</th>}<th>Hook</th><th>Status</th><th style={{ textAlign: 'right' }} title="⚡ make now · 📌 make next · switch on/off · edit · delete">Actions</th></tr></thead>
+                <tbody>{rows.map((t: any) => (
               <tr key={t.id}>
                 <td style={{ minWidth: 260 }}><b>{t.title}</b>{t.source?.tool === 'last30days' && <span className="chip acc plain" style={{ marginLeft: 8 }} title={`From research: “${t.source.query}” (${t.source.addedOn})`}>research</span>}<div className="muted" style={{ fontSize: 13, marginTop: 3 }}>{t.angle}</div>
                   {t.source?.evidence?.length > 0 && <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>Why: {t.source.evidence.slice(0, 2).map((e: any, i: number) => <span key={i}>{i > 0 && ' · '}<a href={e.url} target="_blank" rel="noreferrer" title={e.said}>{(() => { try { return new URL(e.url).hostname.replace(/^www\./, ''); } catch { return 'link'; } })()}</a></span>)}</div>}</td>
-                <td className="muted" style={{ fontSize: 13, minWidth: 140 }}>{t.category}</td>
+                {showCat && <td className="muted" style={{ fontSize: 13, minWidth: 140 }}>{t.category}</td>}
                 <td><span className="chip plain">{t.hook}</span></td>
                 <td><Status s={t.status} />{t.usedOn && <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>used {t.usedOn}</div>}</td>
                 <td><div className="row" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
@@ -589,9 +592,16 @@ export function Topics() {
                   <button className="btn sm danger" title="Delete" onClick={() => del(t)}><I.trash /></button>
                 </div></td>
               </tr>))}</tbody>
-          </table>
-          {!list.length && <Empty title="No topics match" />}
-        </div>
+              </table>
+            </div>);
+          if (!list.length) return <Empty title="No topics match" />;
+          if (q || cat !== 'all') return table(list, true);
+          const cats = [...CATS, ...new Set(list.map((t: any) => t.category).filter((c: string) => !CATS.includes(c)))] as string[];
+          return <div>{cats.map((c) => [c, list.filter((t: any) => t.category === c)] as [string, any[]]).filter(([, rows]) => rows.length).map(([c, rows]) => {
+            const pinned = rows.filter((t: any) => t.status === 'pinned').length, fresh = rows.filter((t: any) => t.status === 'new' || t.status === 'pinned').length;
+            return <FoldGroup key={c} id={`topics:${c}`} title={c || 'No category'} count={rows.length} extra={<>{pinned > 0 && <span className="chip acc plain">{pinned} pinned</span>}<span className="dim" style={{ fontSize: 12.5 }}>{fresh} fresh</span></>}>{table(rows, false)}</FoldGroup>;
+          })}</div>;
+        })()}
       </div>
       {edit && (
         <Modal title={edit.id ? 'Edit topic' : 'Add topic'} onClose={() => setEdit(null)} footer={<><button className="btn ghost" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary" disabled={!edit.title.trim()} onClick={() => save(edit)}>Save</button></>}>
@@ -738,14 +748,19 @@ function StyleCard({ s, onDelete }: { s: any; onDelete: () => void }) {
   const toast = useToast();
   const [big, setBig] = useState<string | null>(null);
   const use = () => attempt(toast, () => api('/queue', { body: { style: { style: s.id } } }), `Next reel will use “${s.name}”`);
+  // a pack shows one line until opened; one still being made (or failed) starts open
+  const fk = `fold:style:${s.id}`;
+  const [open, setOpen] = useState(() => { try { const v = localStorage.getItem(fk); if (v) return v === 'open'; } catch { /* private mode */ } return ['queued', 'analysing', 'needs-claude', 'failed'].includes(s.status); });
+  const flip = () => { setOpen(!open); try { localStorage.setItem(fk, open ? 'closed' : 'open'); } catch { /* private mode */ } };
   return (
     <div className="card" style={{ padding: 16, background: 'rgba(0,0,0,0.18)' }}>
       <div className="row between">
-        <div><b style={{ fontSize: 17 }}>{s.name}</b><div className="muted" style={{ fontSize: 13 }}>{fmtDate(s.createdAt)}{s.pacing && ` · ${s.pacing}`}{s.motion && ` · ${s.motion} motion`}</div></div>
-        <div className="row">{s.status === 'ready' ? <span className="chip ok">Ready</span> : s.status === 'needs-claude' ? <span className="chip info">Claude is studying it</span> : <Status s={s.status} />}
+        <div role="button" tabIndex={0} aria-expanded={open} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 12 }} onClick={flip} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } }}><span className={`fold-chev${open ? ' open' : ''}`} aria-hidden /><div><b style={{ fontSize: 17 }}>{s.name}</b><div className="muted" style={{ fontSize: 13 }}>{fmtDate(s.createdAt)}{s.pacing && ` · ${s.pacing}`}{s.motion && ` · ${s.motion} motion`}</div></div></div>
+        <div className="row">{s.status === 'ready' && !open && <button className="btn primary sm" onClick={use} title="The next reel uses this style"><I.bolt /> Use</button>}{s.status === 'ready' ? <span className="chip ok">Ready</span> : s.status === 'needs-claude' ? <span className="chip info">Claude is studying it</span> : <Status s={s.status} />}
           {s.file && <a className="btn sm" href={media(s.file)} target="_blank" rel="noreferrer" title="Watch the reference"><I.play /></a>}
           <button className="btn sm danger" onClick={onDelete} title="Remove"><I.trash /></button></div>
       </div>
+      {open && <>
       {STYLE_STEP[s.status] && <p className="muted" style={{ margin: '10px 0 0', fontSize: 13.5 }}>{STYLE_STEP[s.status]}</p>}
       {s.error && <div className="note warn" style={{ marginTop: 10 }}>{s.error}</div>}
       {s.summary && <p style={{ margin: '10px 0 0', lineHeight: 1.55, fontSize: 14 }}>{s.summary}</p>}
@@ -755,6 +770,7 @@ function StyleCard({ s, onDelete }: { s: any; onDelete: () => void }) {
         <div className="stills">{s.previews.map((p: string) => <img key={p} src={media(p)} alt="" onClick={() => setBig(p)} />)}</div></>}
       {s.sheets?.length > 0 && !s.previews?.length && <div className="stills" style={{ marginTop: 12 }}>{s.sheets.slice(0, 3).map((p: string) => <img key={p} src={media(p)} alt="" style={{ aspectRatio: 'auto' }} onClick={() => setBig(p)} />)}</div>}
       {s.status === 'ready' && <div className="row" style={{ marginTop: 12 }}><button className="btn primary sm" onClick={use}><I.bolt /> Use for next reel</button></div>}
+      </>}
       {big && <Modal title={s.name} wide onClose={() => setBig(null)}><img src={media(big)} alt="" style={{ width: '100%', maxHeight: '75vh', objectFit: 'contain', borderRadius: 14 }} /></Modal>}
     </div>
   );

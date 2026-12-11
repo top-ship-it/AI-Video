@@ -582,3 +582,27 @@ html.gl-glass .card, html.gl-glass .side { will-change: auto; }
 .savebar { position: sticky; bottom: 16px; z-index: 20; margin-top: 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 12px 16px; border-radius: 16px; background: rgba(255, 250, 240, 0.95); border: 1px solid rgba(168, 115, 28, 0.4); color: #6e4a12;
   backdrop-filter: blur(12px); box-shadow: 0 10px 30px rgba(40, 44, 50, 0.18); font-size: 13.5px; }
+
+/* ---------------------------------------------------------------- dropdown cards (ui.tsx useFoldCards / FoldGroup) */
+.card > h3[data-fold-key] { cursor: pointer; user-select: none; border-radius: 8px; transition: margin 0.2s; }
+.card > h3[data-fold-key]:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 4px; }
+.card > h3[data-fold-key]::after, .fold-head .chev { content: ''; flex: none; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: translateY(-2px) rotate(45deg); transition: transform 0.2s; }
+.card > h3[data-fold-key]::after { margin-left: auto; }
+.card > h3[data-fold-key]:has(small)::after { margin-left: 10px; }
+.card > h3[data-fold-key]:hover::after, .fold-head:hover .chev { border-color: var(--text); }
+.card[data-fold="closed"] > h3[data-fold-key] { margin-bottom: 0; }
+.card[data-fold="closed"] > h3[data-fold-key]::after { transform: rotate(-45deg); }
+.card[data-fold="closed"] > :not(h3:first-child) { display: none !important; }
+.card[data-fold="closed"] { align-self: start; }
+.fold-bar { display: flex; justify-content: flex-end; gap: 6px; margin-bottom: -6px; }
+.fold-group { border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.025); }
+.fold-group + .fold-group { margin-top: 8px; }
+.fold-head { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; padding: 11px 14px; cursor: pointer; font-weight: 600; font-size: 14px; border-radius: 12px; }
+.fold-head:focus-visible { outline: 2px solid var(--accent-2); }
+.fold-head .chev { transform: rotate(-45deg); }
+.fold-group.open > .fold-head .chev { transform: translateY(-2px) rotate(45deg); }
+.fold-head .count { font-size: 11.5px; font-weight: 500; padding: 1px 8px; border-radius: 99px; background: var(--glass-2); border: 1px solid var(--line); }
+.fold-head .fold-extra { margin-left: auto; display: flex; align-items: center; gap: 6px; font-weight: 500; }
+.fold-body { padding: 0 14px 12px; }
+.fold-chev { flex: none; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform 0.2s; }
+.fold-chev.open { transform: translateY(-2px) rotate(45deg); }
