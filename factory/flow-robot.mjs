@@ -418,12 +418,12 @@ export async function make(id, opts = {}) {
         }
           // wait for the takes; failed ones are retried in place
           const t0 = Date.now();
-          let retries = 0, lastRetry = 0, last = { ready: 0, making: 0 };
+          let retries = 0, lastRetry = 0, last = { ready: 0, making: 0, failed: 0 };
           const states = async () => { const n = await newTileCount(page, before), st = []; for (let i = 0; i < n; i++) st.push(await tileState(tiles(page).nth(i))); return st; };
           for (;;) {
             const st = await states();
             const ready = st.filter((x) => x === "ready").length, making = st.filter((x) => x === "making").length, failed = st.filter((x) => x === "failed").length;
-            last = { ready, making };
+            last = { ready, making, failed };
             save({ note: `shot ${s.n}: waiting for Flow (${Math.round((Date.now() - t0) / 1000)} s, ${ready} take${ready === 1 ? "" : "s"} ready, ${cfg.takes} wanted${failed ? `, ${failed} failed` : ""}${retries ? `, ${retries} retried` : ""})` });
             if (ready >= cfg.takes) break;
             if (failed && retries < (cfg.takeRetries ?? 3) && Date.now() - lastRetry > 20000) {
@@ -434,7 +434,8 @@ export async function make(id, opts = {}) {
                 await tiles(page).nth(idx).hover().catch(() => {});
                 await tiles(page).nth(idx).locator(RETRY).first().click({ force: true });
                 retries++; lastRetry = Date.now();
-                r.spent += est1; // Flow refunds the failed one; the retry is a new generation
+                // Flow refunds the failed take and charges the retry: the reel's total does not move (counting each retry
+                // made the TriKnot reel look 30 credits dearer than it was, 11 Dec 2026, and would have hit the cap early)
                 save({ spent: r.spent, note: `shot ${s.n}: take failed in Flow, retry ${retries}` });
                 await sleep(4000);
                 if (await perms(page).count() > asks1) await choose(perms(page).last(), "Approve").catch(() => {});
@@ -450,6 +451,8 @@ export async function make(id, opts = {}) {
             const txt = await page.locator("body").innerText().catch(() => "");
             const w = needsOwner(page.url(), txt); if (w) throw new OwnerNeeded(w);
           }
+          // takes that stayed failed were refunded by Flow: take them off the reel's total
+          if (last.failed) { r.spent = Math.max(0, r.spent - last.failed * (cfg.creditsPerTake ?? 10)); save({ spent: r.spent }); }
           await sleep(3000);
           // the newest tiles come first in the grid; failed tiles are skipped
           const newTiles = await newTileCount(page, before);
