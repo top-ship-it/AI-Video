@@ -12,19 +12,21 @@ import { Logs } from './logs-page';
 import { Music } from './music-page';
 import { Automation, Keys, Library, Overview, ReelPage, StyleClone, Templates, Topics, Variety } from './pages';
 
-const NAV: { id: string; label: string; icon: keyof typeof I }[] = [
-  { id: 'overview', label: 'Overview', icon: 'home' },
-  { id: 'reels', label: 'Reels', icon: 'film' },
-  { id: 'topics', label: 'Topic bank', icon: 'list' },
-  { id: 'styles', label: 'Style Clone', icon: 'wand' },
-  { id: 'variety', label: 'Variety map', icon: 'chart' },
-  { id: 'templates', label: 'Templates & looks', icon: 'layers' },
-  { id: 'music', label: 'Music', icon: 'play' },
-  { id: 'facts', label: 'Brand facts', icon: 'shield' },
-  { id: 'engine', label: 'AI engine', icon: 'bolt' },
-  { id: 'automation', label: 'Automation', icon: 'gear' },
-  { id: 'logs', label: 'Usage & logs', icon: 'clock' },
-  { id: 'keys', label: 'API keys', icon: 'key' },
+// grouped like the work: what you do daily first, then what you make reels from, then the set-up
+const NAV: { id: string; label: string; icon: keyof typeof I; group: string }[] = [
+  { id: 'overview', label: 'Overview', icon: 'home', group: 'Daily' },
+  { id: 'reels', label: 'Reels', icon: 'film', group: 'Daily' },
+  { id: 'reels/approved', label: 'Approved', icon: 'check', group: 'Daily' },
+  { id: 'topics', label: 'Topic bank', icon: 'list', group: 'Daily' },
+  { id: 'styles', label: 'Style Clone', icon: 'wand', group: 'Make reels' },
+  { id: 'templates', label: 'Templates & looks', icon: 'layers', group: 'Make reels' },
+  { id: 'music', label: 'Music', icon: 'play', group: 'Make reels' },
+  { id: 'variety', label: 'Variety map', icon: 'chart', group: 'Make reels' },
+  { id: 'facts', label: 'Brand facts', icon: 'shield', group: 'Set-up' },
+  { id: 'engine', label: 'AI engine', icon: 'bolt', group: 'Set-up' },
+  { id: 'automation', label: 'Automation', icon: 'gear', group: 'Set-up' },
+  { id: 'keys', label: 'API keys', icon: 'key', group: 'Set-up' },
+  { id: 'logs', label: 'Usage & logs', icon: 'clock', group: 'Set-up' },
 ];
 
 function useRoute(): [string, (r: string) => void] {
@@ -42,11 +44,12 @@ function App() {
   const [route, go] = useRoute();
   const { data: reels } = useApi<any[]>('/reels', 30000);
   const waiting = reels?.filter((r) => r.status === 'ready' || r.status === 'needs-voice').length ?? 0;
+  const approved = reels?.filter((r) => r.status === 'approved').length ?? 0;
   const [section, arg] = route.split('/') as [string, string | undefined];
   const page = (() => {
     switch (section) {
       case 'reel': return arg ? <ReelPage key={arg} id={arg} go={go} /> : <Library go={go} />;
-      case 'reels': return <Library go={go} />;
+      case 'reels': return <Library go={go} tab={arg} />;
       case 'topics': return <Topics />;
       case 'styles': return <StyleClone />;
       case 'variety': return <Variety />;
@@ -60,19 +63,23 @@ function App() {
       default: return <Overview go={go} />;
     }
   })();
-  const active = section === 'reel' ? 'reels' : section;
+  const active = section === 'reel' ? 'reels' : route === 'reels/approved' ? 'reels/approved' : section;
   // phone: the menu is a sideways strip; keep the current page's icon in view
   useEffect(() => { document.querySelector('.nav.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [active]);
   return (
     <div className="app">
       <aside className="side">
         <div className="brand"><div className="brand-mark">TG</div><div><b>Reel Factory</b><span>Top Grills</span></div></div>
-        {NAV.map((n) => {
+        {NAV.map((n, i) => {
           const Icon = I[n.icon];
+          const badge = n.id === 'reels' ? waiting : n.id === 'reels/approved' ? approved : 0;
           return (
-            <button key={n.id} className={`nav ${active === n.id ? 'on' : ''}`} onClick={() => go(n.id)}>
-              <Icon /><span className="lbl">{n.label}</span>{n.id === 'reels' && waiting > 0 && <span className="badge">{waiting}</span>}
-            </button>
+            <React.Fragment key={n.id}>
+              {n.group !== NAV[i - 1]?.group && <div className="nav-group">{n.group}</div>}
+              <button className={`nav ${active === n.id ? 'on' : ''}`} onClick={() => go(n.id)} title={n.id === 'reels' && waiting ? `${waiting} waiting for you` : undefined}>
+                <Icon /><span className="lbl">{n.label}</span>{badge > 0 && <span className={`badge${n.id === 'reels/approved' ? ' soft' : ''}`}>{badge}</span>}
+              </button>
+            </React.Fragment>
           );
         })}
         <AccountMenu />

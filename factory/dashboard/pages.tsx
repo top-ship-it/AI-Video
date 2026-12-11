@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ControlBar } from './engine-page';
 import { uploadMusic } from './music-page';
-import { api, copy, Empty, Field, fmtDate, I, media, Modal, RenderProgress, Spinner, Status, statusLabel, Toggle, useApi, useConfirm, useToast } from './ui';
+import { api, copy, Empty, Field, fmtDate, I, media, Modal, RenderProgress, setReelStatus, Spinner, Status, statusLabel, Toggle, useApi, useConfirm, useToast } from './ui';
 
 export type Go = (route: string) => void;
 
@@ -58,10 +58,10 @@ export function Overview({ go }: { go: Go }) {
         </div>
       </div>}
       <div className="grid g4">
-        <Kpi v={data.counts.reels} l="Reels made" ico={<I.film />} />
-        <Kpi v={data.counts.approved} l="Approved / posted" ico={<I.check />} />
-        <Kpi v={data.counts.waiting} l="Waiting for you" ico={<I.inbox />} />
-        <Kpi v={data.counts.topicsNew} l="Fresh topics left" ico={<I.list />} />
+        <Kpi v={data.counts.reels} l="Reels made" ico={<I.film />} onClick={() => go('reels')} />
+        <Kpi v={data.counts.approved} l="Approved / posted" ico={<I.check />} onClick={() => go('reels/approved')} />
+        <Kpi v={data.counts.waiting} l="Waiting for you" ico={<I.inbox />} onClick={() => go('reels/review')} />
+        <Kpi v={data.counts.topicsNew} l="Fresh topics left" ico={<I.list />} onClick={() => go('topics')} />
       </div>
       <div className="grid g3" style={{ marginTop: 18 }}>
         <div className="card span2">
@@ -169,9 +169,9 @@ function RunSteps({ run }: { run: any }) {
 
 // The reel's score out of 5 (factory/scorecard.mjs): where viewers are likely to drop, and the one thing to fix first.
 const scoreTone = (s: number) => (s >= 4 ? 'ok' : s >= 3 ? 'warn' : 'bad');
-export function ScoreCard({ sc, creedom }: { sc: any; creedom?: any }) {
+export function ScoreCard({ sc, creedom, bare }: { sc: any; creedom?: any; bare?: boolean }) {
   return (
-    <div className="card">
+    <div className={bare ? '' : 'card'}>
       <h3><I.chart /> Reel score <small><span className={`chip ${scoreTone(sc.overall)}`}>{sc.overall} / 5 · {sc.label}</span></small></h3>
       <div className={`note${sc.overall < 3.3 ? ' warn' : ''}`} style={{ fontSize: 13, marginBottom: 10 }}>{sc.verdict}</div>
       <div className="stack" style={{ gap: 8 }}>
@@ -199,31 +199,93 @@ export function ScoreCard({ sc, creedom }: { sc: any; creedom?: any }) {
 }
 
 // ================================================================== REEL DETAIL / REVIEW
-export function ReelPage({ id, go }: { id: string; go: Go }) {
-  const { data: r, reload } = useApi<any>(`/reels/${id}`, 5000); // refresh: render progress and status change while you watch
+/** The finished video (or the draft / poster / clip status) of a reel. */
+function ReelVideo({ r, autoPlay }: { r: any; autoPlay?: boolean }) {
+  if (r.files?.instagram) return <video key={r.files.instagram} className="phone reel-video" src={media(r.files.instagram)} poster={media(r.files.poster)} controls playsInline autoPlay={autoPlay} />;
+  if (r.draft) return <div><video key={r.draft} className="phone reel-video" src={media(r.draft)} controls playsInline autoPlay={autoPlay} /><p className="dim" style={{ fontSize: 12, textAlign: 'center', margin: '6px 0 0' }}>Draft (half size, fast) · the final render follows</p></div>;
+  if (r.files?.poster) return <div className="phone reel-video"><img src={media(r.files.poster)} alt="" /></div>;
+  if (r.kind === 'clips') return <Empty title={r.status === 'uploading' ? 'Uploading clips…' : `${r.clipCount ?? 0} clips uploaded`} text={['clips-uploaded', 'needs-edit'].includes(r.status) ? 'Claude is looking at the clips and writing the edit.' : ''} />;
+  return <Empty title="No video yet" />;
+}
+const reelCaption = (r: any) => (String(r.post ?? '').split(/^## Instagram caption\s*$/m)[1] ?? '').split(/^## /m)[0]?.trim() ?? '';
+const playable = (r: any) => !!(r.files?.instagram || r.draft);
+/** Statuses where the owner's decision makes no sense yet (the factory is still working on the reel). */
+const BUSY = ['failed', 'invalid', 'rendering', 'render-queued', 'needs-final-check'];
+
+/** Approve · Request changes · Mark as posted · Reject: the same buttons on the reel page and in the quick player. */
+function DecisionButtons({ r, onDone, compact }: { r: any; onDone?: () => void; compact?: boolean }) {
   const toast = useToast(); const confirm = useConfirm();
-  const [note, setNote] = useState('');
-  const [modal, setModal] = useState<null | 'changes' | 'still'>(null);
-  const [still, setStill] = useState('');
-  if (!r) return <Loading />;
-  const setStatus = async (status: string, n = '') => {
-    try { await api(`/reels/${id}/status`, { body: { status, note: n } }); toast(`Marked as ${status.replace('-', ' ')}`); setModal(null); setNote(''); reload(); }
-    catch (e) { toast((e as Error).message, 'err'); }
-  };
-  const caption = (r.post.split(/^## Instagram caption\s*$/m)[1] ?? '').split(/^## /m)[0]?.trim() ?? '';
+  const [ask, setAsk] = useState(false); const [note, setNote] = useState('');
+  const done = () => { onDone?.(); };
+  const set = async (status: string, n = '') => { if (await setReelStatus(r.id, status, toast, n)) { setAsk(false); setNote(''); done(); } };
+  const sm = compact ? ' sm' : '';
   return (
     <>
-      <Head title={r.title} sub={<span className="row"><Status s={r.status} /> <span className="muted">{fmtDate(r.createdAt)}</span></span>}
-        right={<button className="btn ghost" onClick={() => go('reels')}>← All reels</button>} />
-      <div className="grid g3">
-        <div className="card" style={{ display: 'grid', placeItems: 'center' }}>
-          {r.files?.instagram ? <video className="phone player" src={media(r.files.instagram)} poster={media(r.files.poster)} controls playsInline style={{ width: '100%' }} />
-            : r.draft ? <div style={{ width: '100%' }}><video className="phone player" src={media(r.draft)} controls playsInline style={{ width: '100%' }} /><p className="dim" style={{ fontSize: 12, textAlign: 'center', margin: '6px 0 0' }}>Draft (half size, fast) · the final render follows</p></div>
-            : r.files?.poster ? <div className="phone"><img src={media(r.files.poster)} alt="" /></div>
-            : r.kind === 'clips' ? <Empty title={r.status === 'uploading' ? 'Uploading clips…' : `${r.clipCount ?? 0} clips uploaded`} text={['clips-uploaded', 'needs-edit'].includes(r.status) ? 'Claude is looking at the clips and writing the edit.' : ''} />
-            : <Empty title="No video yet" />}
+      <div className="row">
+        <button className={`btn ok${sm}`} disabled={!r.files?.instagram || r.status === 'approved' || BUSY.includes(r.status)} title={!r.files?.instagram ? 'No finished video yet' : r.status === 'approved' ? 'Already approved' : ''} onClick={() => set('approved')}><I.check /> {r.status === 'approved' ? 'Approved' : 'Approve'}</button>
+        <button className={`btn${sm}`} onClick={() => setAsk(true)}><I.edit /> Request changes</button>
+        <button className={`btn${sm}`} disabled={!r.files?.instagram || r.status === 'posted'} onClick={async () => { if (await confirm({ title: 'Mark as posted?', text: 'Do this after you have uploaded it to Instagram yourself.', ok: 'Mark as posted' })) set('posted', 'Posted manually'); }}><I.upload /> {r.status === 'posted' ? 'Posted' : 'Mark as posted'}</button>
+        <button className={`btn danger${sm}`} disabled={r.status === 'rejected'} onClick={async () => { if (await confirm({ title: 'Reject this reel?', text: 'It will not be posted. The factory moves on to new reels.', ok: 'Reject', danger: true })) set('rejected'); }}><I.x /> Reject</button>
+      </div>
+      {ask && (
+        <Modal title="What should change?" onClose={() => setAsk(false)} footer={<><button className="btn ghost" onClick={() => setAsk(false)}>Cancel</button><button className="btn primary" disabled={!note.trim()} onClick={() => set('changes-requested', note.trim())}>Send to the factory</button></>}>
+          <Field label="Describe it like you would to an editor" hint="Example: The hook is slow, make the first 2 seconds punchier and use the villa photo.">
+            <textarea className="textarea" autoFocus value={note} onChange={(e) => setNote(e.target.value)} />
+          </Field>
+        </Modal>
+      )}
+    </>
+  );
+}
+function Downloads({ r }: { r: any }) {
+  if (!r.files?.instagram && !r.files?.youtube && !r.files?.master) return null;
+  return (
+    <div className="row" style={{ gap: 6 }}>
+      {r.files?.instagram && <a className="btn sm" href={media(r.files.instagram)} download><I.download /> Instagram (30 fps)</a>}
+      {r.files?.youtube && <a className="btn sm" href={media(r.files.youtube)} download><I.download /> YouTube Shorts</a>}
+      {r.files?.master && <a className="btn sm" href={media(r.files.master)} download><I.download /> Master</a>}
+    </div>
+  );
+}
+const scoreOf = (r: any) => (typeof r.scorecard?.overall === 'number' ? r.scorecard.overall : typeof r.predicted?.overall === 'number' ? r.predicted.overall : null);
+
+export function ReelPage({ id, go }: { id: string; go: Go }) {
+  const { data: r, reload } = useApi<any>(`/reels/${id}`, 5000); // refresh: render progress and status change while you watch
+  const { data: all } = useApi<any[]>('/reels', 30000);
+  const toast = useToast();
+  const [still, setStill] = useState<number | null>(null);
+  const [tab, setTab] = useState<string | null>(null);
+  if (!r) return <Loading />;
+  const caption = reelCaption(r);
+  // older / newer reel, so the owner can review one after another without going back to the list
+  const ids = (all ?? []).map((x) => x.id), at = ids.indexOf(id);
+  const newer = at > 0 ? ids[at - 1] : null, older = at >= 0 && at < ids.length - 1 ? ids[at + 1] : null;
+  const checks = (r.selfCheck?.passed || r.selfCheck?.gaveUp) && r.status !== 'needs-final-check';
+  const TABS: { id: string; label: string; show: boolean }[] = [
+    { id: 'score', label: r.scorecard ? `Score ${r.scorecard.overall}/5` : r.predicted ? `Predicted ${r.predicted.overall}/5` : 'Score', show: !!(r.scorecard || r.predicted) },
+    { id: 'checks', label: 'Checks', show: !!(checks || r.warnings?.length) },
+    { id: 'caption', label: 'Caption', show: !!caption },
+    { id: 'script', label: 'Voice script', show: true },
+    { id: 'stills', label: `Stills (${r.stills.length})`, show: r.stills.length > 0 },
+    { id: 'recipe', label: 'Recipe', show: true },
+    { id: 'history', label: `History (${r.statusHistory?.length ?? 0})`, show: r.statusHistory?.length > 0 },
+  ];
+  const shown = TABS.filter((t) => t.show);
+  const cur = shown.find((t) => t.id === tab)?.id ?? shown[0]?.id;
+  return (
+    <>
+      <Head title={r.title} sub={<span className="row"><Status s={r.status} /> <span className="muted">{fmtDate(r.createdAt)}</span>{scoreOf(r) !== null && <span className={`chip ${scoreTone(scoreOf(r)!)}`}>{r.scorecard ? '' : 'predicted '}{scoreOf(r)} / 5</span>}</span>}
+        right={<div className="row" style={{ gap: 6 }}>
+          <button className="btn ghost" onClick={() => go('reels')}>← All reels</button>
+          <button className="btn sm" disabled={!newer} title="Newer reel" onClick={() => newer && go(`reel/${newer}`)}><I.left /> Newer</button>
+          <button className="btn sm" disabled={!older} title="Older reel" onClick={() => older && go(`reel/${older}`)}>Older <I.right /></button>
+        </div>} />
+      <div className="reel-layout">
+        <div className="reel-side">
+          <div className="card reel-video-card"><ReelVideo r={r} /></div>
         </div>
-        <div className="span2 stack" style={{ gap: 18 }}>
+        <div className="stack" style={{ gap: 18, minWidth: 0 }}>
+          {/* things that need the owner (or show the factory working) come first */}
           {r.flow && r.status === 'needs-flow-prompts' && <div className="card"><h3><I.film /> Claude is writing the Flow shots</h3><p className="dim" style={{ fontSize: 13, margin: 0 }}>One concept, one family, one shot per line of your voice, so Flow shows exactly the story ({(r.flow?.lines ?? []).length} voice lines). The prompts appear here when they are ready.</p></div>}
           {r.flow && r.status === 'uploading' && <FlowStep r={r} onDone={reload} />}
           {r.status === 'needs-voice' && <VoiceStep r={r} onDone={reload} />}
@@ -238,59 +300,60 @@ export function ReelPage({ id, go }: { id: string; go: Go }) {
             <p className="dim" style={{ fontSize: 13, margin: 0 }}>Round {r.selfCheck?.rounds ?? 1}. Claude watches the real render like you would, fixes every mistake it finds, renders again and checks again. It comes to you only when it passes.</p>
             {r.problems?.length > 0 && <ul className="muted" style={{ margin: '8px 0 0', paddingLeft: 18, lineHeight: 1.6 }}>{r.problems.map((p: string, i: number) => <li key={i}>{p}</li>)}</ul>}
           </div>}
-          {r.status !== 'needs-final-check' && (r.selfCheck?.passed || r.selfCheck?.gaveUp) && <div className={`note${r.selfCheck.gaveUp ? ' warn' : ''}`} style={{ fontSize: 13 }}>
-            <b>{r.selfCheck.passed ? `Passed the factory's own check (${r.selfCheck.rounds} round${r.selfCheck.rounds === 1 ? '' : 's'})` : `The factory could not fix everything in ${r.selfCheck.rounds} rounds. Still open:`}</b>
-            {r.selfCheck.gaveUp && r.selfCheck.open?.length > 0 && <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{r.selfCheck.open.map((p: string, i: number) => <li key={i}>{p}</li>)}</ul>}
-            {r.selfReviews?.some((x: any) => x.verdict === 'fix') && <div style={{ marginTop: 6 }}>Fixed on the way: {r.selfReviews.filter((x: any) => x.verdict === 'fix').flatMap((x: any) => x.fixes).join(' · ')}</div>}
-          </div>}
-          {r.scorecard && <ScoreCard sc={r.scorecard} creedom={r.creedom} />}
-          {!r.scorecard && r.predicted && <div className={`note${r.predicted.overall < 5 ? ' warn' : ''}`} style={{ fontSize: 13 }}>
-            <b>Predicted score {r.predicted.overall} / 5</b> (before the render: {r.predicted.sections.map((x: any) => `${x.name} ${x.score}`).join(' · ')}){r.predicted.issues?.length > 0 ? ': the factory fixes these before rendering.' : '.'}
-          </div>}
-          {r.warnings?.length > 0 && !['failed', 'invalid'].includes(r.status) && <div className="note" style={{ fontSize: 13 }}><b>Checks passed with notes:</b> {r.warnings.join(' · ')}</div>}
           <div className="card">
-            <h3><I.check /> Your decision</h3>
+            <h3><I.check /> Your decision {checks && <small>{r.selfCheck.passed ? <span className="chip ok">Passed own check · {r.selfCheck.rounds} round{r.selfCheck.rounds === 1 ? '' : 's'}</span> : <span className="chip warn">Own check: issues left</span>}</small>}</h3>
             {!r.files?.instagram && <p className="muted" style={{ margin: '0 0 12px', fontSize: 13.5 }}>There is no finished video yet, so it can't be approved or marked as posted.</p>}
-            <div className="row">
-              <button className="btn ok" disabled={!r.files?.instagram || ['approved', 'failed', 'invalid', 'rendering', 'render-queued', 'needs-final-check'].includes(r.status)} onClick={() => setStatus('approved')}><I.check /> Approve</button>
-              <button className="btn" onClick={() => setModal('changes')}><I.edit /> Request changes</button>
-              <button className="btn" disabled={!r.files?.instagram || r.status === 'posted'} onClick={async () => { if (await confirm({ title: 'Mark as posted?', text: 'Do this after you have uploaded it to Instagram yourself.', ok: 'Mark as posted' })) setStatus('posted', 'Posted manually'); }}><I.upload /> Mark as posted</button>
-              <button className="btn danger" disabled={r.status === 'rejected'} onClick={async () => { if (await confirm({ title: 'Reject this reel?', text: 'It will not be posted. The factory moves on to new reels.', ok: 'Reject', danger: true })) setStatus('rejected'); }}><I.x /> Reject</button>
-            </div>
+            <DecisionButtons r={r} onDone={reload} />
             <div className="sep" />
-            <div className="row">
-              {r.files?.instagram && <a className="btn sm" href={media(r.files.instagram)} download><I.download /> Instagram (30 fps)</a>}
-              {r.files?.youtube && <a className="btn sm" href={media(r.files.youtube)} download><I.download /> YouTube Shorts</a>}
-              {r.files?.master && <a className="btn sm" href={media(r.files.master)} download><I.download /> Master</a>}
+            <div className="row" style={{ gap: 6 }}>
+              <Downloads r={r} />
+              {caption && <button className="btn sm" onClick={() => copy(caption, toast, 'Caption copied')}><I.copy /> Copy caption</button>}
+              <button className="btn sm" disabled={!r.voiceText} onClick={() => copy(r.voiceText, toast, 'Script copied')}><I.copy /> Copy script</button>
             </div>
           </div>
-          {caption && <div className="card"><h3><I.copy /> Instagram caption <small><button className="btn sm" onClick={() => copy(caption, toast, 'Caption copied')}><I.copy /> Copy</button></small></h3><div className="script">{caption}</div></div>}
-          <div className="grid g2">
-            <div className="card"><h3><I.mic /> Voice script <small><button className="btn sm" onClick={() => copy(r.voiceText, toast, 'Script copied')}><I.copy /> Copy</button></small></h3><div className="script">{r.voiceText || 'No script yet'}</div></div>
-            <div className="card">
-              <h3><I.layers /> Recipe</h3>
-              {r.spec ? <div className="stack" style={{ gap: 8 }}>
+          <div className="card">
+            <div className="tabs" role="tablist">{shown.map((t) => <button key={t.id} role="tab" aria-selected={cur === t.id} className={`tab ${cur === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)}>{t.label}</button>)}</div>
+            <div className="tab-body">
+              {cur === 'score' && (r.scorecard ? <ScoreCard sc={r.scorecard} creedom={r.creedom} bare />
+                : r.predicted && <div className={`note${r.predicted.overall < 5 ? ' warn' : ''}`} style={{ fontSize: 13 }}>
+                  <b>Predicted score {r.predicted.overall} / 5</b> (before the render: {r.predicted.sections.map((x: any) => `${x.name} ${x.score}`).join(' · ')}){r.predicted.issues?.length > 0 ? ': the factory fixes these before rendering.' : '.'}
+                </div>)}
+              {cur === 'checks' && <div className="stack" style={{ gap: 10 }}>
+                {checks && <div className={`note${r.selfCheck.gaveUp ? ' warn' : ''}`} style={{ fontSize: 13 }}>
+                  <b>{r.selfCheck.passed ? `Passed the factory's own check (${r.selfCheck.rounds} round${r.selfCheck.rounds === 1 ? '' : 's'})` : `The factory could not fix everything in ${r.selfCheck.rounds} rounds. Still open:`}</b>
+                  {r.selfCheck.gaveUp && r.selfCheck.open?.length > 0 && <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{r.selfCheck.open.map((p: string, i: number) => <li key={i}>{p}</li>)}</ul>}
+                  {r.selfReviews?.some((x: any) => x.verdict === 'fix') && <div style={{ marginTop: 6 }}>Fixed on the way: {r.selfReviews.filter((x: any) => x.verdict === 'fix').flatMap((x: any) => x.fixes).join(' · ')}</div>}
+                </div>}
+                {r.warnings?.length > 0 && !['failed', 'invalid'].includes(r.status) && <div className="note" style={{ fontSize: 13 }}><b>Checks passed with notes:</b><ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{r.warnings.map((w: string, i: number) => <li key={i}>{w}</li>)}</ul></div>}
+              </div>}
+              {cur === 'caption' && <><div className="row between" style={{ marginBottom: 8 }}><span className="muted" style={{ fontSize: 13 }}>Paste this under the reel on Instagram.</span><button className="btn sm" onClick={() => copy(caption, toast, 'Caption copied')}><I.copy /> Copy</button></div><div className="script">{caption}</div></>}
+              {cur === 'script' && <><div className="row between" style={{ marginBottom: 8 }}><span className="muted" style={{ fontSize: 13 }}>What the voice says, with its emotion tags.</span><button className="btn sm" disabled={!r.voiceText} onClick={() => copy(r.voiceText, toast, 'Script copied')}><I.copy /> Copy</button></div><div className="script">{r.voiceText || 'No script yet'}</div></>}
+              {cur === 'stills' && <><p className="muted" style={{ margin: '0 0 8px', fontSize: 13 }}>One still per scene. Click to enlarge, then use ← → to step through.</p>
+                <div className="stills">{r.stills.map((s: string, i: number) => <img key={s} src={media(s)} alt="" loading="lazy" onClick={() => setStill(i)} />)}</div></>}
+              {cur === 'recipe' && (r.spec ? <div className="stack" style={{ gap: 8 }}>
                 <Line k="Theme" v={String(r.spec.theme ?? '—')} /><Line k="Format" v={r.spec.format ?? '—'} /><Line k="Hook" v={r.spec.hook ?? '—'} />
                 <Line k="Music" v={(r.spec.music ?? '—').split('/').pop()} /><Line k="Topic" v={r.topic ?? '—'} />
                 <div className="row" style={{ marginTop: 4 }}>{r.spec.plates.map((p: string, i: number) => <span key={i} className="chip plain">{i + 1}. {p}</span>)}</div>
-              </div> : <p className="muted">No spec</p>}
+              </div> : <p className="muted" style={{ margin: 0 }}>No spec</p>)}
+              {cur === 'history' && <div className="stack">{[...(r.statusHistory ?? [])].reverse().map((h: any, i: number) => <div key={i} className="row"><Status s={h.status} /><span className="muted">{fmtDate(h.at)}</span>{h.note && <span>· {h.note}</span>}</div>)}</div>}
             </div>
           </div>
-          {r.stills.length > 0 && <div className="card"><h3><I.eye /> QA stills <small>one per scene</small></h3>
-            <div className="stills">{r.stills.map((s: string) => <img key={s} src={media(s)} alt="" onClick={() => { setStill(s); setModal('still'); }} />)}</div></div>}
-          {r.statusHistory?.length > 0 && <div className="card"><h3><I.clock /> History</h3>
-            <div className="stack">{[...r.statusHistory].reverse().map((h: any, i: number) => <div key={i} className="row"><Status s={h.status} /><span className="muted">{fmtDate(h.at)}</span>{h.note && <span>· {h.note}</span>}</div>)}</div></div>}
         </div>
       </div>
-      {modal === 'changes' && (
-        <Modal title="What should change?" onClose={() => setModal(null)} footer={<><button className="btn ghost" onClick={() => setModal(null)}>Cancel</button><button className="btn primary" disabled={!note.trim()} onClick={() => setStatus('changes-requested', note.trim())}>Send to the factory</button></>}>
-          <Field label="Describe it like you would to an editor" hint="Example: The hook is slow, make the first 2 seconds punchier and use the villa photo.">
-            <textarea className="textarea" autoFocus value={note} onChange={(e) => setNote(e.target.value)} />
-          </Field>
-        </Modal>
-      )}
-      {modal === 'still' && <Modal title="Still" wide onClose={() => setModal(null)}><img src={media(still)} style={{ width: '100%', maxHeight: '75vh', objectFit: 'contain', borderRadius: 14 }} alt="" /></Modal>}
+      {still !== null && <StillViewer list={r.stills} at={still} setAt={setStill} />}
     </>
+  );
+}
+/** A still, big, with ← → between the stills of the reel. */
+function StillViewer({ list, at, setAt }: { list: string[]; at: number; setAt: (i: number | null) => void }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === 'ArrowLeft') setAt(Math.max(0, at - 1)); if (e.key === 'ArrowRight') setAt(Math.min(list.length - 1, at + 1)); };
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
+  }, [at, list.length]);
+  return (
+    <Modal title={`Still ${at + 1} of ${list.length}`} wide onClose={() => setAt(null)} footer={<><button className="btn" disabled={at === 0} onClick={() => setAt(at - 1)}><I.left /> Previous</button><button className="btn" disabled={at === list.length - 1} onClick={() => setAt(at + 1)}>Next <I.right /></button></>}>
+      <img src={media(list[at])} style={{ width: '100%', maxHeight: '70vh', objectFit: 'contain', borderRadius: 14 }} alt="" />
+    </Modal>
   );
 }
 /** On a reel's page while it renders: the live progress from the dashboard engine. */
@@ -326,26 +389,97 @@ function VoiceStep({ r, onDone }: { r: any; onDone: () => void }) {
 }
 
 // ================================================================== LIBRARY
-export function Library({ go }: { go: Go }) {
+/** Library tabs: what the owner looks for, not the factory's internal statuses (the exact status is still in the list below). */
+const WAITING = ['ready', 'needs-voice'];
+const NEEDS_FIX = ['failed', 'invalid', 'stopped', 'interrupted'];
+export const LIB_TABS: { id: string; label: string; hint: string; match: (s: string) => boolean }[] = [
+  { id: 'all', label: 'All', hint: 'Every reel, newest first', match: () => true },
+  { id: 'review', label: 'Waiting for you', hint: 'Finished reels to watch and approve, and reels that need your voice', match: (s) => WAITING.includes(s) },
+  { id: 'approved', label: 'Approved', hint: 'Approved and ready to post', match: (s) => s === 'approved' },
+  { id: 'posted', label: 'Posted', hint: 'Already on Instagram', match: (s) => s === 'posted' },
+  { id: 'working', label: 'In progress', hint: 'The factory is still making or changing these', match: (s) => !WAITING.includes(s) && !NEEDS_FIX.includes(s) && !['approved', 'posted', 'rejected'].includes(s) },
+  { id: 'fix', label: 'Needs fixing', hint: 'Stopped with a problem: Claude repairs these in the next run', match: (s) => NEEDS_FIX.includes(s) },
+  { id: 'rejected', label: 'Rejected', hint: 'Not posted', match: (s) => s === 'rejected' },
+];
+export function Library({ go, tab }: { go: Go; tab?: string }) {
   const { data } = useApi<any[]>('/reels', 30000);
-  const [f, setF] = useState('all');
+  const [status, setStatusF] = useState('all');
+  const [q, setQ] = useState('');
+  const [play, setPlay] = useState<string | null>(null);
   if (!data) return <Loading />;
-  const list = data.filter((r) => f === 'all' || r.status === f);
-  const statuses = [...new Set(data.map((r) => r.status).filter(Boolean))].sort();
+  const t = LIB_TABS.find((x) => x.id === tab) ?? LIB_TABS[0]!;
+  const inTab = data.filter((r) => t.match(r.status));
+  const list = inTab.filter((r) => (status === 'all' || r.status === status) && (!q.trim() || `${r.title} ${r.id} ${r.topic ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())));
+  const statuses = [...new Set(inTab.map((r) => r.status).filter(Boolean))].sort();
+  const playing = play ? data.find((r) => r.id === play) : null;
   return (
     <>
-      <Head title="All reels" sub="Everything the factory has made, newest first." right={<div className="row" style={{ gap: 8 }}>
+      <Head title="All reels" sub="Everything the factory has made, newest first. Press ▶ to watch a reel and decide without opening it." right={<div className="row" style={{ gap: 8 }}>
         <FlowReelButton go={go} />
         <ClipEditButton go={go} />
-        <select className="select" style={{ width: 200 }} value={f} onChange={(e) => setF(e.target.value)}>
-          <option value="all">All statuses ({data.length})</option>{statuses.map((s) => <option key={s} value={s}>{statusLabel(s)} ({data.filter((r) => r.status === s).length})</option>)}
-        </select></div>} />
+      </div>} />
+      <div className="tabs lib-tabs" role="tablist">{LIB_TABS.map((x) => {
+        const n = data.filter((r) => x.match(r.status)).length;
+        return <button key={x.id} role="tab" aria-selected={x.id === t.id} title={x.hint} className={`tab ${x.id === t.id ? 'on' : ''}${x.id === 'review' && n > 0 ? ' hot' : ''}`} onClick={() => { setStatusF('all'); go(x.id === 'all' ? 'reels' : `reels/${x.id}`); }}>{x.label} <span className="count">{n}</span></button>;
+      })}</div>
+      <div className="row" style={{ margin: '0 0 16px', gap: 8 }}>
+        <div className="search"><I.search /><input className="input" placeholder="Search by title or topic…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <select className="select" style={{ width: 220 }} value={status} onChange={(e) => setStatusF(e.target.value)} title="Exact status">
+          <option value="all">Any status ({inTab.length})</option>{statuses.map((s) => <option key={s} value={s}>{statusLabel(s)} ({inTab.filter((r) => r.status === s).length})</option>)}
+        </select>
+        <span className="dim" style={{ fontSize: 12.5 }}>{t.hint}</span>
+      </div>
       {list.length ? <div className="reel-grid">{list.map((r) => (
         <div key={r.id} className="card reel-card" onClick={() => go(`reel/${r.id}`)}>
-          <div className="phone">{r.files?.poster ? <img src={media(r.files.poster)} alt="" /> : <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}><I.film style={{ width: 40, height: 40 }} /></div>}<div className="over"><Status s={r.status} /></div></div>
-          <div className="t">{r.title}</div><div className="d">{fmtDate(r.createdAt)}</div>
-        </div>))}</div> : <div className="card"><Empty title="No reels match" /></div>}
+          <div className="phone">
+            {r.files?.poster ? <img src={media(r.files.poster)} alt="" loading="lazy" /> : <div style={{ display: 'grid', placeItems: 'center', height: '100%' }}><I.film style={{ width: 40, height: 40 }} /></div>}
+            {playable(r) && <button className="play-btn" title="Play here" aria-label={`Play ${r.title}`} onClick={(e) => { e.stopPropagation(); setPlay(r.id); }}><I.play /></button>}
+            {scoreOf(r) !== null && <span className={`chip ${scoreTone(scoreOf(r)!)} score-chip`} title={r.scorecard ? 'Reel score' : 'Predicted score'}>{scoreOf(r)}/5</span>}
+            <div className="over"><Status s={r.status} /></div>
+          </div>
+          <div className="t">{r.title}</div><div className="d">{fmtDate(r.createdAt)}{r.durationSec ? ` · ${Math.round(r.durationSec)} s` : ''}</div>
+        </div>))}</div> : <div className="card"><Empty title={data.length ? `No reels in “${t.label}”` : 'No reels yet'} text={q ? 'Try another search.' : t.hint} /></div>}
+      {playing && <QuickPlayer r={playing} list={list.filter(playable)} go={go} onMove={setPlay} onClose={() => setPlay(null)} />}
     </>
+  );
+}
+/** Watch a reel from the list and decide right there; ← → move to the previous / next reel in the list. */
+function QuickPlayer({ r, list, go, onMove, onClose }: { r: any; list: any[]; go: Go; onMove: (id: string) => void; onClose: () => void }) {
+  const toast = useToast();
+  const at = list.findIndex((x) => x.id === r.id);
+  const prev = at > 0 ? list[at - 1] : null, next = at >= 0 && at < list.length - 1 ? list[at + 1] : null;
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === 'TEXTAREA' || (e.target as HTMLElement)?.tagName === 'INPUT') return;
+      if (e.key === 'ArrowLeft' && prev) onMove(prev.id); if (e.key === 'ArrowRight' && next) onMove(next.id);
+    };
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
+  }, [prev?.id, next?.id]);
+  const caption = reelCaption(r);
+  return (
+    <Modal title={r.title} wide onClose={onClose}>
+      <div className="quick">
+        <div className="quick-video"><ReelVideo r={r} autoPlay /></div>
+        <div className="stack" style={{ gap: 12, minWidth: 0 }}>
+          <div className="row"><Status s={r.status} /><span className="muted">{fmtDate(r.createdAt)}</span>{scoreOf(r) !== null && <span className={`chip ${scoreTone(scoreOf(r)!)}`}>{r.scorecard ? 'Score' : 'Predicted'} {scoreOf(r)} / 5</span>}</div>
+          {r.scorecard?.verdict && <div className={`note${r.scorecard.overall < 3.3 ? ' warn' : ''}`} style={{ fontSize: 13 }}>{r.scorecard.verdict}</div>}
+          <DecisionButtons r={r} compact />
+          <div className="row" style={{ gap: 6 }}>
+            <Downloads r={r} />
+            {caption && <button className="btn sm" onClick={() => copy(caption, toast, 'Caption copied')}><I.copy /> Copy caption</button>}
+          </div>
+          <div className="sep" style={{ margin: '2px 0' }} />
+          <div className="row between">
+            <div className="row" style={{ gap: 6 }}>
+              <button className="btn sm" disabled={!prev} onClick={() => prev && onMove(prev.id)}><I.left /> Previous</button>
+              <button className="btn sm" disabled={!next} onClick={() => next && onMove(next.id)}>Next <I.right /></button>
+              <span className="dim" style={{ fontSize: 12 }}>{at + 1} of {list.length} · ← → keys</span>
+            </div>
+            <button className="btn sm primary" onClick={() => { onClose(); go(`reel/${r.id}`); }}><I.eye /> Open full details</button>
+          </div>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
@@ -357,8 +491,11 @@ export function Topics() {
   const { data: settings } = useApi<any>('/settings');
   const toast = useToast(); const confirm = useConfirm();
   const [q, setQ] = useState(''); const [cat, setCat] = useState('all'); const [edit, setEdit] = useState<any | null>(null);
+  const [st, setSt2] = useState('all');
   if (!data) return <Loading />;
-  const list = data.topics.filter((t: any) => (cat === 'all' || t.category === cat) && (t.title + t.angle).toLowerCase().includes(q.toLowerCase()));
+  const stOk = (t: any) => st === 'all' || (st === 'fresh' ? t.status === 'new' || t.status === 'pinned' : t.status === st);
+  const list = data.topics.filter((t: any) => stOk(t) && (cat === 'all' || t.category === cat) && (t.title + t.angle).toLowerCase().includes(q.toLowerCase()));
+  const TT: [string, string][] = [['all', 'All'], ['fresh', 'Fresh'], ['pinned', 'Pinned (made next)'], ['used', 'Used'], ['off', 'Switched off']];
   const save = async (t: any) => {
     try {
       if (t.id) await api(`/topics/${t.id}`, { method: 'PUT', body: t }); else await api('/topics', { body: t });
@@ -373,6 +510,7 @@ export function Topics() {
     <>
       <Head title="Topic bank" sub={`${data.topics.length} topics · ${data.topics.filter((t: any) => t.status === 'new' || t.status === 'pinned').length} still fresh. The factory never repeats a topic within ${settings?.variety?.topicCooldownDays ?? 30} days.`}
         right={<div className="row"><button className="btn" title="Claude researches what buyers said online in the last 30 days and drafts new topics (switched off until you switch them on)" onClick={research}><I.wand /> Find new topics</button><button className="btn primary" onClick={() => setEdit({ title: '', category: CATS[0], angle: '', hook: 'question', facts: [], status: 'new' })}><I.plus /> Add topic</button></div>} />
+      <div className="tabs lib-tabs" role="tablist">{TT.map(([k, l]) => <button key={k} role="tab" aria-selected={st === k} className={`tab ${st === k ? 'on' : ''}`} onClick={() => setSt2(k)}>{l} <span className="count">{data.topics.filter((t: any) => k === 'all' || (k === 'fresh' ? t.status === 'new' || t.status === 'pinned' : t.status === k)).length}</span></button>)}</div>
       <div className="card">
         <div className="row" style={{ marginBottom: 12 }}>
           <input className="input" style={{ maxWidth: 320 }} placeholder="Search topics…" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -980,8 +1118,8 @@ function InstagramCard({ keys, onSaved }: { keys: any[]; onSaved: () => void }) 
 export function Head({ title, sub, right }: { title: string; sub?: React.ReactNode; right?: React.ReactNode }) {
   return <div className="head"><div><h1>{title}</h1>{sub && <div className="muted" style={{ marginTop: 6 }}>{sub}</div>}</div>{right}</div>;
 }
-function Kpi({ v, l, ico }: { v: React.ReactNode; l: string; ico: React.ReactNode }) {
-  return <div className="card kpi"><div className="ico">{ico}</div><div className="v">{v}</div><div className="l">{l}</div></div>;
+function Kpi({ v, l, ico, onClick }: { v: React.ReactNode; l: string; ico: React.ReactNode; onClick?: () => void }) {
+  return <div className="card kpi" role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : undefined} style={onClick ? { cursor: 'pointer' } : undefined} onClick={onClick} onKeyDown={(e) => { if (onClick && (e.key === 'Enter' || e.key === ' ')) onClick(); }}><div className="ico">{ico}</div><div className="v">{v}</div><div className="l">{l}</div></div>;
 }
 function Loading() { return <div className="row" style={{ padding: 40 }}><Spinner /> <span className="muted">Loading…</span></div>; }
 /** "Flow reel": the factory writes Google Flow prompts (one per voice line, your own recording first); you make the clips in Flow. */

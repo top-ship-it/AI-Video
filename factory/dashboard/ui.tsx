@@ -14,7 +14,8 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   if (!r.ok) throw new Error(data.error ?? `Request failed (${r.status})`);
   return data as T;
 }
-export const media = (rel?: string | null) => (rel ? `/media/${rel.split('/').map(encodeURIComponent).join('/')}` : '');
+// no file → undefined (an empty src makes the browser fetch the page itself again)
+export const media = (rel?: string | null): string => (rel ? `/media/${rel.split('/').map(encodeURIComponent).join('/')}` : (undefined as unknown as string));
 
 /** Load data from the API; reload() to refresh; polls when `every` ms is given. */
 export function useApi<T>(path: string | null, every?: number) {
@@ -26,11 +27,24 @@ export function useApi<T>(path: string | null, every?: number) {
   }, [path]);
   useEffect(() => {
     reload();
-    if (!every) return;
-    const id = setInterval(reload, every);
-    return () => clearInterval(id);
+    // refreshAll(): a change on one page (approve, reject…) shows at once in every list, menu badge and count
+    window.addEventListener('rf-refresh', reload);
+    const id = every ? setInterval(reload, every) : undefined;
+    return () => { window.removeEventListener('rf-refresh', reload); if (id) clearInterval(id); };
   }, [reload, every]);
   return { data, error, reload, setData };
+}
+/** Reload every open list after a change (status, queue…), instead of waiting for the next poll. */
+export const refreshAll = () => window.dispatchEvent(new Event('rf-refresh'));
+
+/** Approve / reject / mark posted / request changes, from any page. Returns true when it worked. */
+export async function setReelStatus(id: string, status: string, toast: (t: string, k?: any) => void, note = '') {
+  try {
+    await api(`/reels/${id}/status`, { body: { status, note } });
+    toast(status === 'approved' ? 'Approved: it is in the Approved list now' : status === 'posted' ? 'Marked as posted' : status === 'rejected' ? 'Rejected' : status === 'changes-requested' ? 'Sent to the factory: it will make the changes' : `Marked as ${statusLabel(status)}`);
+    refreshAll();
+    return true;
+  } catch (e) { toast((e as Error).message, 'err'); return false; }
 }
 
 // ------------------------------------------------------------------ toasts
@@ -173,4 +187,7 @@ export const I = {
   pin: ico(<><path d="M9 4h6l-1 6 4 3H6l4-3-1-6zM12 13v8" /></>),
   eye: ico(<><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>),
   test: ico(<><path d="M9 3h6M10 3v6L4 19a1.5 1.5 0 001.3 2h13.4a1.5 1.5 0 001.3-2L14 9V3" /></>),
+  left: ico(<path d="M15 5l-7 7 7 7" />),
+  right: ico(<path d="M9 5l7 7-7 7" />),
+  search: ico(<><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></>),
 };
