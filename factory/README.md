@@ -316,7 +316,30 @@ the Top Grills website packs (site-reel-1, site-reel-5) twice as often (`scripts
   "readFinish: fence wait failed"). Renders started outside the dashboard now show live frames / time left on the
   Overview and the reel page.
 
+## Any AI can run the factory (2026-12-11)
+Dashboard → **AI engine** (was "Claude engine"): pick which AI makes the reels, **one at a time** (`settings.engine.agent`).
+| AI | Program (npm) | Account sign-in from the dashboard | API key (API keys page) |
+|---|---|---|---|
+| Claude Code (default) | `@anthropic-ai/claude-code` | claude.ai link + code (as before) | `ANTHROPIC_API_KEY` |
+| ChatGPT (Codex CLI) | `@openai/codex` | link + one-time code (`codex login --device-auth`) | `OPENAI_API_KEY` |
+| Google Gemini CLI | `@google/gemini-cli` | a Gemini window opens on this computer (Google login) | `GEMINI_API_KEY` |
+| OpenCode (any provider) | `@opencode/cli` | an OpenCode window opens (`opencode auth login`) | OpenRouter / OpenAI / Anthropic / Gemini / Groq / DeepSeek key + model `provider/model` |
+| GitHub Copilot CLI | `@github/copilot` | link + one-time code (`copilot login --device-code`) | `COPILOT_GITHUB_TOKEN` (fine-grained, "Copilot Requests") |
+- Code: `dashboard/agents.ts` (per-AI install, status, sign-in, run command, output → live feed), `dashboard/engine.ts`
+  (`startAgent`, sign-in / sign-out / **Install now** via `npm install -g`). Per AI: `settings.engine.agents.<id>` =
+  `{ auth: account | api-key, model, access }` (Codex only: `access` sandbox (default) or full).
+- Every AI gets the same `prompts/factory-run.md`; non-Claude AIs get a short note in front (read `.claude/skills/*/SKILL.md`
+  themselves, look at every image, never touch `.env.local`).
+- Only Claude can run from the Claude desktop app's schedule: choosing another AI moves the schedule to **This dashboard**.
+- Safety: Claude Code is blocked from `.env.local` by its tool rules; Copilot gets `--deny-tool read(.env.local)`; Codex
+  (sandbox), Gemini and OpenCode are only *told* not to read it. Unknown output lines show as log lines, never crash a run.
+- Usage limits of any AI are recognised (Codex "Try again at 3:20 PM" too) and retried like Claude's.
+- Not yet tried with a real reel on Codex / Gemini / OpenCode / Copilot (none installed on 11 Dec 2026): the first run of
+  each should be watched on the AI engine page. Image review quality differs per AI.
+
 ## Tests
+- `bun factory/tests/agents.test.ts`: the AI-engine adapters (status, sign-in link + code, run commands, output of all
+  five CLIs, the .cmd shim on Windows). Runs no AI.
 - `node factory/tests/facts-flow.test.mjs [--render]`: checks that every brand fact reaches the reel (contact, name,
   website / spoken closing line, product facts, missing facts, rules, banned words on voice and screen, Gujarat allowed,
   reel length, language and tone, lists, ticker, last-screen contact, post.md). Uses a copy of the facts and a hidden

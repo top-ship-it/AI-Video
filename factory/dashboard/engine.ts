@@ -9,10 +9,12 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { logUsage } from '../../scripts/usage_log.mjs';
+import { AGENTS, AGENT_IDS, LIMIT_RE, adapterNote, agentCommands, flushFeed, readAgentStatus, resolveBin, runSpec, parseLine, loginSpec, type AgentId, type RunFacts } from './agents';
 
 const ROOT = path.resolve(import.meta.dir, '..', '..');
 const F = (...p: string[]) => path.join(ROOT, 'factory', ...p);
 const DIR = F('runs', 'engine');
+const NOT_RUNS = ['scheduler.json', 'heartbeat.json', 'control.json', 'agent-logins.json'];
 fs.mkdirSync(DIR, { recursive: true });
 const readJson = <T = any>(p: string, fb: T): T => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return fb; } };
 const writeJson = (p: string, d: unknown) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(d, null, 2)); };
@@ -140,9 +142,159 @@ export async function logout() {
   return claudeStatus(true);
 }
 
+// ------------------------------------------------------------------ the other AIs: status, sign-in, sign-out, install
+const agentCache = new Map<AgentId, { at: number; data: any }>();
+const markerFile = path.join(DIR, 'agent-logins.json');
+const setMarker = (id: AgentId, on: boolean) => { const m = readJson<any>(markerFile, {}); if (on) m[id] = nowIso(); else delete m[id]; writeJson(markerFile, m); };
+const agentPending = new Map<AgentId, Promise<any>>();
+/** Run short commands in a worker thread (starting a CLI blocks a thread for 1–3 s on Windows). */
+function inWorker(cmds: string[][], env?: Record<string, string | undefined>): Promise<{ code: number; out: string; err: string }[]> {
+  return new Promise((resolve) => {
+    const w = new Worker(new URL('./agent-check.ts', import.meta.url).href);
+    const done = (r: any) => { clearTimeout(t); w.terminate(); resolve(r); };
+    const t = setTimeout(() => done(cmds.map(() => ({ code: -1, out: '', err: 'timed out' }))), 25_000);
+    w.onmessage = (e) => done(e.data);
+    w.onerror = () => done(cmds.map(() => ({ code: -1, out: '', err: 'worker failed' })));
+    w.postMessage({ cmds, cwd: ROOT, env });
+  });
+}
+/** Installed? Version? Signed in? For any AI (Claude answers from claudeStatus). Never sends emails or names to the page. */
+export async function agentStatus(id: AgentId, force = false): Promise<any> {
+  if (id === 'claude') {
+    const c = await claudeStatus(force), keyMode = settings().engine?.auth === 'api-key';
+    return { checked: true, installed: !!c.installed, version: c.version, loggedIn: c.loggedIn, method: c.authMethod, ready: !!c.installed && (keyMode ? !!envValue('ANTHROPIC_API_KEY') : c.loggedIn !== false && !c.usesApiKey) };
+  }
+  const hit = agentCache.get(id);
+  if (!force && hit && Date.now() - hit.at < 60_000) return hit.data;
+  if (agentPending.has(id)) return agentPending.get(id);
+  const p = (async () => {
+    const bin = resolveBin(id, agentCfg(id).bin);
+    let data: any = { checked: true, installed: !!bin };
+    if (bin) {
+      const env: Record<string, string | undefined> = { ...process.env };
+      for (const a of AGENT_IDS) for (const k of AGENTS[a].keyEnv) delete env[k]; // the account login, not a key from the environment
+      const res = await inWorker(agentCommands(id, bin), env);
+      data = { ...data, ...readAgentStatus(id, res) };
+      // CLIs without a status command (Copilot): a sign-in finished from the dashboard counts
+      if (data.loggedIn === null && readJson<any>(markerFile, {})[id]) data = { ...data, loggedIn: true, method: data.method ?? 'signed in from the dashboard' };
+    }
+    const keyMode = agentCfg(id).auth === 'api-key';
+    data.ready = !!data.installed && (keyMode ? !!agentKey(id) : data.loggedIn === true);
+    agentCache.set(id, { at: Date.now(), data });
+    if (data.loggedIn && agentLogin.agent === id && agentLogin.status === 'failed' && !agentLoginProc) agentLogin = { status: 'idle' };
+    return data;
+  })().finally(() => agentPending.delete(id));
+  agentPending.set(id, p);
+  return p;
+}
+/** Status of every AI for the picker: cached values at once, stale ones refreshed in the background. */
+export function allAgentStatus(): Record<string, any> {
+  const out: Record<string, any> = {};
+  for (const id of AGENT_IDS) {
+    if (id === 'claude') { out[id] = statusCache ? agentStatusSync('claude') : { checked: false }; if (!statusCache) claudeStatus().catch(() => {}); continue; }
+    const hit = agentCache.get(id);
+    out[id] = hit?.data ?? { checked: false };
+    if (!hit || Date.now() - hit.at > 60_000) agentStatus(id).catch(() => {});
+  }
+  return out;
+}
+function agentStatusSync(id: 'claude') {
+  const c = statusCache!.data, keyMode = settings().engine?.auth === 'api-key';
+  return { checked: true, installed: !!c.installed, version: c.version, loggedIn: c.loggedIn, method: c.authMethod, ready: !!c.installed && (keyMode ? !!envValue('ANTHROPIC_API_KEY') : c.loggedIn !== false && !c.usesApiKey) };
+}
+
+type AgentLogin = { agent?: AgentId; status: 'idle' | 'waiting' | 'done' | 'failed'; mode?: 'device' | 'window'; url?: string; code?: string; message?: string; startedAt?: string };
+let agentLogin: AgentLogin = { status: 'idle' };
+let agentLoginProc: ReturnType<typeof Bun.spawn> | null = null, agentLoginTimer: ReturnType<typeof setTimeout> | null = null, agentLoginPoll: ReturnType<typeof setInterval> | null = null;
+export const agentLoginState = () => agentLogin;
+/** Sign in to Codex / Gemini / OpenCode / Copilot with the owner's account: a link + code shown in the dashboard,
+ *  or a sign-in window opened on this computer (for CLIs that only sign in interactively). */
+export async function startAgentLogin(id: AgentId) {
+  if (id === 'claude') return startLogin();
+  const bin = resolveBin(id, agentCfg(id).bin);
+  if (!bin) throw new Error(`${AGENTS[id].label} is not installed on this computer.`);
+  cancelAgentLogin();
+  const ls = loginSpec(id, bin, ROOT);
+  const env: Record<string, string | undefined> = { ...process.env };
+  for (const a of AGENT_IDS) for (const k of AGENTS[a].keyEnv) delete env[k];
+  agentLogin = { agent: id, status: 'waiting', mode: ls.mode, startedAt: nowIso(), message: ls.message };
+  const finish = async (code?: number) => {
+    if (agentLoginTimer) clearTimeout(agentLoginTimer); if (agentLoginPoll) clearInterval(agentLoginPoll);
+    agentLoginTimer = agentLoginPoll = null;
+    if (ls.mode === 'device' && code === 0) setMarker(id, true); // the CLI said the sign-in worked
+    const st = await agentStatus(id, true);
+    agentLogin = st.loggedIn ? { agent: id, status: 'done', message: 'Signed in.' }
+      : { agent: id, status: 'failed', message: ls.mode === 'window' ? 'The sign-in window closed before the sign-in finished. Try again.' : `Sign-in did not finish${code ? ` (exit code ${code})` : ''}.` };
+  };
+  const proc = Bun.spawn(ls.argv, { cwd: ROOT, stdin: 'pipe', stdout: ls.mode === 'device' ? 'pipe' : 'ignore', stderr: ls.mode === 'device' ? 'pipe' : 'ignore', env });
+  agentLoginProc = proc;
+  if (ls.mode === 'device') {
+    let out = '';
+    const read = async (s: ReadableStream) => {
+      const dec = new TextDecoder();
+      for await (const ch of s as any) {
+        out += dec.decode(ch, { stream: true }).replace(/\x1b\[[0-9;]*[A-Za-z]/g, ''); // without terminal colours
+        const f = ls.find!(out);
+        if (agentLoginProc === proc && (f.url && !agentLogin.url || f.code && !agentLogin.code)) agentLogin = { ...agentLogin, ...f };
+      }
+    };
+    read(proc.stdout as ReadableStream); read(proc.stderr as ReadableStream);
+  } else {
+    // a window: the CLI keeps running after the sign-in, so watch the login status and close it once signed in
+    agentLoginPoll = setInterval(async () => {
+      if (agentLoginProc !== proc) return;
+      const st = await agentStatus(id, true);
+      if (st.loggedIn) { const p = agentLoginProc; agentLoginProc = null; killTree(p); finish(); }
+    }, 5_000);
+  }
+  agentLoginTimer = setTimeout(() => { if (agentLoginProc === proc) { cancelAgentLogin(); agentLogin = { agent: id, status: 'failed', message: 'The sign-in took too long (10 min). Try again.' }; } }, 10 * 60_000);
+  proc.exited.then((code) => { if (agentLoginProc !== proc) return; agentLoginProc = null; finish(code ?? undefined); });
+  for (let i = 0; i < 40 && ls.mode === 'device' && !agentLogin.url && agentLoginProc === proc; i++) await Bun.sleep(250);
+  return agentLogin;
+}
+const killTree = (p: ReturnType<typeof Bun.spawn> | null) => { if (p) try { process.platform === 'win32' ? Bun.spawnSync(['taskkill', '/PID', String(p.pid), '/T', '/F']) : p.kill(); } catch {} };
+export function cancelAgentLogin() {
+  const p = agentLoginProc; agentLoginProc = null;
+  if (agentLoginTimer) clearTimeout(agentLoginTimer); if (agentLoginPoll) clearInterval(agentLoginPoll);
+  agentLoginTimer = agentLoginPoll = null;
+  killTree(p);
+  agentLogin = { status: 'idle' };
+  return agentLogin;
+}
+export async function agentLogout(id: AgentId) {
+  if (id === 'claude') return logout();
+  if (current?.run.kind === 'claude' && current.run.agent === id) throw new Error(`${AGENTS[id].short} is working right now. Stop the run first.`);
+  const bin = resolveBin(id, agentCfg(id).bin);
+  if (!bin) throw new Error(`${AGENTS[id].label} is not installed.`);
+  const ls = loginSpec(id, bin, ROOT);
+  if (!ls.logout) throw new Error(`${AGENTS[id].short} has no sign-out command. ${ls.logoutHelp ?? ''}`.trim());
+  await inWorker([ls.logout]);
+  setMarker(id, false); agentCache.delete(id); agentLogin = { status: 'idle' };
+  return agentStatus(id, true);
+}
+
+/** Install an AI's CLI with npm (global), from its official package. One at a time. */
+let install: { agent?: AgentId; status: 'idle' | 'running' | 'done' | 'failed'; message?: string } = { status: 'idle' };
+export const installState = () => install;
+export function installAgent(id: AgentId) {
+  if (install.status === 'running') throw new Error(`Already installing ${AGENTS[install.agent!].short}.`);
+  const npm = Bun.which('npm');
+  if (!npm) throw new Error('npm (Node.js) is not installed on this computer.');
+  install = { agent: id, status: 'running' };
+  const argv = /\.(cmd|bat)$/i.test(npm) ? ['cmd', '/d', '/s', '/c', `npm install -g ${AGENTS[id].npm}`] : [npm, 'install', '-g', AGENTS[id].npm];
+  const proc = Bun.spawn(argv, { cwd: ROOT, stdout: 'pipe', stderr: 'pipe' });
+  let err = ''; (async () => { err = await new Response(proc.stderr).text(); })(); (async () => { await new Response(proc.stdout).text(); })();
+  proc.exited.then((code) => {
+    agentCache.delete(id); if (id === 'claude') statusCache = null;
+    install = code === 0 ? { agent: id, status: 'done', message: `${AGENTS[id].label} is installed.` }
+      : { agent: id, status: 'failed', message: (err.trim().split('\n').filter((l) => /ERR|error/i.test(l)).slice(-2).join(' ') || `npm exited with code ${code}`).slice(0, 300) };
+  });
+  return install;
+}
+
 // ------------------------------------------------------------------ runs
 type Progress = { stage: string; frames?: number; total?: number; fps?: number; etaSec?: number; at: string };
-type Run = { progress?: Progress; id: string; kind: 'claude' | 'render'; reel?: string; trigger: string; status: string; startedAt: string; endedAt?: string; pid?: number; summary?: string; error?: string; turns?: number; durationMs?: number; tools?: number };
+type Run = { progress?: Progress; id: string; kind: 'claude' | 'render'; agent?: AgentId; reel?: string; trigger: string; status: string; startedAt: string; endedAt?: string; pid?: number; summary?: string; error?: string; turns?: number; durationMs?: number; tools?: number };
 let current: { run: Run; proc: ReturnType<typeof Bun.spawn> } | null = null;
 const feeds = new Map<string, { n: number; events: any[] }>(); // live feed (also on disk); n = number of the newest event
 
@@ -182,7 +334,7 @@ const alive = (pid?: number) => { if (!pid) return false; try { process.kill(pid
 const factoryBusy = () => { const l = readJson<any>(F('runs', 'lock'), null); return !!(l?.pid && alive(l.pid)); };
 
 // runs left "running" by a dashboard that was closed
-for (const f of fs.readdirSync(DIR).filter((f) => f.endsWith('.json') && !['scheduler.json', 'heartbeat.json'].includes(f))) {
+for (const f of fs.readdirSync(DIR).filter((f) => f.endsWith('.json') && !NOT_RUNS.includes(f))) {
   const r = readJson<Run>(path.join(DIR, f), null as any);
   if (r?.status === 'running' && !alive(r.pid)) { r.status = 'interrupted'; r.endedAt = r.endedAt ?? nowIso(); r.error = 'The dashboard was closed while this ran.'; save(r); }
 }
@@ -237,8 +389,6 @@ export function report(text: string) {
   fs.appendFileSync(p, `${head}\n## ${pad(d.getHours())}:${pad(d.getMinutes())} (dashboard)\n\n${text}\n`);
 }
 const hhmm = (t: number) => new Date(t).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-/** Claude's plan limit (Pro has a 5-hour and a weekly limit), overload or rate limit. */
-const LIMIT_RE = /usage limit|limit reached|limit will reset|rate.?limit|5-hour limit|weekly limit|overloaded|\b429\b|quota/i;
 /** Try again later (used when Claude's usage limit was reached). At most 3 retries a day. */
 function scheduleRetry(minutes: number): number | null {
   const st = readJson<any>(schedFile, {}), today = new Date().toLocaleDateString('en-CA');
@@ -295,7 +445,7 @@ export function pauseFactory() {
       if (watchdog) { clearTimeout(watchdog); watchdog = null; }
       push(current.run, { kind: 'warn', text: 'Paused: the render is frozen in place. Press Start to continue from the same frame.' });
     }
-  } else if (current?.run.kind === 'claude') push(current.run, { kind: 'warn', text: 'Pause asked: Claude finishes this run, then nothing new starts until you press Start.' });
+  } else if (current?.run.kind === 'claude') push(current.run, { kind: 'warn', text: `Pause asked: ${AGENTS[current.run.agent ?? 'claude'].short} finishes this run, then nothing new starts until you press Start.` });
   paused = { at: nowIso(), frozen, pid: frozen ? current?.proc.pid : undefined, reel: current?.run.reel, watchdogLeft: frozen ? Math.max(60e3, watchdogDeadline - Date.now()) : undefined };
   saveControl();
   return { paused };
@@ -334,108 +484,131 @@ function keepAwake(level: number) {
 process.on('exit', () => { try { awake?.kill(); } catch {} });
 export const keepAwakeOn = () => awakeLevel;
 
-export async function startClaude(trigger = 'manual'): Promise<Run> {
-  if (paused && trigger !== 'manual') throw new Error('The factory is paused.');
-  if (PREVIEW) throw new Error('This is the design preview: it never runs Claude.');
-  if (current) throw new Error(`Already running: ${current.run.kind === 'claude' ? 'Claude' : `render of ${current.run.reel}`}. Wait or press Stop.`);
-  const bin = claudeBin();
-  if (!bin) throw new Error('Claude Code is not installed on this computer.');
-  // two ways to run Claude: the owner's Claude plan login (default) or a Claude API key the owner saved (pay per use)
-  const useKey = settings().engine?.auth === 'api-key';
-  const apiKey = useKey ? envValue('ANTHROPIC_API_KEY') : undefined;
-  if (useKey && !apiKey) throw new Error('"Claude API key" is chosen, but no ANTHROPIC_API_KEY is saved on the API keys page.');
-  if (!useKey) {
-    const st = await claudeStatus(true);
-    if (st.loggedIn === false) throw new Error('Claude Code is not logged in. Log in first (see the Claude card).');
-    if (st.usesApiKey) throw new Error('Claude Code is logged in with an API key. Choose "Claude API key" on the Claude engine page, or log in with your Claude account.');
+/** The AI chosen to make the reels (one at a time). */
+export const agentId = (): AgentId => { const a = settings().engine?.agent; return AGENT_IDS.includes(a) ? a : 'claude'; };
+const agentCfg = (id: AgentId) => settings().engine?.agents?.[id] ?? {};
+/** The first saved key an agent can use in API-key mode. */
+function agentKey(id: AgentId): { name: string; value: string } | null {
+  for (const name of AGENTS[id].keyEnv) { const value = envValue(name); if (value) return { name, value }; }
+  return null;
+}
+export const agentKeyName = (id: AgentId) => agentKey(id)?.name ?? null;
+
+/** Is the chosen AI ready to run? (installed + signed in, or an API key saved.) Throws a plain-English reason. */
+async function checkReady(id: AgentId) {
+  if (id === 'claude') {
+    if (!claudeBin()) throw new Error('Claude Code is not installed on this computer.');
+    const useKey = settings().engine?.auth === 'api-key';
+    if (useKey && !envValue('ANTHROPIC_API_KEY')) throw new Error('"Claude API key" is chosen, but no ANTHROPIC_API_KEY is saved on the API keys page.');
+    if (!useKey) {
+      const st = await claudeStatus(true);
+      if (st.loggedIn === false) throw new Error('Claude Code is not logged in. Log in first (AI engine page).');
+      if (st.usesApiKey) throw new Error('Claude Code is logged in with an API key. Choose "Claude API key" on the AI engine page, or log in with your Claude account.');
+    }
+    return;
   }
+  const st = await agentStatus(id, true);
+  if (!st.installed) throw new Error(`${AGENTS[id].label} is not installed on this computer (AI engine page → Install).`);
+  if (agentCfg(id).auth === 'api-key') { if (!agentKey(id)) throw new Error(`"API key" is chosen for ${AGENTS[id].short}, but none of ${AGENTS[id].keyEnv.join(', ')} is saved on the API keys page.`); }
+  else if (st.loggedIn === false) throw new Error(`${AGENTS[id].short} is not signed in. Sign in first (AI engine page).`);
+}
+
+export async function startAgent(trigger = 'manual'): Promise<Run> {
+  if (paused && trigger !== 'manual') throw new Error('The factory is paused.');
+  if (PREVIEW) throw new Error('This is the design preview: it never runs the AI.');
+  const busyMsg = () => `Already running: ${current!.run.kind === 'claude' ? AGENTS[current!.run.agent ?? 'claude'].short : `render of ${current!.run.reel}`}. Wait or press Stop.`;
+  if (current) throw new Error(busyMsg());
+  const id = agentId(), def = AGENTS[id];
+  await checkReady(id);
   // checked again after the login check's await: another start (or the render worker) may have begun meanwhile;
   // from here to `current = …` everything is synchronous, so two runs can no longer start at once
-  if (current) throw new Error(`Already running: ${current.run.kind === 'claude' ? 'Claude' : `render of ${current.run.reel}`}. Wait or press Stop.`);
-  const prompt = fs.readFileSync(F('prompts', 'factory-run.md'), 'utf8');
-  const { allowed, denied } = toolRules();
-  const model = settings().engine?.model;
-  const run = newRun('claude', trigger);
-  const args = [bin, '-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits',
-    '--allowedTools', ...allowed, '--disallowedTools', ...denied, ...(model ? ['--model', model] : []),
-    '--effort', settings().engine?.effort ?? 'high']; // think harder about editing decisions (low … max)
-  const env = { ...process.env };
-  delete env.ANTHROPIC_API_KEY; // plan mode never falls back to an API key
-  if (apiKey) env.ANTHROPIC_API_KEY = apiKey; // API-key mode: Claude Code bills this key
+  if (current) throw new Error(busyMsg());
+  const prompt = adapterNote(id) + fs.readFileSync(F('prompts', 'factory-run.md'), 'utf8');
+  const env: Record<string, string | undefined> = { ...process.env };
+  for (const a of AGENT_IDS) for (const k of AGENTS[a].keyEnv) delete env[k]; // a login never falls back to a key by accident
   env.REEL_FACTORY_ENGINE = 'dashboard'; // tells run.mjs plan that this run comes from the dashboard
+  let spec: { argv: string[]; stdin?: string; how: string; model?: string };
+  let keyUsed = false;
+  if (id === 'claude') {
+    const useKey = settings().engine?.auth === 'api-key';
+    const apiKey = useKey ? envValue('ANTHROPIC_API_KEY') : undefined;
+    if (apiKey) { env.ANTHROPIC_API_KEY = apiKey; keyUsed = true; } // API-key mode: Claude Code bills this key
+    const { allowed, denied } = toolRules();
+    const model = settings().engine?.model, effort = settings().engine?.effort ?? 'high'; // think harder about editing decisions (low … max)
+    spec = { argv: [claudeBin()!, '-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits',
+      '--allowedTools', ...allowed, '--disallowedTools', ...denied, ...(model ? ['--model', model] : []), '--effort', effort],
+      stdin: prompt, how: `${apiKey ? 'Claude API key' : 'Claude plan login'} · effort ${effort}`, model };
+  } else {
+    const cfg = agentCfg(id), key = cfg.auth === 'api-key' ? agentKey(id) : null;
+    if (key) { env[key.name] = key.value; keyUsed = true; }
+    const bin = resolveBin(id, cfg.bin)!;
+    spec = runSpec(id, { bin, prompt, model: cfg.model || undefined, key, root: ROOT, env, access: cfg.access === 'full' ? 'full' : 'sandbox' });
+    spec.how = `${key ? `API key ${key.name}` : 'account login'}${spec.how ? ` · ${spec.how}` : ''}`;
+  }
+  const run = newRun('claude', trigger); run.agent = id;
   // the exact prompt and settings, kept with the run (dashboard → Usage & logs → Prompts)
-  const effort = settings().engine?.effort ?? 'high';
-  fs.writeFileSync(path.join(DIR, `${run.id}.prompt.md`), `<!-- Claude Code · ${run.trigger} · ${apiKey ? 'Claude API key' : 'Claude plan login'} · effort ${effort}${model ? ` · model ${model}` : ''} · ${nowIso()} -->\n${prompt}`);
-  const proc = Bun.spawn(args, { cwd: ROOT, stdin: new Blob([prompt]), stdout: 'pipe', stderr: 'pipe', env });
+  fs.writeFileSync(path.join(DIR, `${run.id}.prompt.md`), `<!-- ${def.label} · ${run.trigger} · ${spec.how}${spec.model ? ` · model ${spec.model}` : ''} · ${nowIso()} -->\n${prompt}`);
+  const proc = Bun.spawn(spec.argv, { cwd: ROOT, stdin: spec.stdin !== undefined ? new Blob([spec.stdin]) : 'ignore', stdout: 'pipe', stderr: 'pipe', env });
   run.pid = proc.pid; save(run);
   current = { run, proc };
-  push(run, { kind: 'info', text: `Claude Code started (${trigger === 'schedule' ? 'scheduled run' : trigger === 'retry' ? 'retry after the usage limit' : 'Run now'}).` });
+  push(run, { kind: 'info', text: `${def.label} started (${trigger === 'schedule' ? 'scheduled run' : trigger === 'retry' ? 'retry after the usage limit' : trigger === 'manual' ? 'Run now' : trigger}).` });
   startWatchdog(run, settings().engine?.maxClaudeMinutes ?? 90);
   const reportFile = F('runs', 'reports', `${new Date().toLocaleDateString('en-CA')}.md`);
   const reportBefore = fs.existsSync(reportFile) ? fs.statSync(reportFile).size : 0;
-  let tools = 0, err = '', seen = '';
-  (async () => {
+  const facts: RunFacts & { tools: number; seen: string } = { tools: 0, seen: '' };
+  let err = '';
+  const handle = (line: string) => {
+    line = line.trim(); if (!line) return;
+    for (const ev of parseLine(id, line, facts)) { push(run, ev); if (ev.kind === 'text' || ev.kind === 'error') facts.seen += ` ${ev.text}`; }
+  };
+  const reading = (async () => {
     const dec = new TextDecoder(); let buf = '';
     for await (const chunk of proc.stdout as any) {
       buf += dec.decode(chunk, { stream: true });
       let i;
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
-        if (!line) continue;
-        let ev: any; try { ev = JSON.parse(line); } catch { continue; }
-        if (ev.type === 'system' && ev.subtype === 'init') push(run, { kind: 'info', text: `Model ${ev.model ?? '?'} · working in ${path.basename(ev.cwd ?? ROOT)}` });
-        else if (ev.type === 'assistant') for (const c of ev.message?.content ?? []) {
-          if (c.type === 'text' && c.text?.trim()) { push(run, { kind: 'text', text: c.text.trim() }); seen += ` ${c.text}`; }
-          else if (c.type === 'tool_use') { tools++; push(run, { kind: 'tool', text: describeTool(c.name, c.input) }); }
-        }
-        else if (ev.type === 'user') for (const c of ev.message?.content ?? []) {
-          if (c.type === 'tool_result' && c.is_error) push(run, { kind: 'warn', text: (Array.isArray(c.content) ? c.content.map((x: any) => x.text ?? '').join(' ') : String(c.content ?? '')).slice(0, 400) });
-        }
-        else if (ev.type === 'result') {
-          run.summary = String(ev.result ?? '').trim().split('\n').filter(Boolean).pop()?.slice(0, 400); seen += ` ${ev.result ?? ''}`;
-          run.turns = ev.num_turns; run.durationMs = ev.duration_ms;
-          const u = ev.usage ?? {};
-          (run as any).tokens = { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 };
-          (run as any).costUsd = typeof ev.total_cost_usd === 'number' ? +ev.total_cost_usd.toFixed(4) : undefined;
-          (run as any).model = ev.modelUsage ? Object.keys(ev.modelUsage).join(', ') : undefined;
-          if (ev.is_error || ev.subtype !== 'success') run.error = `Claude stopped: ${ev.subtype ?? 'error'}`;
-          push(run, { kind: ev.is_error ? 'error' : 'done', text: run.error ?? run.summary ?? 'Finished.' });
-        }
-      }
+      while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); handle(line); }
     }
+    handle(buf);
   })();
   (async () => { err = await new Response(proc.stderr).text(); })();
-  proc.exited.then((code) => {
-    run.tools = tools; run.endedAt = nowIso();
+  proc.exited.then(async (code) => {
+    await Promise.race([reading, Bun.sleep(3000)]); // the last stdout lines reach the parser first
+    for (const ev of flushFeed(id, facts)) { push(run, ev); facts.seen += ` ${ev.text}`; }
+    Object.assign(run, { tools: facts.tools, endedAt: nowIso(), summary: facts.summary, turns: facts.turns, durationMs: facts.durationMs ?? (Date.now() - Date.parse(run.startedAt)) });
+    Object.assign(run as any, { tokens: facts.tokens, costUsd: facts.costUsd, model: facts.model });
+    if (facts.error && !run.error) run.error = facts.error;
     if (run.status === 'running') run.status = code === 0 && !run.error ? 'done' : 'failed';
-    if (code !== 0 && !run.error) run.error = (err.trim().split('\n').pop() || `Claude Code exited with code ${code}`).slice(0, 400);
+    if (code !== 0 && !run.error) run.error = (redact(err).trim().split('\n').filter(Boolean).pop() || `${def.label} exited with code ${code}`).slice(0, 400);
     if (run.status === 'failed') push(run, { kind: 'error', text: run.error ?? 'Failed.' });
+    if (run.status === 'done' && !facts.finished) push(run, { kind: 'done', text: run.summary ?? 'Finished.' });
     if (watchdog) { clearTimeout(watchdog); watchdog = null; }
-    // the owner always gets a report line, also when Claude couldn't write one
+    // the owner always gets a report line, also when the AI couldn't write one
     if (run.status === 'failed' || run.status === 'stopped') {
-      if (LIMIT_RE.test(`${seen} ${err} ${run.error ?? ''}`)) {
-        // Claude says when the limit resets ("resets 3:20pm"): try again 5 minutes after that, else in an hour
-        const m = `${seen} ${err} ${run.summary ?? ''}`.match(/resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i);
+      if (LIMIT_RE.test(`${facts.seen} ${err} ${run.error ?? ''}`)) {
+        // the AI may say when the limit resets ("resets 3:20pm", Codex: "Try again at 3:20 PM"): try again 5 minutes after that, else in an hour
+        const m = `${facts.seen} ${err} ${run.summary ?? ''}`.match(/(?:resets?|try again)\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i);
         let wait = 60;
         if (m) {
-          const d = new Date(); let h = Number(m[1]) % 12 + (m[3]!.toLowerCase() === 'pm' ? 12 : 0);
+          const d = new Date(); const h = Number(m[1]) % 12 + (m[3]!.toLowerCase() === 'pm' ? 12 : 0);
           d.setHours(h, Number(m[2] ?? 0) + 5, 0, 0); if (+d < Date.now()) d.setDate(d.getDate() + 1);
           wait = Math.max(5, Math.round((+d - Date.now()) / 60e3));
         }
         const at = scheduleRetry(wait);
-        run.error = `Claude's plan usage limit was reached.${at ? ` Trying again at ${hhmm(at)}.` : ' No more retries today.'}`;
-        report(`Claude couldn't work: your Claude plan's usage limit was reached. ${at ? `The dashboard tries again at ${hhmm(at)}.` : 'It tries again at the next scheduled run.'} Nothing is lost: the work waits.`);
-      } else report(`The Claude run ${run.status === 'stopped' ? 'was stopped' : 'failed'}: ${run.error ?? 'unknown error'}. It is tried again at the next scheduled run. Details: dashboard → Claude engine → Runs.`);
+        run.error = `${def.short}'s usage limit was reached.${at ? ` Trying again at ${hhmm(at)}.` : ' No more retries today.'}`;
+        report(`${def.short} couldn't work: the usage limit of your ${keyUsed ? 'API key' : 'plan'} was reached. ${at ? `The dashboard tries again at ${hhmm(at)}.` : 'It tries again at the next scheduled run.'} Nothing is lost: the work waits.`);
+      } else report(`The ${def.short} run ${run.status === 'stopped' ? 'was stopped' : 'failed'}: ${run.error ?? 'unknown error'}. It is tried again at the next scheduled run. Details: dashboard → AI engine → Runs.`);
     } else if (!(fs.existsSync(reportFile) && fs.statSync(reportFile).size > reportBefore)) {
-      report(`Claude finished but wrote no report. Its last words: ${run.summary ?? '(none)'}`);
+      report(`${def.short} finished but wrote no report. Its last words: ${run.summary ?? '(none)'}`);
     }
-    logUsage({ service: 'claude', kind: 'run', id: run.id, trigger: run.trigger, ok: run.status === 'done', status: run.status, turns: run.turns ?? 0, tools,
-      durationSec: run.durationMs ? Math.round(run.durationMs / 1000) : undefined, tokens: (run as any).tokens, costUsd: (run as any).costUsd, auth: apiKey ? 'api-key' : 'plan', ...(run.error ? { error: run.error } : {}) });
-    save(run); current = null; statusCache = null;
+    logUsage({ service: 'claude', agent: id, kind: 'run', id: run.id, trigger: run.trigger, ok: run.status === 'done', status: run.status, turns: run.turns ?? 0, tools: facts.tools,
+      durationSec: run.durationMs ? Math.round(run.durationMs / 1000) : undefined, tokens: (run as any).tokens, costUsd: (run as any).costUsd, auth: keyUsed ? 'api-key' : 'plan', ...(run.error ? { error: run.error } : {}) });
+    save(run); current = null; statusCache = null; agentCache.delete(id);
     setTimeout(tick, 2000); // a render may now be waiting
   });
   return run;
 }
+/** Older name, kept for callers. */
+export const startClaude = startAgent;
 
 export function startRender(reel: string, trigger = 'worker'): Run {
   if (PREVIEW) throw new Error('This is the design preview: it never renders.');
@@ -589,7 +762,7 @@ if (!PREVIEW) Bun.spawn(['node', 'factory/run.mjs', 'recover'], { cwd: ROOT, std
 // ------------------------------------------------------------------ for the API
 export function engineState() {
   const a = settings().automation ?? {};
-  const history = fs.readdirSync(DIR).filter((f) => f.endsWith('.json') && !['scheduler.json', 'heartbeat.json'].includes(f)).sort().reverse().slice(0, 25).map((f) => readJson<Run>(path.join(DIR, f), null as any)).filter(Boolean);
+  const history = fs.readdirSync(DIR).filter((f) => f.endsWith('.json') && !NOT_RUNS.includes(f)).sort().reverse().slice(0, 25).map((f) => readJson<Run>(path.join(DIR, f), null as any)).filter(Boolean);
   const queued = fs.readdirSync(F('reels')).filter((d) => !d.startsWith('_') && readJson<any>(F('reels', d, 'meta.json'), {}).status === 'render-queued');
   return {
     current: current?.run ?? null,
@@ -597,6 +770,7 @@ export function engineState() {
     nextRun: a.runner === 'dashboard' && a.enabled ? nextSlot()?.toISOString() ?? null : null,
     renderQueue: queued, factoryBusy: factoryBusy(), history,
     keepAwake: keepAwakeOn(), retryAt: readJson<any>(schedFile, {}).retryAt ?? null, paused,
+    agent: agentId(), agentLogin: agentLogin, install,
   };
 }
 export function feed(id: string, since = 0) {

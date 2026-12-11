@@ -314,6 +314,11 @@ a.btn { text-decoration: none; color: var(--text); }
 .run-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; text-align: left; font: inherit; color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 12px; padding: 8px 10px; cursor: pointer; transition: background 0.3s ease, border-color 0.3s ease; }
 .run-row:hover { background: rgba(255, 255, 255, 0.05); }
 .run-row.on { background: rgba(196, 160, 104, 0.1); border-color: rgba(196, 160, 104, 0.3); }
+.agent-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.agent-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; font: inherit; color: var(--text); background: rgba(0, 0, 0, 0.2); border: 1px solid var(--line); border-radius: 14px; padding: 12px; cursor: pointer; transition: background 0.3s ease, border-color 0.3s ease; }
+.agent-tile:hover:not(:disabled) { background: rgba(255, 255, 255, 0.05); }
+.agent-tile:disabled { cursor: default; }
+.agent-tile.on { background: rgba(196, 160, 104, 0.1); border-color: rgba(196, 160, 104, 0.45); }
 .copy-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 12px; background: rgba(0, 0, 0, 0.3); border: 1px solid var(--line); }
 .pulse { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.6); animation: pulse 1.6s infinite; margin-right: 4px; }
 @keyframes pulse { 70% { box-shadow: 0 0 0 10px rgba(52, 211, 153, 0); } 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); } }
@@ -459,6 +464,9 @@ a { color: var(--accent-2); }
 .run-row { color: var(--text); }
 .run-row:hover { background: rgba(255, 255, 255, 0.7); }
 .run-row.on { background: rgba(168, 129, 63, 0.1); border-color: rgba(168, 129, 63, 0.35); }
+.agent-tile { background: rgba(255, 255, 255, 0.5); }
+.agent-tile:hover:not(:disabled) { background: rgba(255, 255, 255, 0.8); }
+.agent-tile.on { background: rgba(168, 129, 63, 0.1); border-color: rgba(168, 129, 63, 0.45); }
 .feed-row:hover { background: rgba(40, 44, 50, 0.04); }
 .feed-row.error { background: rgba(179, 71, 59, 0.07); }
 .feed-row.done { background: rgba(47, 138, 92, 0.07); }

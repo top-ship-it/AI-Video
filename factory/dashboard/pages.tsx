@@ -35,7 +35,7 @@ export function Overview({ go }: { go: Go }) {
     setBusy(true);
     try {
       await api('/queue', { body: {} });
-      try { await api('/engine/run', { body: {} }); toast('Claude started making the reel. Follow it on the Claude engine page.'); }
+      try { await api('/engine/run', { body: {} }); toast('Claude started making the reel. Follow it on the AI engine page.'); }
       catch { toast('Added to the queue. It is made on the next scheduled run (log in to Claude Code to start it right away).'); }
       reload();
     } catch (e) { toast((e as Error).message, 'err'); }
@@ -601,7 +601,7 @@ export function Automation() {
       <div className={`note ${s.automation.enabled ? '' : 'warn'}`} style={{ marginBottom: 18, lineHeight: 1.6 }}>
         {s.automation.enabled ? <><b>Automation is ON.</b> </> : <><b>Automation is paused.</b> Turn it on below and press Save. </>}
         {s.automation.runner === 'dashboard'
-          ? <>The <b>dashboard</b> runs the factory every day at <b>{s.automation.runTime}</b> (main run: finishes waiting reels and writes the next reel's script on its day) and 12 hours later (picks up voices and change requests). The dashboard must be running. Change who runs it on the <a href="#/engine">Claude engine</a> page.</>
+          ? <>The <b>dashboard</b> runs the factory every day at <b>{s.automation.runTime}</b> (main run: finishes waiting reels and writes the next reel's script on its day) and 12 hours later (picks up voices and change requests). The dashboard must be running. Change who runs it on the <a href="#/engine">AI engine</a> page.</>
           : <>The <b>Claude desktop app</b> runs the factory every day at <b>{s.automation.runTime}</b> (main run: finishes waiting reels and writes the next reel's script on its day) and 12 hours later (picks up voices and change requests you sent during the day). Your laptop must be on and the Claude desktop app open; a missed run happens when the app is next opened. Changing the run time? Tell Claude so it can move the app's schedule too.</>}
       </div>
       <Reports />
@@ -673,7 +673,7 @@ export function Automation() {
         </div>
         <div className="card">
           <h3><I.refresh /> Reel steps history <small>per reel</small></h3>
-          <p className="dim" style={{ margin: '0 0 10px', fontSize: 12.5 }}>Each time a reel moved through its steps. Claude's own runs (with live activity) are on the <a href="#/engine">Claude engine</a> page.</p>
+          <p className="dim" style={{ margin: '0 0 10px', fontSize: 12.5 }}>Each time a reel moved through its steps. Claude's own runs (with live activity) are on the <a href="#/engine">AI engine</a> page.</p>
           {runs?.length ? <div className="stack">{runs.slice(0, 12).map((r) => <div key={r.file} className="row between"><span>{r.reel ?? r.file} <span className="dim" style={{ fontSize: 12 }}>{fmtDate(r.startedAt)}</span></span><Status s={r.status} /></div>)}</div> : <p className="muted" style={{ margin: 0 }}>No runs yet.</p>}
         </div>
       </div>

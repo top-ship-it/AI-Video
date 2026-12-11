@@ -54,7 +54,7 @@ function Summary() {
             <tbody>{data.recent.map((u: any, i: number) => (
               <tr key={i}>
                 <td className="muted" style={{ whiteSpace: 'nowrap' }}>{fmtDate(u.at)}{u.recovered ? <span className="dim"> (from logs)</span> : ''}</td>
-                <td><span className={`chip ${u.service === 'claude' ? 'acc' : 'info'}`}>{u.service === 'claude' ? 'Claude' : 'ElevenLabs'}</span></td>
+                <td><span className={`chip ${u.service === 'claude' ? 'acc' : 'info'}`}>{u.service === 'claude' ? ({ claude: 'Claude', codex: 'Codex', gemini: 'Gemini', opencode: 'OpenCode', copilot: 'Copilot' } as Record<string, string>)[u.agent ?? 'claude'] ?? 'AI' : 'ElevenLabs'}</span></td>
                 <td>{u.kind === 'run' ? `Factory run${u.trigger ? ` (${u.trigger === 'schedule' ? 'scheduled' : u.trigger})` : ''}` : u.kind === 'voice' ? 'Voice' : u.kind === 'word-timing' ? 'Word timing' : u.kind === 'voice-list' ? 'Voice list (free)' : u.kind === 'voice-lookup' ? 'Voice lookup (free)' : u.kind === 'image' ? `AI image${u.service === 'gemini' ? ' (Gemini)' : ''}` : 'Credit check'}{u.reel ? <span className="dim"> · {u.reel}</span> : ''}</td>
                 <td className="mono" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{u.chars ? `${num(u.chars)} chars` : u.turns ? `${u.turns} turns${u.durationSec ? ` · ${dur(u.durationSec)}` : ''}` : ''}</td>
                 <td>{u.ok === false ? <span className="chip bad" title={u.error}>Failed</span> : <span className="chip ok">OK</span>}{u.error && <div className="dim" style={{ fontSize: 12, marginTop: 4, maxWidth: 360 }}>{u.error}</div>}</td>

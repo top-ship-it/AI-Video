@@ -13,7 +13,8 @@ import { logsApi } from './logs';
 import { musicUse, musicFamily } from '../../scripts/variety.mjs';
 import { omniCost, OMNI_DEFAULTS } from '../omni.mjs';
 import { dbStatus, startDbSync, syncDb } from './db';
-import { cancelLogin, claudeStatus, engineState, feed, loginState, logout, pauseFactory, resumeFactory, startClaude, startLogin, startRender, stopRun, submitLoginCode } from './engine';
+import { agentId, agentKeyName, agentLogout, agentStatus, allAgentStatus, cancelAgentLogin, cancelLogin, claudeStatus, engineState, feed, installAgent, loginState, logout, pauseFactory, resumeFactory, startAgentLogin, startClaude, startLogin, startRender, stopRun, submitLoginCode } from './engine';
+import { AGENTS, AGENT_IDS, type AgentId } from './agents';
 
 const ROOT = path.resolve(import.meta.dir, '..', '..'); // D:\AI Video
 const F = (...p: string[]) => path.join(ROOT, 'factory', ...p);
@@ -78,6 +79,17 @@ function checkSettings(s: any): string | null {
   if (L.corner !== undefined && !['top-right', 'top-left'].includes(L.corner)) return 'Logo corner must be top right or top left.';
   if (s.engine?.auth !== undefined && !['plan', 'api-key'].includes(s.engine.auth)) return 'Claude must run on your plan login or on an API key.';
   if (s.engine?.auth === 'api-key' && !getEnv('ANTHROPIC_API_KEY')) return 'Add your Claude API key on the API keys page first.';
+  const ag = s.engine?.agent ?? 'claude';
+  if (!AGENT_IDS.includes(ag)) return 'Unknown AI.';
+  if (ag !== 'claude' && a.runner === 'claude-app') return `The Claude desktop app can only run Claude. Choose "This dashboard" to run the schedule with ${AGENTS[ag as AgentId].short}.`;
+  for (const [id, c] of Object.entries<any>(s.engine?.agents ?? {})) {
+    if (!AGENT_IDS.includes(id as AgentId) || id === 'claude') return 'Unknown AI in the engine settings.';
+    if (c?.auth !== undefined && !['account', 'api-key'].includes(c.auth)) return 'An AI must run on your account or on an API key.';
+    if (c?.auth === 'api-key' && !AGENTS[id as AgentId].keyEnv.some((k) => getEnv(k))) return `Add ${AGENTS[id as AgentId].keyEnv[0]} on the API keys page first.`;
+    if (c?.model !== undefined && (typeof c.model !== 'string' || !/^[A-Za-z0-9._:/@-]{0,120}$/.test(c.model))) return 'A model name may use letters, digits and . _ : / @ - only.';
+    if (c?.bin !== undefined && typeof c.bin !== 'string') return 'The program path must be text.';
+    if (c?.access !== undefined && !['sandbox', 'full'].includes(c.access)) return 'Access must be sandbox or full.';
+  }
   const sto = s.storage ?? {};
   if (sto.keepMasterDays !== undefined && !num(sto.keepMasterDays, 1, 3650)) return 'Keep masters for 1 day or more.';
   if (sto.minFreeGB !== undefined && !num(sto.minFreeGB, 1, 500)) return 'Minimum free space must be 1 to 500 GB.';
@@ -176,7 +188,12 @@ const KNOWN: Record<string, { label: string; help: string; testable?: boolean }>
   ELEVENLABS_VOICE_ID: { label: 'ElevenLabs voice ID', help: 'Voice used when voice mode is "API". Raju = 8re6K5bW5keUyIP58qVH.' },
   ELEVENLABS_MODEL_ID: { label: 'ElevenLabs model', help: 'eleven_v3 understands tags like [excited].' },
   ELEVENLABS_OUTPUT_FORMAT: { label: 'ElevenLabs output format', help: 'mp3_44100_128 works on every plan.' },
-  ANTHROPIC_API_KEY: { label: 'Claude API key (Anthropic)', help: 'console.anthropic.com → API keys. Pay per use. Only used if you choose "Claude API key" on the Claude engine page.', testable: true },
+  ANTHROPIC_API_KEY: { label: 'Claude API key (Anthropic)', help: 'console.anthropic.com → API keys. Pay per use. Only used if you choose "Claude API key" on the AI engine page (or an Anthropic model in OpenCode).', testable: true },
+  OPENAI_API_KEY: { label: 'OpenAI API key (Codex)', help: 'platform.openai.com → API keys. Pay per use. Only used if you choose "API key" for ChatGPT (Codex) or an OpenAI model in OpenCode, on the AI engine page.' },
+  OPENROUTER_API_KEY: { label: 'OpenRouter API key (OpenCode)', help: 'openrouter.ai → Keys. One key for hundreds of models (DeepSeek, Qwen, Llama, GPT, Claude…). Used by OpenCode in API-key mode.' },
+  GROQ_API_KEY: { label: 'Groq API key (OpenCode)', help: 'console.groq.com → API keys. Used by OpenCode in API-key mode.' },
+  DEEPSEEK_API_KEY: { label: 'DeepSeek API key (OpenCode)', help: 'platform.deepseek.com → API keys. Used by OpenCode in API-key mode.' },
+  COPILOT_GITHUB_TOKEN: { label: 'GitHub token for Copilot', help: 'github.com → Settings → Developer settings → Fine-grained token with the "Copilot Requests" permission. Used if you choose "API key" for GitHub Copilot on the AI engine page.' },
   INSTAGRAM_ACCESS_TOKEN: { label: 'Instagram access token', help: 'From Meta for Developers (Instagram API). Lets the factory check your account (and post, later). Never your Instagram password.', testable: true },
   INSTAGRAM_BUSINESS_ID: { label: 'Instagram account ID', help: 'The numeric ID of your Instagram professional (Business / Creator) account.' },
   DATABASE_URL: { label: 'Database address (PostgreSQL, optional)', help: 'Leave empty to keep the activity database in a file on this laptop (factory/data/factory.db). For a VPS: postgres://user:password@host:5432/reelfactory?sslmode=require. See factory/DATABASE.md.' },
@@ -478,10 +495,15 @@ async function api(req: Request, url: URL): Promise<Response> {
     // the page sends only what changed; merge it into the file so two pages never undo each other
     const b = await body(); if (!isObj(b)) return bad('settings must be an object');
     const next = deepMerge(readJson(F('settings.json'), {}), b);
+    // choosing another AI moves the schedule to the dashboard (the Claude app can only run Claude)
+    if (b.engine?.agent && b.engine.agent !== 'claude' && next.automation?.runner === 'claude-app') next.automation.runner = 'dashboard';
     const problem = checkSettings(next); if (problem) return bad(problem);
-    if (b.automation?.runner === 'dashboard') {
-      const st = await claudeStatus(true);
-      if (!st.loggedIn) return bad('Log in to Claude Code first (Claude engine page). Until then the Claude app runs the schedule.');
+    if (next.automation?.runner === 'dashboard' && (b.automation?.runner === 'dashboard' || b.engine?.agent)) {
+      const id = (next.engine?.agent ?? 'claude') as AgentId;
+      if (AGENT_IDS.includes(id) && b.automation?.runner === 'dashboard') {
+        const st = await agentStatus(id, true);
+        if (!st.ready) return bad(`Sign in to ${AGENTS[id].short} first (AI engine page).${id === 'claude' ? ' Until then the Claude app runs the schedule.' : ''}`);
+      }
     }
     writeJson(F('settings.json'), next); return json(next);
   }
@@ -764,7 +786,18 @@ async function api(req: Request, url: URL): Promise<Response> {
     return json(await testKey(mm[1]!));
   }
   // engine: Claude Code on the owner's own login + renders + built-in scheduler (engine.ts)
-  if (p === '/engine' && m === 'GET') return json({ ...engineState(), claude: await claudeStatus(url.searchParams.has('refresh')), login: loginState(), auth: readJson<any>(F('settings.json'), {}).engine?.auth ?? 'plan', hasApiKey: !!getEnv('ANTHROPIC_API_KEY') });
+  if (p === '/engine' && m === 'GET') {
+    const refresh = url.searchParams.has('refresh'), eng = readJson<any>(F('settings.json'), {}).engine ?? {};
+    const claude = await claudeStatus(refresh);
+    if (refresh || agentId() !== 'claude') await agentStatus(agentId(), refresh); // the chosen AI is always fresh
+    const st = allAgentStatus();
+    const agents = AGENT_IDS.map((id) => ({ ...AGENTS[id], status: st[id], hasKey: AGENTS[id].keyEnv.some((k) => getEnv(k)), usedKey: agentKeyName(id),
+      settings: id === 'claude' ? { auth: eng.auth === 'api-key' ? 'api-key' : 'account', model: eng.model } : { auth: 'account', ...(eng.agents?.[id] ?? {}) } }));
+    return json({ ...engineState(), claude, agents, login: loginState(), auth: eng.auth ?? 'plan', hasApiKey: !!getEnv('ANTHROPIC_API_KEY') });
+  }
+  if (p === '/engine/agent-login' && m === 'POST') { const b = await body(); if (!AGENT_IDS.includes(b.agent)) return bad('unknown AI'); try { return json(await startAgentLogin(b.agent)); } catch (e) { return bad((e as Error).message, 409); } }
+  if (p === '/engine/agent-logout' && m === 'POST') { const b = await body(); if (!AGENT_IDS.includes(b.agent)) return bad('unknown AI'); try { return json(await agentLogout(b.agent)); } catch (e) { return bad((e as Error).message, 409); } }
+  if (p === '/engine/install' && m === 'POST') { const b = await body(); if (!AGENT_IDS.includes(b.agent)) return bad('unknown AI'); if (process.env.REEL_DASHBOARD_PREVIEW) return bad('The design preview does not install anything.', 409); try { return json(installAgent(b.agent)); } catch (e) { return bad((e as Error).message, 409); } }
   if (p === '/engine/run' && m === 'POST') { try { return json(await startClaude('manual')); } catch (e) { return bad((e as Error).message, 409); } }
   if (p === '/engine/render' && m === 'POST') { const b = await body(); try { return json(startRender(String(b.reel ?? ''), 'manual')); } catch (e) { return bad((e as Error).message, 409); } }
   if (p === '/engine/pause' && m === 'POST') return json(pauseFactory());
@@ -772,7 +805,7 @@ async function api(req: Request, url: URL): Promise<Response> {
   if (p === '/engine/stop' && m === 'POST') { try { return json(stopRun()); } catch (e) { return bad((e as Error).message, 409); } }
   if (p === '/engine/login' && m === 'POST') { try { return json(await startLogin()); } catch (e) { return bad((e as Error).message, 409); } }
   if (p === '/engine/login/code' && m === 'POST') { const b = await body(); try { return json(submitLoginCode(b.code)); } catch (e) { return bad((e as Error).message, 400); } }
-  if (p === '/engine/login/cancel' && m === 'POST') return json(cancelLogin());
+  if (p === '/engine/login/cancel' && m === 'POST') { cancelAgentLogin(); return json(cancelLogin()); }
   if (p === '/engine/logout' && m === 'POST') { try { return json(await logout()); } catch (e) { return bad((e as Error).message, 409); } }
   if (p === '/engine/feed' && m === 'GET') { const f = feed(url.searchParams.get('id') ?? '', Number(url.searchParams.get('since') ?? 0)); return f ? json(f) : bad('bad run id'); }
   // disk: free space, what the factory may clean up, other big folders (node factory/run.mjs cleanup)

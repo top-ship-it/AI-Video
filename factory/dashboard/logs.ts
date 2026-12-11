@@ -1,6 +1,7 @@
 // "Usage & logs": every call to ElevenLabs and Claude, every prompt that was sent, and every job with when / why it failed.
 // Sources: factory/runs/usage.jsonl (calls, from 27 Nov 2026), runs/engine/* (Claude runs + renders), runs/*.json
 // (reel steps), reels/*/ (voice requests, briefs, run.log), styles/*/meta.json. Older calls are recovered from the logs.
+import { AGENTS, type AgentId } from './agents';
 import path from 'node:path';
 import fs from 'node:fs';
 
@@ -33,7 +34,7 @@ export function explain(err?: string): string {
   return R.find(([re]) => re.test(e))?.[1] ?? (e ? 'See the error text.' : '');
 }
 
-type Usage = { at: string; service: 'elevenlabs' | 'claude'; kind: string; reel?: string; chars?: number; ok?: boolean; error?: string; turns?: number; tokens?: any; costUsd?: number; durationSec?: number; recovered?: boolean; id?: string; trigger?: string };
+type Usage = { at: string; agent?: string; service: 'elevenlabs' | 'claude'; kind: string; reel?: string; chars?: number; ok?: boolean; error?: string; turns?: number; tokens?: any; costUsd?: number; durationSec?: number; recovered?: boolean; id?: string; trigger?: string };
 /** All calls: the usage log, plus older ones recovered from reel logs and Claude run files. */
 export function usage(): Usage[] {
   const log: Usage[] = fs.existsSync(F('runs', 'usage.jsonl')) ? fs.readFileSync(F('runs', 'usage.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) : [];
@@ -43,7 +44,7 @@ export function usage(): Usage[] {
   for (const f of ls(F('runs', 'engine')).filter((x) => /-claude\.json$/.test(x))) {
     const r = readJson<any>(F('runs', 'engine', f), null);
     if (!r || r.startedAt >= since) continue;
-    out.push({ at: r.startedAt, service: 'claude', kind: 'run', id: r.id, trigger: r.trigger, ok: r.status === 'done', turns: r.turns ?? 0, durationSec: r.durationMs ? Math.round(r.durationMs / 1000) : undefined, error: r.error, recovered: true });
+    out.push({ at: r.startedAt, service: 'claude', agent: r.agent ?? 'claude', kind: 'run', id: r.id, trigger: r.trigger, ok: r.status === 'done', turns: r.turns ?? 0, durationSec: r.durationMs ? Math.round(r.durationMs / 1000) : undefined, error: r.error, recovered: true });
   }
   // ElevenLabs voices / word timings before the usage log started (from each reel's run.log)
   for (const id of reelIds()) {
@@ -97,7 +98,7 @@ export function prompts(): Prompt[] {
   }
   for (const f of ls(F('runs', 'engine')).filter((x) => x.endsWith('.prompt.md'))) {
     const id = f.replace('.prompt.md', ''), r = readJson<any>(F('runs', 'engine', `${id}.json`), {});
-    out.push({ id: `run:${id}`, to: 'Claude', kind: `Factory run (${r.trigger === 'schedule' ? 'scheduled' : r.trigger === 'retry' ? 'retry' : 'Run now'})`, at: r.startedAt ?? '', chars: fs.statSync(F('runs', 'engine', f)).size, title: r.summary ?? id });
+    out.push({ id: `run:${id}`, to: AGENTS[(r.agent ?? 'claude') as AgentId]?.short ?? 'Claude', kind: `Factory run (${r.trigger === 'schedule' ? 'scheduled' : r.trigger === 'retry' ? 'retry' : 'Run now'})`, at: r.startedAt ?? '', chars: fs.statSync(F('runs', 'engine', f)).size, title: r.summary ?? id });
   }
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
@@ -119,7 +120,7 @@ export function jobs(): Job[] {
   const dur = (a?: string, b?: string) => (a && b ? Math.round((Date.parse(b) - Date.parse(a)) / 1000) : undefined);
   for (const f of ls(F('runs', 'engine')).filter((x) => /^\d{8}-\d{6}-(claude|render)\.json$/.test(x))) {
     const r = readJson<any>(F('runs', 'engine', f), null); if (!r) continue;
-    out.push({ id: r.id ?? f.replace('.json', ''), reel: r.reel, endedAt: r.endedAt, at: r.startedAt, kind: r.kind === 'claude' ? 'Claude run' : 'Final render', what: r.kind === 'claude' ? `${r.trigger === 'schedule' ? 'Scheduled' : r.trigger === 'retry' ? 'Retry' : 'Run now'}${r.turns ? ` · ${r.turns} turns` : ''}` : r.reel,
+    out.push({ id: r.id ?? f.replace('.json', ''), reel: r.reel, endedAt: r.endedAt, at: r.startedAt, kind: r.kind === 'claude' ? `${AGENTS[(r.agent ?? 'claude') as AgentId]?.short ?? 'Claude'} run` : 'Final render', what: r.kind === 'claude' ? `${r.trigger === 'schedule' ? 'Scheduled' : r.trigger === 'retry' ? 'Retry' : 'Run now'}${r.turns ? ` · ${r.turns} turns` : ''}` : r.reel,
       status: r.status, durationSec: dur(r.startedAt, r.endedAt), failedAt: r.status !== 'done' && r.status !== 'running' ? r.endedAt : undefined, error: r.error, cause: r.error ? explain(r.error) : undefined, summary: r.summary });
   }
   for (const f of ls(F('runs')).filter((x) => x.endsWith('.json') && x !== 'state.json' && x !== 'current.json')) {

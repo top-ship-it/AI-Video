@@ -10,16 +10,17 @@ export function ControlBar() {
   const [busy, setBusy] = useState(false);
   if (!data) return null;
   const cur = data.current, paused = data.paused;
+  const who = (data.agents ?? []).find((a: any) => a.id === (cur?.agent ?? data.agent))?.short ?? 'Claude';
   const act = async (fn: () => Promise<any>, ok: string) => { setBusy(true); try { await fn(); toast(ok); } catch (e) { toast((e as Error).message, 'err'); } setBusy(false); reload(); };
-  const state = paused ? (paused.frozen ? `Paused · render of ${paused.reel} frozen` : cur ? 'Pausing after this Claude run' : 'Paused')
-    : cur ? (cur.kind === 'claude' ? 'Running · Claude is working' : `Running · rendering ${cur.reel}`) : data.enabled ? 'Idle · waiting for the next run' : 'Automation off';
+  const state = paused ? (paused.frozen ? `Paused · render of ${paused.reel} frozen` : cur ? `Pausing after this ${who} run` : 'Paused')
+    : cur ? (cur.kind === 'claude' ? `Running · ${who} is working` : `Running · rendering ${cur.reel}`) : data.enabled ? 'Idle · waiting for the next run' : 'Automation off';
   const cls = paused ? 'warn' : cur ? 'ok' : data.enabled ? 'info' : 'bad';
-  const start = () => paused ? act(() => api('/engine/resume', { body: {} }), 'Resumed') : act(() => api('/engine/run', { body: {} }), 'Claude started');
+  const start = () => paused ? act(() => api('/engine/resume', { body: {} }), 'Resumed') : act(() => api('/engine/run', { body: {} }), `${who} started`);
   const pause = async () => {
-    if (cur?.kind === 'claude' && !(await confirm({ title: 'Pause the factory?', text: 'Claude finishes the step it is on (it cannot be frozen mid-conversation). After that nothing new starts until you press Start.', ok: 'Pause' }))) return;
+    if (cur?.kind === 'claude' && !(await confirm({ title: 'Pause the factory?', text: `${who} finishes the step it is on (it cannot be frozen mid-conversation). After that nothing new starts until you press Start.`, ok: 'Pause' }))) return;
     act(() => api('/engine/pause', { body: {} }), cur?.kind === 'render' ? 'Render frozen. Press Start to continue.' : 'Factory paused');
   };
-  const stop = async () => { if (await confirm({ title: 'Stop the current run?', text: cur?.kind === 'render' ? 'The render stops and has to start again from the beginning later. Use Pause to keep its progress.' : 'Claude stops now. Finished work is kept.', ok: 'Stop', danger: true })) act(() => api('/engine/stop', { body: {} }), 'Stopped'); };
+  const stop = async () => { if (await confirm({ title: 'Stop the current run?', text: cur?.kind === 'render' ? 'The render stops and has to start again from the beginning later. Use Pause to keep its progress.' : `${who} stops now. Finished work is kept.`, ok: 'Stop', danger: true })) act(() => api('/engine/stop', { body: {} }), 'Stopped'); };
   return (
     <div className="control-bar">
       <span className={`chip ${cls}`}>{state}</span>
@@ -70,15 +71,17 @@ export function Engine() {
   const toast = useToast(); const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<string | null>(null);
-  if (!data || !settings) return <div className="row" style={{ padding: 40 }}><Spinner /> <span className="muted">Checking Claude Code…</span></div>;
+  if (!data || !settings) return <div className="row" style={{ padding: 40 }}><Spinner /> <span className="muted">Checking the AI engine…</span></div>;
   const c = data.claude ?? {}, cur = data.current;
-  const keyMode = data.auth === 'api-key';
-  const ready = c.installed && (keyMode ? data.hasApiKey : c.loggedIn !== false && !c.usesApiKey);
+  const agentId: string = data.agent ?? 'claude';
+  const agent = (data.agents ?? []).find((a: any) => a.id === agentId) ?? { id: 'claude', short: 'Claude', label: 'Claude Code' };
+  const keyMode = agentId === 'claude' ? data.auth === 'api-key' : agent.settings?.auth === 'api-key';
+  const ready = agentId === 'claude' ? c.installed && (keyMode ? data.hasApiKey : c.loggedIn !== false && !c.usesApiKey) : !!agent.status?.ready;
   const setAuth = async (mode: string) => { try { await api('/settings', { method: 'PUT', body: { engine: { auth: mode } } }); toast(mode === 'api-key' ? 'Claude now runs on your API key' : 'Claude now runs on your Claude plan'); reload(); } catch (e) { toast((e as Error).message, 'err'); } };
   const shown = view ?? cur?.id ?? data.history?.[0]?.id ?? null;
   const shownRun = cur?.id === shown ? cur : data.history?.find((h: any) => h.id === shown);
   const act = async (fn: () => Promise<any>, ok: string) => { setBusy(true); try { await fn(); toast(ok); setView(null); await reload(); } catch (e) { toast((e as Error).message, 'err'); } setBusy(false); };
-  const runNow = () => act(() => api('/engine/run', { body: {} }), 'Claude started');
+  const runNow = () => act(() => api('/engine/run', { body: {} }), `${agent.short} started`);
   const stop = async () => { if (await confirm({ title: 'Stop this run?', text: 'Claude (or the render) stops now. Finished work is kept; the rest runs next time.', ok: 'Stop', danger: true })) act(() => api('/engine/stop', { body: {} }), 'Stopped'); };
   const render = (reel: string) => act(() => api('/engine/render', { body: { reel } }), `Rendering ${reel}`);
   const setRunner = async (runner: string) => {
@@ -86,9 +89,11 @@ export function Engine() {
   };
   return (
     <>
-      <Head title="Claude engine" sub="Claude Code works for you in the background, on your own Claude plan. No API key needed."
+      <Head title="AI engine" sub={`${agent.label} works for you in the background, signed in with your own account or an API key. One AI at a time.`}
         right={<ControlBar />} />
+      <AgentPicker data={data} reload={reload} busy={!!cur} />
       <div className="grid g3">
+        {agentId !== 'claude' ? <AgentCard a={agent} data={data} reload={reload} busy={!!cur} /> :
         <div className="card">
           <h3><I.shield /> Claude Code</h3>
           <div className="seg" style={{ marginBottom: 12 }}>
@@ -113,30 +118,31 @@ export function Engine() {
               {c.loggedIn && <button className="btn sm ghost" disabled={!!cur} onClick={async () => { if (await confirm({ title: 'Log out of Claude?', text: 'The factory stops working until you log in again.', ok: 'Log out', danger: true })) act(() => api('/engine/logout', { body: {} }), 'Logged out'); }}>Log out</button>}
             </div>
           </div>}
-        </div>
+        </div>}
 
         <div className="card">
           <h3><I.clock /> Schedule</h3>
           <div className="stack" style={{ gap: 12 }}>
             <div className="seg">
-              <button className={data.runner !== 'dashboard' ? 'on' : ''} onClick={() => setRunner('claude-app')}>Claude desktop app</button>
-              <button className={data.runner === 'dashboard' ? 'on' : ''} disabled={!c.loggedIn && data.runner !== 'dashboard'} title={c.loggedIn ? '' : 'Log in to Claude Code first'} onClick={() => setRunner('dashboard')}>This dashboard</button>
+              <button className={data.runner !== 'dashboard' ? 'on' : ''} disabled={agentId !== 'claude'} title={agentId !== 'claude' ? 'The Claude desktop app can only run Claude' : ''} onClick={() => setRunner('claude-app')}>Claude desktop app</button>
+              <button className={data.runner === 'dashboard' ? 'on' : ''} disabled={!ready && data.runner !== 'dashboard'} title={ready ? '' : `Sign in to ${agent.short} first`} onClick={() => setRunner('dashboard')}>This dashboard</button>
             </div>
             <p className="muted" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.55 }}>
               {data.runner === 'dashboard'
-                ? <>The dashboard starts Claude at <b>{settings.automation?.runTime}</b> and 12 hours later. It must stay running (on a server it runs all the time).</>
+                ? <>The dashboard starts {agent.short} at <b>{settings.automation?.runTime}</b> and 12 hours later. It must stay running (on a server it runs all the time).</>
                 : <>The scheduled task in the Claude desktop app runs the factory. Choose <b>This dashboard</b> on a server or a client's computer.</>}
             </p>
+            {agentId !== 'claude' && data.runner !== 'dashboard' && <div className="note warn" style={{ fontSize: 12.5 }}>{agent.short} is chosen, but the Claude app still runs the schedule. Choose <b>This dashboard</b> so {agent.short} makes the reels.</div>}
             <div className="row between"><span className="muted">Automation</span>{data.enabled ? <span className="chip ok">On</span> : <span className="chip warn">Paused</span>}</div>
             {data.nextRun && <div className="row between"><span className="muted">Next run</span><b>{fmtDate(data.nextRun)}</b></div>}
             {data.runner === 'dashboard' && <div className="note" style={{ fontSize: 12.5 }}>The Claude app's scheduled task now skips its runs by itself, so the factory never runs twice.</div>}
-            {!c.loggedIn && <p className="dim" style={{ margin: 0, fontSize: 12.5 }}>"This dashboard" unlocks after you log in to Claude Code.</p>}
+            {!ready && <p className="dim" style={{ margin: 0, fontSize: 12.5 }}>"This dashboard" unlocks after you sign in to {agent.short}.</p>}
           </div>
         </div>
 
         <div className="card">
           <h3><I.film /> Render queue <small>{data.renderQueue.length}</small></h3>
-          <p className="muted" style={{ marginTop: 0, fontSize: 13.5 }}>When Claude approves a reel's stills, the dashboard renders the final video by itself. This takes 1–3 hours.</p>
+          <p className="muted" style={{ marginTop: 0, fontSize: 13.5 }}>When {agent.short} approves a reel's stills, the dashboard renders the final video by itself. This takes 1–3 hours.</p>
           {data.renderQueue.length ? <div className="stack">{data.renderQueue.map((r: string) => (
             <div key={r} className="row between"><span className="mono" style={{ fontSize: 12.5 }}>{r}</span><button className="btn sm" disabled={!!cur || busy} onClick={() => render(r)}><I.play /> Render now</button></div>
           ))}</div> : <p className="dim" style={{ margin: 0 }}>Nothing waiting.</p>}
@@ -144,10 +150,10 @@ export function Engine() {
         </div>
 
         <div className="card span2">
-          <h3>{cur ? <><span className="pulse" /> Live: {cur.kind === 'claude' ? 'Claude is working' : `rendering ${cur.reel}`}</> : <><I.eye /> Activity</>}
-            <small>{shownRun ? `${shownRun.kind === 'claude' ? 'Claude' : 'Render'} · ${fmtDate(shownRun.startedAt)} · ${dur(shownRun.startedAt, shownRun.endedAt)}` : ''}</small></h3>
+          <h3>{cur ? <><span className="pulse" /> Live: {cur.kind === 'claude' ? `${runName(cur, data)} is working` : `rendering ${cur.reel}`}</> : <><I.eye /> Activity</>}
+            <small>{shownRun ? `${shownRun.kind === 'claude' ? runName(shownRun, data) : 'Render'} · ${fmtDate(shownRun.startedAt)} · ${dur(shownRun.startedAt, shownRun.endedAt)}` : ''}</small></h3>
           {cur?.kind === 'render' && <div style={{ marginBottom: 12 }}><RenderProgress p={cur.progress} title={`Rendering ${cur.reel}`} paused={!!data.paused?.frozen} /></div>}
-          {shown ? <Feed key={shown} id={shown} live={cur?.id === shown} /> : <EmptyEngine ready={ready} />}
+          {shown ? <Feed key={shown} id={shown} live={cur?.id === shown} /> : <EmptyEngine ready={ready} name={agent.short} />}
           {shownRun?.summary && !cur && <div className="note" style={{ marginTop: 12 }}>{shownRun.summary}</div>}
           {shownRun?.error && !cur && <div className="note warn" style={{ marginTop: 12 }}>{shownRun.error}</div>}
         </div>
@@ -156,7 +162,7 @@ export function Engine() {
           <h3><I.refresh /> Runs</h3>
           {data.history?.length ? <div className="stack" style={{ gap: 6 }}>{data.history.map((h: any) => (
             <button key={h.id} className={`run-row ${h.id === shown ? 'on' : ''}`} onClick={() => setView(h.id)}>
-              <span><b>{h.kind === 'claude' ? 'Claude' : `Render ${h.reel ?? ''}`}</b><br /><span className="dim" style={{ fontSize: 12 }}>{fmtDate(h.startedAt)} · {h.trigger === 'schedule' ? 'scheduled' : h.trigger === 'worker' ? 'automatic' : 'Run now'} · {dur(h.startedAt, h.endedAt)}</span></span>
+              <span><b>{h.kind === 'claude' ? runName(h, data) : `Render ${h.reel ?? ''}`}</b><br /><span className="dim" style={{ fontSize: 12 }}>{fmtDate(h.startedAt)} · {h.trigger === 'schedule' ? 'scheduled' : h.trigger === 'worker' ? 'automatic' : 'Run now'} · {dur(h.startedAt, h.endedAt)}</span></span>
               <Status s={h.status} />
             </button>
           ))}</div> : <p className="dim" style={{ margin: 0 }}>No runs yet.</p>}
@@ -166,10 +172,127 @@ export function Engine() {
   );
 }
 
-function EmptyEngine({ ready }: { ready: boolean }) {
+/** The AI that made a run (older runs have no `agent`: they were Claude). */
+const runName = (r: any, data: any) => (data.agents ?? []).find((a: any) => a.id === (r.agent ?? 'claude'))?.short ?? 'Claude';
+
+function EmptyEngine({ ready, name }: { ready: boolean; name: string }) {
   return <div className="muted" style={{ padding: '18px 4px', lineHeight: 1.6 }}>{ready
-    ? <>Press <b>Run now</b> and watch Claude work here: it checks what's due, writes scripts, reviews stills and queues renders, then writes a report for you.</>
-    : <>Log in to Claude Code first (left card). Then press <b>Run now</b>.</>}</div>;
+    ? <>Press <b>Start</b> and watch {name} work here: it checks what's due, writes scripts, reviews stills and queues renders, then writes a report for you.</>
+    : <>Sign in to {name} first (left card). Then press <b>Start</b>.</>}</div>;
+}
+
+/** Which AI makes the reels: one tile per agent with its state; one is used at a time. */
+function AgentPicker({ data, reload, busy }: { data: any; reload: () => void; busy: boolean }) {
+  const toast = useToast();
+  const [saving, setSaving] = useState('');
+  const pick = async (id: string) => {
+    setSaving(id);
+    try { await api('/settings', { method: 'PUT', body: { engine: { agent: id } } }); toast(`${(data.agents ?? []).find((a: any) => a.id === id)?.short ?? id} now makes the reels`); reload(); }
+    catch (e) { toast((e as Error).message, 'err'); }
+    setSaving('');
+  };
+  return (
+    <div className="card" style={{ marginBottom: 16 }}>
+      <h3><I.bolt /> Which AI makes the reels <small>one at a time</small></h3>
+      <div className="agent-tiles">
+        {(data.agents ?? []).map((a: any) => {
+          const on = a.id === data.agent, st = a.status ?? {};
+          const chip = !st.checked ? <span className="chip">Checking…</span> : !st.installed ? <span className="chip">Not installed</span>
+            : st.ready ? <span className="chip ok">Ready</span> : <span className="chip warn">Not signed in</span>;
+          return (
+            <button key={a.id} className={`agent-tile ${on ? 'on' : ''}`} disabled={busy || !!saving || on} onClick={() => pick(a.id)} title={on ? 'In use' : busy ? 'Wait until the current run ends' : `Use ${a.short}`}>
+              <span className="row between" style={{ width: '100%' }}><b>{a.label}</b>{saving === a.id ? <Spinner /> : on ? <span className="chip acc">In use</span> : null}</span>
+              <span className="dim" style={{ fontSize: 12 }}>{a.vendor}</span>
+              <span>{chip}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Sign-in, API key and model for an AI other than Claude Code. */
+function AgentCard({ a, data, reload, busy }: { a: any; data: any; reload: () => void; busy: boolean }) {
+  const toast = useToast(); const confirm = useConfirm();
+  const [working, setWorking] = useState(false);
+  const [model, setModel] = useState<string | null>(null);
+  const st = a.status ?? {}, cfg = a.settings ?? {}, keyMode = cfg.auth === 'api-key';
+  const login = data.agentLogin?.agent === a.id ? data.agentLogin : { status: 'idle' };
+  const install = data.install?.agent === a.id ? data.install : null;
+  const call = async (path: string, body: any, ok?: string) => {
+    setWorking(true);
+    try { const r = await api<any>(path, { body }); if (ok) toast(ok); await reload(); return r; } catch (e) { toast((e as Error).message, 'err'); } finally { setWorking(false); }
+  };
+  const save = async (patch: any, ok: string) => {
+    try { await api('/settings', { method: 'PUT', body: { engine: { agents: { [a.id]: patch } } } }); toast(ok); reload(); } catch (e) { toast((e as Error).message, 'err'); }
+  };
+  const signIn = async () => { const r = await call('/engine/agent-login', { agent: a.id }); if (r?.url) window.open(r.url, '_blank', 'noopener'); };
+  return (
+    <div className="card">
+      <h3><I.shield /> {a.label}</h3>
+      <div className="seg" style={{ marginBottom: 12 }}>
+        <button className={!keyMode ? 'on' : ''} onClick={() => save({ auth: 'account' }, `${a.short} now runs on your account`)}>My account</button>
+        <button className={keyMode ? 'on' : ''} disabled={!a.hasKey && !keyMode} title={a.hasKey ? '' : `Add ${a.keyEnv[0]} on the API keys page first`} onClick={() => save({ auth: 'api-key' }, `${a.short} now runs on your API key`)}>API key</button>
+      </div>
+      {keyMode ? <div className="note" style={{ marginBottom: 12, fontSize: 12.5 }}>{a.short} runs on your <b>API key</b> ({a.usedKey ?? a.keyEnv[0]}, pay per use). The account login is not used.</div>
+        : !a.hasKey && <p className="dim" style={{ margin: '0 0 10px', fontSize: 12.5 }}>To run on an API key instead: {a.keyHelp}</p>}
+      {!st.installed ? <div className="stack">
+        <div className="row"><span className="chip bad">Not installed</span></div>
+        <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Install {a.label} on this computer (needs Node.js):</p>
+        <CopyLine text={`npm install -g ${a.npm}`} />
+        <button className="btn primary sm" disabled={working || install?.status === 'running'} onClick={() => call('/engine/install', { agent: a.id }, 'Installing…')}>{install?.status === 'running' ? <><Spinner /> Installing…</> : 'Install now'}</button>
+        {install?.status === 'failed' && <div className="note warn" style={{ fontSize: 12.5 }}>{install.message}</div>}
+      </div> : <div className="stack">
+        <div className="row between"><span className="muted">Installed</span><span className="mono">{st.version ? `v${st.version}` : 'yes'}</span></div>
+        {!keyMode && <div className="row between"><span className="muted">Sign-in</span>{st.loggedIn ? <span className="chip ok">Signed in</span> : st.loggedIn === false ? <span className="chip bad">Not signed in</span> : <span className="chip warn">Unknown</span>}</div>}
+        {st.method && !keyMode && <div className="row between"><span className="muted">Method</span><span className="mono">{st.method}</span></div>}
+        {!keyMode && !st.loggedIn && <AgentLoginBox a={a} login={login} working={working} signIn={signIn} cancel={() => call('/engine/login/cancel', {})} />}
+        {a.id === 'codex' && <div className="stack" style={{ gap: 4 }}><span className="muted" style={{ fontSize: 12.5 }}>Access</span>
+          <div className="seg">
+            <button className={cfg.access !== 'full' ? 'on' : ''} onClick={() => save({ access: 'sandbox' }, 'Codex runs in its sandbox')}>Sandbox (safer)</button>
+            <button className={cfg.access === 'full' ? 'on' : ''} onClick={async () => { if (await confirm({ title: 'Give Codex full access?', text: 'Codex then runs without its sandbox and can change any file this Windows user can. Use it only if the sandbox fails on this computer.', ok: 'Full access', danger: true })) save({ access: 'full' }, 'Codex runs with full access'); }}>Full access</button>
+          </div></div>}
+        <label className="stack" style={{ gap: 4 }}><span className="muted" style={{ fontSize: 12.5 }}>Model <span className="dim">({a.modelHelp})</span></span>
+          <div className="row" style={{ flexWrap: 'nowrap' }}>
+            <input className="input mono" value={model ?? cfg.model ?? ''} placeholder="default" onChange={(e) => setModel(e.target.value)} spellCheck={false} style={{ minWidth: 0 }} />
+            <button className="btn sm" disabled={model === null || model === (cfg.model ?? '')} onClick={() => { save({ model: (model ?? '').trim() }, 'Model saved'); setModel(null); }}>Save</button>
+          </div>
+        </label>
+        <div className="row">
+          <button className="btn sm ghost" onClick={() => api('/engine?refresh').then(reload)}><I.refresh /> Check again</button>
+          {st.loggedIn && !keyMode && <button className="btn sm ghost" disabled={busy || working} onClick={async () => { if (await confirm({ title: `Sign out of ${a.short}?`, text: 'The factory stops working until you sign in again.', ok: 'Sign out', danger: true })) call('/engine/agent-logout', { agent: a.id }, 'Signed out'); }}>Sign out</button>}
+        </div>
+      </div>}
+      <p className="dim" style={{ margin: '12px 0 0', fontSize: 12 }}>{a.note}</p>
+    </div>
+  );
+}
+
+/** Account sign-in for Codex / Gemini / OpenCode / Copilot: a link + one-time code, or a sign-in window on this computer. */
+function AgentLoginBox({ a, login, working, signIn, cancel }: { a: any; login: any; working: boolean; signIn: () => void; cancel: () => void }) {
+  const toast = useToast();
+  if (login.status === 'idle' || login.status === 'failed' || login.status === 'done') return (
+    <div className="stack" style={{ gap: 10 }}>
+      <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Sign in once with <b>your own</b> {a.accountName}. It stays signed in.
+        {a.accountLogin === 'window' && <> A sign-in window opens on <b>this computer</b>: finish there, then press <b>Check again</b>.</>}</p>
+      {login.status === 'failed' && <div className="note warn" style={{ fontSize: 12.5 }}>{login.message}</div>}
+      {login.status === 'done' && login.message && <div className="note" style={{ fontSize: 12.5 }}>{login.message}</div>}
+      <button className="btn primary" disabled={working} onClick={signIn}><I.key /> Sign in to {a.short}</button>
+    </div>
+  );
+  return (
+    <div className="login-box stack" style={{ gap: 10 }}>
+      {login.mode === 'window' ? <div className="login-step"><b>1</b><span>{login.message ?? 'A sign-in window is open on this computer. Follow it, then close it.'} <Spinner /></span></div> : <>
+        <div className="login-step"><b>1</b><span>Open the sign-in page and sign in with your {a.accountName}. {login.url ? '' : <Spinner />}</span></div>
+        {login.url && <a className="btn sm" href={login.url} target="_blank" rel="noopener noreferrer"><I.eye /> Open sign-in page</a>}
+        {login.code && <><div className="login-step"><b>2</b><span>Type this one-time code on that page:</span></div>
+          <div className="copy-line"><span className="mono" style={{ fontSize: 20, letterSpacing: 2 }}>{login.code}</span><button className="btn sm ghost" onClick={() => copy(login.code, toast, 'Copied')}><I.copy /></button></div></>}
+        <div className="row"><Spinner /> <span className="dim" style={{ fontSize: 12.5 }}>Waiting for you to finish signing in…</span></div>
+      </>}
+      <button className="btn sm ghost" disabled={working} onClick={cancel}>Cancel</button>
+    </div>
+  );
 }
 
 /** Sign in to Claude Code from the dashboard: link → Claude page → (code back here, if the page shows one). */

@@ -21,7 +21,7 @@ const NAV: { id: string; label: string; icon: keyof typeof I }[] = [
   { id: 'templates', label: 'Templates & looks', icon: 'layers' },
   { id: 'music', label: 'Music', icon: 'play' },
   { id: 'facts', label: 'Brand facts', icon: 'shield' },
-  { id: 'engine', label: 'Claude engine', icon: 'bolt' },
+  { id: 'engine', label: 'AI engine', icon: 'bolt' },
   { id: 'automation', label: 'Automation', icon: 'gear' },
   { id: 'logs', label: 'Usage & logs', icon: 'clock' },
   { id: 'keys', label: 'API keys', icon: 'key' },
