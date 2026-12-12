@@ -137,7 +137,7 @@ function cutBlur(s, i) {
 }
 const HOUSE = (E.captions === "house") || !!E.house;
 const HO = typeof E.house === "object" && E.house ? E.house : {};
-// another brand than Top Grills (edit.json "brand", e.g. the Dynamic Digital agency reel, 12 Dec 2026): its own corner
+// another brand than Top Grills (edit.json "brand", 12 Dec 2026): its own corner
 // logo, end-card logo, wordmark ("" = the logo already carries the name), palette and contact lines
 const BR = typeof E.brand === "object" && E.brand ? E.brand : null;
 const END_CARD = HOUSE && HO.endCard !== false && E.outro !== false;

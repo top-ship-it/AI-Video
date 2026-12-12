@@ -705,7 +705,7 @@ def draw_end(frame, ev, t):
     phones = [str(x) for x in (ev.get("phone") if isinstance(ev.get("phone"), list) else [ev.get("phone", "")]) if str(x)]
     if phones and t >= done_at:
         fp = font(HERO_FONT, S(62 if len(phones) == 1 else 54))
-        # typed at 20 chars/s, but never slower than 0.5 s per number: two long numbers ("+91 74348 74782")
+        # typed at 20 chars/s, but never slower than 0.5 s per number: two long numbers ("+91 98765 43210")
         # must finish on a short end card (a 10-digit Top Grills phone types exactly as before)
         # (two numbers type in 0.25 s, so a brand's two phones stay readable for more than a second)
         n = int((t - done_at) * max(FPS / 1.5, max(len(p) for p in phones) / (0.5 if len(phones) == 1 else 0.25))) + 1

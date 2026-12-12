@@ -1361,7 +1361,7 @@ function clipList(id) {
   return fs.existsSync(cdir) ? fs.readdirSync(cdir).filter((f) => VIDEO_RE.test(f)).sort() : [];
 }
 const sameClip = (a, b) => String(a).replace(/^clips\//, "") === String(b).replace(/^clips\//, "");
-// clips the factory drew itself (phone screens, counters: clips/drawn-*.mp4, Dynamic Digital reel 12 Dec 2026) are
+// clips the factory drew itself (phone screens, counters: clips/drawn-*.mp4, 12 Dec 2026) are
 // graphics, not AI footage: the Flow clip check (qc.json) does not apply to them
 const isDrawn = (f) => /^drawn-/i.test(path.basename(String(f)));
 /** Is qc.json complete and newer than every clip? → { ok, why | note, errors } */
