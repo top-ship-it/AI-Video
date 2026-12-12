@@ -16,7 +16,8 @@
     "cableGapInches": 2,
     "cableGapNote": "2-inch gap between the cables: a child's head cannot pass through",
     "breakingLoadKgfPerLine": 430,
-    "track": "6063-T6 architectural anodised aluminium track",
+    "track": "Stainless steel track (top and bottom), never aluminium",
+    "accessories": "Every fitting and accessory is stainless steel too: tracks, end fittings, tensioners, anchors and covers (owner, 12 Dec 2026)",
     "anchorPullOut": "more than 12 kN pull-out force per concrete anchor",
     "ratedServiceLifeYears": 20,
     "ratedServiceLifeNote": "rated service life in coastal air",
@@ -58,7 +59,8 @@
     "Hinglish reels: write numbers as Hindi words (chaar sau tees). Gujarati reels: write numbers as Gujarati words (ચારસો ત્રીસ). Captions turn them back into digits via spec.numbers.",
     "No claim that is not in this file. No competitor names. No fake reviews or customer names.",
     "Every reel ends with: phone (Call / WhatsApp), Instagram handle, website.",
-    "Only confirmed product facts (owner, 4 Dec 2026): 430 kgf per line, 7-year warranty, 2-inch gap between cables, plus the other facts listed here. Never 400 kg, a 10-year warranty, \"cut in 10 seconds\", nylon coating or \"100%\" safe."
+    "Only confirmed product facts (owner, 4 Dec 2026): 430 kgf per line, 7-year warranty, 2-inch gap between cables, plus the other facts listed here. Never 400 kg, a 10-year warranty, \"cut in 10 seconds\", nylon coating or \"100%\" safe.",
+    "Track and accessories are stainless steel (owner, 12 Dec 2026): never call the track, covers or any fitting aluminium."
   ],
   "voice": {
     "language": "Hinglish (Roman script), fully Indian accent",
@@ -103,7 +105,13 @@
     "સો ટકા",
     "10 second",
     "das second",
-    "દસ સેકન્ડ"
+    "દસ સેકન્ડ",
+    "aluminium",
+    "aluminum",
+    "એલ્યુમિનિયમ",
+    "એલ્યુમિનીયમ",
+    "एल्युमिनियम",
+    "एल्यूमीनियम"
   ],
   "ticker": [
     "SS 316 marine grade",

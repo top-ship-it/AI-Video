@@ -1754,10 +1754,28 @@ function validateClips(id) {
   }
   if (!fs.existsSync(path.join(dir, "script.md"))) warnings.push("no script.md: the post caption, hashtags and YouTube title will be generic");
   // brand rules on every word that appears or is spoken
-  const said = [e.hook?.text, ...shots.flatMap((x) => [].concat(x.text ?? []).map((t) => (typeof t === "string" ? t : t?.text))), fs.existsSync(path.join(dir, "script.md")) && !ownerVoice(id) ? scriptParts(id).voice : ""].filter(Boolean).join(" \n ");
+  // (house / fx text too: callouts, cards, words, freeze tags, words behind the person)
+  const drawn = [
+    ...shots.flatMap((x) => [
+      ...(x.callouts ?? []).map((c) => c?.label),
+      ...(x.fx ?? []).flatMap((f) => [f?.tag, f?.name, ...(f?.items ?? []).map((it) => it?.t)]),
+      ...(x.behind ?? []).flatMap((b) => [b?.text, b?.sub, ...(b?.lines ?? []).map((l) => l?.t)]),
+    ]),
+    ...(e.cards ?? []).flatMap((c) => [c?.title, ...(c?.items ?? []).flatMap((it) => [it?.text, it?.pill])]),
+    ...(e.house?.titles ?? []).flatMap((t) => [t?.lead, t?.hero]),
+  ];
+  const said = [e.hook?.text, ...shots.flatMap((x) => [].concat(x.text ?? []).map((t) => (typeof t === "string" ? t : t?.text))), ...drawn, fs.existsSync(path.join(dir, "script.md")) && !ownerVoice(id) ? scriptParts(id).voice : ""].filter(Boolean).join(" \n ");
   const bannedRe = bannedRegex(B.banned);
   const bad = bannedRe ? said.match(bannedRe) : null;
   if (bad?.length) errors.push(`banned words: ${[...new Set(bad.map((x) => x.toLowerCase()))].join(", ")}`);
+  // the owner's recording may say a banned word (it is final): the captions must not show it. Hide or replace it
+  // with an edit.json "numbers" entry ({ "say": "<the words>", "show": "" or the right word })
+  if (bannedRe && ownerVoice(id) && fs.existsSync(path.join(dir, "script.md")) && e.captions !== "none") {
+    const hidden = (e.numbers ?? []).map((n) => String(n?.say ?? "").toLowerCase()).filter(Boolean);
+    const spoken = [...new Set((scriptParts(id).voice.match(bannedRe) ?? []).map((x) => x.toLowerCase()))];
+    const shown = spoken.filter((w) => !hidden.some((h) => h.includes(w) || w.includes(h)));
+    if (shown.length) errors.push(`the owner's recording says ${shown.join(", ")} (banned): the captions would show it. Add edit.json "numbers": [{ "say": "<the words>", "show": "" }] (or the right word, e.g. stainless steel) for each`);
+  }
   if (e.checked !== true) warnings.push('set "checked": true in edit.json once you have looked at every shot\'s frames for brand rules (no red-kurta presenter, no private address, nothing embarrassing)');
   return { errors, warnings, shots: shots.length, seconds: +secs.toFixed(1) };
 }

@@ -5,7 +5,7 @@
 // Pure functions: run.mjs (`flow-plan`) and the dashboard use them.
 
 /** What the product looks like, so Veo draws an invisible grill and not a cage or a net. */
-export const GRILL = "an invisible grill: thin vertical stainless-steel cables about 2 inches apart across the balcony opening, almost invisible against the sky, held by slim silver aluminium tracks at the top and bottom";
+export const GRILL = "an invisible grill: thin vertical stainless-steel cables about 2 inches apart across the balcony opening, almost invisible against the sky, held by slim silver stainless-steel tracks at the top and bottom";
 
 const STYLE = "Photorealistic, natural light, shallow depth of field. Setting: a modern apartment in Gujarat, India. No text, no captions, no logos, no watermark. No close-up faces: people only from behind, far away, or as hands.";
 

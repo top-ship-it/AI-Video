@@ -174,7 +174,7 @@ running, playing → `full` / `wide`; holding or fitting something → `hands`.
 
 ## 4. Product truth (flow-check adds this; never contradict it)
 The invisible grill = thin (2.5 mm) vertical stainless-steel (SS 316) cables about 2 inches apart, floor to ceiling
-(or rail to ceiling), held in slim silver aluminium tracks, almost invisible against the sky. Never a net, mesh, cage,
+(or rail to ceiling), held in slim silver stainless-steel tracks, almost invisible against the sky. Never a net, mesh, cage,
 thick rope, horizontal wires or glass. Facts on screen only from factory/brand/facts.json.
 
 ## 5. What flow-check adds to every prompt
