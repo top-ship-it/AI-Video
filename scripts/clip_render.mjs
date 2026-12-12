@@ -321,7 +321,10 @@ if (capStyle !== "none" && capStyle !== "house" && words.length) {
       // 10 Dec 2026, owner: "not a stylish captions". The trending karaoke look, drawn by libass so Gujarati and Hindi
       // letters join correctly: 2–3 heavy words slide up into place over a soft accent glow, the spoken word turns the
       // accent colour and pops, starred key words stay coloured once said.
-      const X = W / 2, Y = Math.round(H - S(470)), up = (t) => (/[a-z]/i.test(t) && !/[\u0900-\u0DFF]/.test(t) ? t.toUpperCase() : t);
+      // a shot's "captionY" (0 top … 1 bottom: the caption's bottom edge) lifts or lowers the line off a number the
+      // shot shows (drawn counters, 12 Dec 2026: the caption covered "0 enquiries" and the reach pill)
+      const capShot = shots.find((s) => ch[0].start >= s.start && ch[0].start < s.start + s.dur);
+      const X = W / 2, Y = capShot?.captionY != null ? Math.round(H * +capShot.captionY) : Math.round(H - S(470)), up =(t) => (/[a-z]/i.test(t) && !/[\u0900-\u0DFF]/.test(t) ? t.toUpperCase() : t);
       const plain = ch.map((x) => clean(up(x.w))).join(" ");
       ev.push(`Dialogue: 0,${ts(ch[0].start - 0.05)},${ts(end)},CapGlow,,0,0,0,,{\\an2\\move(${X},${Y + S(26)},${X},${Y},0,140)\\blur${S(10)}\\fad(120,120)}${plain}`);
       ch.forEach((w, k) => {
@@ -352,14 +355,18 @@ if (capStyle !== "none" && capStyle !== "house" && words.length) {
 // the file is missing (team, 9 Dec 2026: the system font looked nothing like the reference)
 const INDIC_FONT = process.env.REEL_INDIC_FONT || E.indicFont || (fs.existsSync(path.join(FONTS, "HindVadodara-Bold.ttf")) ? "Hind Vadodara" : "Nirmala UI");
 const ind = (t) => (/[ऀ-෿]/.test(t) ? "{\\fsp0}" : "");
-if (E.hook?.text) ev.push(`Dialogue: 2,${ts(0.05)},${ts(E.hook.until ?? Math.min(2.4, shots[0].dur + 0.3))},Hook,,0,0,0,,${pop}${ind(String(E.hook.text))}${clean(String(E.hook.text).toUpperCase())}`);
+// hook "y" (optional, 0 top … 1 bottom): the hook's top edge, e.g. under a drawn phone's clock instead of over it
+const hookAt = E.hook?.y != null ? `{\\an8\\pos(${Math.round(W / 2)},${Math.round(H * +E.hook.y)})}` : "";
+if (E.hook?.text) ev.push(`Dialogue: 2,${ts(0.05)},${ts(E.hook.until ?? Math.min(2.4, shots[0].dur + 0.3))},Hook,,0,0,0,,${pop}${hookAt}${ind(String(E.hook.text))}${clean(String(E.hook.text).toUpperCase())}`);
 shots.forEach((s) => {
   for (const tx of [].concat(s.text ?? [])) {
     if (!tx) continue;
     const o = typeof tx === "string" ? { text: tx } : tx, st = o.style ?? "title";
     const a = s.start + (o.at ?? 0.08), b = Math.min(s.start + (o.until ?? s.dur), TOTAL);
     const style = st === "label" ? "Label" : st === "number" ? "Number" : "Title";
-    ev.push(`Dialogue: 2,${ts(a)},${ts(b)},${style},,0,0,0,,${pop}${ind(String(o.text))}${clean(st === "label" ? o.text : String(o.text).toUpperCase())}`);
+    // "y" (0 top … 1 bottom, optional): where the text's top edge sits, e.g. below a face instead of the style's default row
+    const at = o.y != null ? `{\\an8\\pos(${Math.round(W / 2)},${Math.round(H * +o.y)})}` : "";
+    ev.push(`Dialogue: 2,${ts(a)},${ts(b)},${style},,0,0,0,,${pop}${at}${ind(String(o.text))}${clean(st === "label" ? o.text : String(o.text).toUpperCase())}`);
   }
 });
 // outro text

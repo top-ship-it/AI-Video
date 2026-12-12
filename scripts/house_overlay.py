@@ -675,7 +675,14 @@ def draw_end(frame, ev, t):
     # address typed on (left-anchored at the final centred line's start), then the phone
     lines = ev.get("address") or []
     fa = font(SMALL_FONT, S(40))
-    chars = max(0.0, (t - a - 0.25) * FPS * 1.5)
+    # typed at 45 chars/s, but a long contact block (a brand's handle + website) finishes within 0.6 s so the
+    # phones have time to be read on a short end card (the Top Grills handle + website type exactly as before)
+    # a brand card with two phones starts typing sooner and faster, so both numbers are on screen for over a second
+    # (owner review, 12 Dec 2026: on a 2 s card they were complete only ~0.6 s before the end)
+    two = isinstance(ev.get("phone"), list) and len(ev.get("phone")) > 1
+    lead, dur, gap = (0.1, 0.4, 0.05) if two else (0.25, 0.6, 0.15)
+    cps = max(FPS * 1.5, sum(len(x) for x in (ev.get("address") or [])) / dur)
+    chars = max(0.0, (t - a - lead) * cps)
     ya = H * 0.64
     # a short gold rule between the wordmark and the contact lines
     rw = S(150) * clamp((t - a - 0.1) * FPS / 8)
@@ -694,11 +701,14 @@ def draw_end(frame, ev, t):
         shown = ln[: int(left)]
         dr.text((W / 2 - full / 2, ya + j * S(54)), shown, font=fa, fill=WARM)
         left -= len(ln)
-    done_at = a + 0.25 + sum(len(x) for x in lines) / (FPS * 1.5) + 0.15
+    done_at = a + lead + sum(len(x) for x in lines) / cps + gap
     phones = [str(x) for x in (ev.get("phone") if isinstance(ev.get("phone"), list) else [ev.get("phone", "")]) if str(x)]
     if phones and t >= done_at:
         fp = font(HERO_FONT, S(62 if len(phones) == 1 else 54))
-        n = int((t - done_at) * FPS / 1.5) + 1
+        # typed at 20 chars/s, but never slower than 0.5 s per number: two long numbers ("+91 74348 74782")
+        # must finish on a short end card (a 10-digit Top Grills phone types exactly as before)
+        # (two numbers type in 0.25 s, so a brand's two phones stay readable for more than a second)
+        n = int((t - done_at) * max(FPS / 1.5, max(len(p) for p in phones) / (0.5 if len(phones) == 1 else 0.25))) + 1
         for j, phone in enumerate(phones):
             yp = ya + len(lines) * S(54) + S(70) + j * S(76)
             full = fp.getlength(phone)
