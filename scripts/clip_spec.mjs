@@ -31,7 +31,7 @@ export const TRANSITIONS = {
   leak: [null, 0, "swoosh"], "leak-long": [null, 0, "swoosh"], smear: [null, 0, "whoosh"], "smear-v": [null, 0, "whoosh"], "blur-cut": [null, 0, "whoosh"],
 };
 export const CAPTION_STYLES = ["pop", "bold-stroke", "clean", "boxed", "giant", "word", "house", "none"];
-export const SFX_ROLES = ["impact", "hit", "sub", "reverse", "riser", "whoosh", "swoosh", "pop", "click", "shutter", "metal", "tool", "kaching", "shine", "glitch", "tick"];
+export const SFX_ROLES = ["impact", "hit", "sub", "reverse", "riser", "whoosh", "swoosh", "pop", "click", "shutter", "metal", "tool", "kaching", "shine", "glitch", "tick", "notify", "buzz"];
 export const TEXT_STYLES = ["title", "label", "number"];
 export const RAMPS = ["slow-end", "slow-start"];
 export const FITS = ["crop", "blur"];

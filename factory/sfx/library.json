@@ -211,6 +211,20 @@
         "audio/mixkit/v3/tool/1131-mechanical-tool-click.wav",
         "audio/mixkit/v3/tool/859-mechanical-twist-tool.wav"
       ]
+    },
+    "notify": {
+      "peakDb": -9,
+      "use": "a phone notification landing: vibration buzz + ding (made by the factory, 12 Dec 2026)",
+      "files": [
+        "audio/factory-made/buzz_notify_01.wav"
+      ]
+    },
+    "buzz": {
+      "peakDb": -10,
+      "use": "a phone vibrating on a desk (made by the factory)",
+      "files": [
+        "audio/factory-made/buzz_01.wav"
+      ]
     }
   }
 }

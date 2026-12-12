@@ -134,3 +134,5 @@ Music pack 3 (audio/mixkit/music3/, downloaded 2026-12-10, Mixkit Stock Music Fr
   5     "Feeling Happy" by Ahjay Stelino  https://mixkit.co/free-stock-music/ (music id 5)
   1069  "My Pride and Joy" by Michael Ramir C.  https://mixkit.co/free-stock-music/ (music id 1069)
   1052  "Baby Yohan" by Michael Ramir C.  https://mixkit.co/free-stock-music/ (music id 1052)
+
+audio/factory-made/: notify_01, buzz_01, buzz_notify_01 synthesised by the factory with ffmpeg (12 Dec 2026); no licence needed.
