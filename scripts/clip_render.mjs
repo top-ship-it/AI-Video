@@ -27,6 +27,8 @@ const MUSIC_LIB = readJson("factory/music/library.json", { tracks: [] }).tracks;
 const SHOTS = path.join(dir, DRAFT ? "shots_draft" : "shots");
 fs.mkdirSync(SHOTS, { recursive: true });
 const FONTS = path.resolve("motion-as-code/app/public/fonts/extra");
+// the effects Python: tools/effects-venv on Windows (Scripts/python.exe) and Linux / macOS (bin/python)
+const PYFX = ["tools/effects-venv/Scripts/python.exe", "tools/effects-venv/bin/python"].map((p) => path.resolve(p)).find((p) => fs.existsSync(p)) ?? "python3";
 const esc = (p) => path.resolve(p).replace(/\\/g, "/").replace(/^([A-Za-z]):/, "$1\\:"); // for filter arguments
 const hash = (s) => [...String(s)].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7);
 const log = (...a) => console.log(...a);
@@ -161,7 +163,7 @@ const END_ANIM = (() => {
   const c = ECM.cards.find((x) => x.id === id), file = path.resolve("factory/house/endcards", `${id}.mp4`);
   if (!fs.existsSync(file)) { // rendered once, then reused by every reel that gets this card
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    const r = spawnSync(path.resolve("tools/effects-venv/Scripts/python.exe"), ["-I", path.resolve("scripts/endcards/render.py"), id, file], { encoding: "utf8", maxBuffer: 1 << 26 });
+    const r = spawnSync(PYFX, ["-I", path.resolve("scripts/endcards/render.py"), id, file], { encoding: "utf8", maxBuffer: 1 << 26 });
     if (r.status !== 0 || !fs.existsSync(file)) throw new Error(`end card ${id}: ${(r.stderr || r.stdout || "").trim().split("\n").slice(-3).join(" | ")}`);
   }
   return { id, file, seconds: +(c.seconds ?? ECM.seconds ?? 6.5), askY: +(ECM.askY ?? 0.8) };
@@ -195,7 +197,7 @@ shots.forEach((s, i) => {
   const btsFx = (extra, what) => {
     const spec = path.join(SHOTS, `fx_${i + 1}.json`), tmp = out.replace(/\.mp4$/, "_fx.mp4");
     fs.writeFileSync(spec, JSON.stringify({ W, H, fps: FPS, dur: +s.dur.toFixed(3), preset: DRAFT ? "ultrafast" : "veryfast", crf: DRAFT ? 24 : 15, ...extra }));
-    const r = spawnSync(path.resolve("tools/effects-venv/Scripts/python.exe"), ["-I", path.resolve("scripts/bts_fx.py"), path.resolve(spec), path.resolve(tmp)], { encoding: "utf8", maxBuffer: 1 << 26 });
+    const r = spawnSync(PYFX, ["-I", path.resolve("scripts/bts_fx.py"), path.resolve(spec), path.resolve(tmp)], { encoding: "utf8", maxBuffer: 1 << 26 });
     if (r.status === 0 && fs.existsSync(tmp)) { fs.renameSync(tmp, out); log(`shot ${i + 1}: ${what}`); }
     else throw new Error(`shot ${i + 1}: ${what} failed: ${(r.stderr || "").trim().split("\n").slice(-3).join(" | ")}`);
   };
@@ -209,7 +211,7 @@ shots.forEach((s, i) => {
   if (Array.isArray(s.behind) && s.behind.length) {
     const spec = path.join(SHOTS, `behind_${i + 1}.json`), tmp = out.replace(/\.mp4$/, "_b.mp4");
     fs.writeFileSync(spec, JSON.stringify({ items: s.behind.map((b) => ({ until: s.dur, ...b })), dim: s.behindDim ?? 0.8, preset: DRAFT ? "ultrafast" : "veryfast", crf: DRAFT ? 24 : 14 }));
-    const py = path.resolve("tools/effects-venv/Scripts/python.exe");
+    const py = PYFX;
     const br = spawnSync(py, ["-I", path.resolve("scripts/behind_text.py"), path.resolve(out), path.resolve(tmp), path.resolve(spec)], { encoding: "utf8" });
     // where every word landed (height, share of a letter the person covers, front or behind): the factory's final check reads it
     let placed = null; try { placed = JSON.parse((br.stdout || "").trim().split("\n").pop()).placed ?? null; } catch { /* no report */ }
@@ -577,7 +579,7 @@ if (HOUSE) {
     const hs = path.join(SHOTS, "house.json"), hm = path.join(SHOTS, "house.mov");
     fs.writeFileSync(hs, JSON.stringify({ W, H, fps: FPS, total: TOTAL, theme: HO.theme ?? "mint", accent: HO.accent ?? BR?.accent, logo: path.resolve(BR?.logo ?? settings.logo?.file ?? "factory/brand/logo.png"),
     ...(BR ? { endLogo: path.resolve(BR.endLogo ?? BR.logo), wordmark: BR.wordmark ?? "", palette: BR.palette ?? null, endLogoWidth: BR.endLogoWidth ?? null } : {}), topInset: Math.min(0.2, +E.letterbox || 0), events: hev })); // the logo sits below the cinema bar
-    const py = path.resolve("tools/effects-venv/Scripts/python.exe");
+    const py = PYFX;
     const r = spawnSync(py, ["-I", path.resolve("scripts/house_overlay.py"), path.resolve(hs), path.resolve(hm)], { encoding: "utf8", maxBuffer: 1 << 26 });
     if (r.status !== 0) throw new Error(`house overlay: ${(r.stderr || "").trim().split("\n").slice(-4).join(" | ")}`);
     const k = parts.length + bubbleIdx;

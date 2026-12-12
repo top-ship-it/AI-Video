@@ -1,0 +1,11 @@
+# Python packages the factory's scripts import (scripts/*.py, scripts/endcards/*.py), versions from the working
+# Windows venv (12 Dec 2026). Installed into tools/effects-venv by deploy/setup-ubuntu.sh.
+numpy==2.5.4
+pillow==13.0.0
+opencv-python-headless==5.0.0.93
+mediapipe==1.2.3
+scenedetect==0.7.4
+freetype-py==2.5.1
+uharfbuzz==0.57.0
+fonttools==4.68.0
+matplotlib==3.11.2

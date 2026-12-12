@@ -19,6 +19,7 @@
 /.claude/skills/*
 !/.claude/skills/reel-factory/
 !/.claude/skills/motion-as-code/
+!/deploy/
 
 # inside factory/: generated or large things stay out
 /factory/reels/

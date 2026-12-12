@@ -21,7 +21,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const PROFILE = path.join(ROOT, "factory", ".flow-chrome");
 export const FLOW_URL = "https://flow.google.com/";
 const OUT = path.join(ROOT, "factory", "runs", "flow-robot");
-const CHROME = ["C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe", `${process.env.LOCALAPPDATA}/Google/Chrome/Application/chrome.exe`].find((p) => fs.existsSync(p));
+const CHROME = [process.env.CHROME_BIN, "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe", `${process.env.LOCALAPPDATA}/Google/Chrome/Application/chrome.exe`].find((p) => fs.existsSync(p));
 
 const PORT = 9333;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -1,0 +1,24 @@
+# systemd unit for the reel factory dashboard (it also runs the render worker and the factory jobs).
+# Install: sudo cp deploy/reel-factory.service /etc/systemd/system/ && sudo systemctl enable --now reel-factory
+[Unit]
+Description=Top Grills reel factory dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=factory
+WorkingDirectory=/opt/reel-factory
+Environment=NODE_ENV=production
+Environment=DASHBOARD_PORT=4321
+Environment=BUN_EXE=/home/factory/.bun/bin/bun
+Environment=CLAUDE_BIN=/home/factory/.local/bin/claude
+Environment=PATH=/home/factory/.bun/bin:/home/factory/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/home/factory/.bun/bin/bun factory/dashboard/server.ts
+Restart=on-failure
+RestartSec=5
+# renders are long ffmpeg / python jobs: give them time to finish on stop
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target

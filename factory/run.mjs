@@ -33,7 +33,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 process.chdir(ROOT);
 const F = (...p) => path.join(ROOT, "factory", ...p);
 const APP = path.join(ROOT, "motion-as-code", "app");
-const BUN = process.env.BUN_EXE ?? "C:\\Users\\Manthan\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Oven-sh.Bun_Microsoft.Winget.Source_8wekyb3d8bbwe\\bun-windows-x64\\bun.exe";
+const BUN = process.env.BUN_EXE ?? (process.platform !== "win32" ? "bun" : "C:\\Users\\Manthan\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Oven-sh.Bun_Microsoft.Winget.Source_8wekyb3d8bbwe\\bun-windows-x64\\bun.exe");
 const PORT = Number(process.env.FACTORY_RENDER_PORT ?? 5195);
 const STAGES = ["script", "validate", "images", "voice", "align", "data", "mix", "stills", "render", "export", "done"];
 const LABEL = { analyze: "Look at the clips", qc: "Clip check (Claude)", edit: "Edit plan (Claude)", script: "Script + spec", validate: "Check facts & spec", images: "AI images", voice: "Voice", align: "Word timing", data: "Timing data", mix: "Music + SFX", stills: "QA stills", render: "Render", check: "Final check (factory)", export: "Exports + caption", done: "Ready for review" };
@@ -1526,7 +1526,7 @@ const STYLE_REVIEW = {
   pacing: "shot length and cut rhythm close to the reference",
 };
 const STYLE_TOL = { brightness: 0.12, saturation: 0.1, darkShare: 0.25, warmth: 0.08 };
-const PY_FX = () => [path.join(ROOT, "tools", "effects-venv", "Scripts", "python.exe"), "python"].find((p) => p === "python" || fs.existsSync(p));
+const PY_FX = () => [path.join(ROOT, "tools", "effects-venv", "Scripts", "python.exe"), path.join(ROOT, "tools", "effects-venv", "bin", "python"), process.platform === "win32" ? "python" : "python3"].find((p) => !p.includes(path.sep) || fs.existsSync(p));
 function reelStyle(id) {
   const dir = reelDir(id), spec = readJson(path.join(dir, "spec.json"), {}), edit = readJson(path.join(dir, "edit.json"), {});
   const sid = spec.kind === "clips" ? edit.style ?? null : spec.style ?? edit.style ?? null;
