@@ -63,6 +63,26 @@ Software the script installs: ffmpeg, Node.js 22, Bun, Python 3.12 + the effects
 - Run the PC and the server at the same time only if they don't share the schedule: switch automation off on one.
 - Backups: `factory/reels`, `factory/data/factory.db`, `.env.local` and `.dashboard-auth.json` live only on the server.
 
+## Notifications (Telegram)
+The factory messages you on Telegram when something waits for you, with a link to the reel page:
+- a reel is **ready for your approval** (with its score, and any open points the self-check could not fix)
+- the **Flow robot stopped** for you (Google sign-in / captcha, out of credits, the per-reel credit cap)
+- the **scheduled run couldn't start** (for example Claude logged out) or a Claude run failed
+- a **render failed twice**
+
+Set it up once:
+1. In Telegram, open **@BotFather**, send `/newbot`, pick a name, and copy the token.
+2. Send your new bot any message ("hi"). Then open `https://api.telegram.org/bot<token>/getUpdates` in a browser and
+   copy the number after `"chat":{"id":`.
+3. Dashboard, API keys page: add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, then press **Test** on one of them:
+   a test message arrives.
+4. For the link in each message, the factory uses `DASHBOARD_ORIGINS` from the service file, or `"notify": { "url": … }`
+   in `factory/settings.json`.
+
+Options in `factory/settings.json` (all on when left out):
+`"notify": { "enabled": true, "events": { "ready": true, "flow": true, "failed": true, "login": true } }`.
+The same message is sent at most once in 6 hours. Failed sends are written to `factory/runs/notify-errors.log`.
+
 ## Flow robot sign-in (once)
 The robot's Chrome draws on a virtual screen (`deploy/xvfb.service`, display :99). To see that screen once:
 1. On the server: `sudo -u factory x11vnc -display :99 -localhost -once`
@@ -89,7 +109,7 @@ The dashboard service runs the whole loop. Nobody needs to be at the PC.
 9. **Restarts**: systemd restarts the dashboard after a crash or reboot; `run.mjs recover` puts interrupted renders back.
    After a Claude usage limit the run retries by itself.
 
-What still needs you:
+What still needs you (Telegram tells you when, see Notifications):
 - **Approve and post** each finished reel (the factory never posts).
 - **Flow credits**: each reel spends up to `maxCreditsPerReel` (now 200, 10 a take). When the Google plan runs out,
   the robot stops and reels wait at the clip step: top up, or upload clips by hand.

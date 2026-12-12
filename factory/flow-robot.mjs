@@ -16,6 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import { chromium } from "playwright-core";
+import { notify } from "./notify.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const PROFILE = path.join(ROOT, "factory", ".flow-chrome");
@@ -492,6 +493,8 @@ export async function make(id, opts = {}) {
     const retryable = !owner && !/credit cap|over this reel|credits too low|not a Flow reel|already making/.test(e.message);
     save({ state: "stopped", error: e.message, needsOwner: owner, retryable, stoppedAt: nowIso() });
     note(`Flow robot stopped: ${e.message}${owner ? " (sign in from the dashboard, then Try again)" : retryable ? " (the dashboard restarts it by itself in a few minutes)" : ""}`);
+    // Google wants the owner, or the credits / cap stop it: the reel waits until the owner acts
+    if (owner || !retryable) notify("flow", `The Flow robot stopped on reel ${id}: ${e.message}. ${owner ? "Sign in to Google Flow again (dashboard: API keys page)." : "Top up the Flow credits or upload the clips by hand."}`, { reel: id, key: `flow:${id}:${e.message.slice(0, 40)}` });
     if (owner) await placeWindow(browser, page, true); // Google wants the owner: show the window
     throw e;
   } finally {

@@ -22,6 +22,7 @@ import { createHash } from "node:crypto";
 import { CAPTIONS, FONT_PAIRS, LOOKS, TRANSITIONS, musicFor, musicUse, musicFamily, recentMusicFamilies, MUSIC_FAMILIES, inSeason, topicGroup, recentGroups, nextGroupRule } from "../scripts/variety.mjs";
 import { flowShots, voiceLines, buildPrompt, checkPlan, conceptMarkdown, regenPrompt, shotIngredients } from "./flow.mjs";
 import { makeClip, omniCost, OMNI_DEFAULTS } from "./omni.mjs";
+import { notify } from "./notify.mjs";
 import { scoreReel, scoreSummary, scriptHints, predictReel, SILENT_TAIL_S, SHARE_ASK } from "./scorecard.mjs";
 import { scanInbox, inboxDir, missingShots } from "./flow-inbox.mjs";
 import * as CLIP from "../scripts/clip_spec.mjs";
@@ -139,12 +140,17 @@ function readMetaSafe(p, id) {
 }
 function setMeta(id, patch, note) {
   const p = path.join(reelDir(id), "meta.json");
-  const m = readMetaSafe(p, id);
+  const m = readMetaSafe(p, id), was = m.status;
   Object.assign(m, patch);
   // a reel that moved on is no longer failed: drop the old error (it stays in statusHistory and the run files)
   if (patch.status && !["failed", "interrupted", "invalid"].includes(patch.status) && !("error" in patch)) delete m.error;
   if (patch.status) m.statusHistory = [...(m.statusHistory ?? []), { at: now(), status: patch.status, note: note ?? "" }];
   writeJson(p, m);
+  // the owner hears about it on Telegram (factory/notify.mjs): a reel waits for approval
+  if (patch.status === "ready" && was !== "ready" && !id.startsWith("_")) {
+    const sc = m.selfCheck, score = m.scorecard?.overall ?? m.scorecard?.overall_score;
+    notify("ready", `"${m.title ?? id}" is ready for your approval${score ? ` (score ${score}/5)` : ""}.${sc?.gaveUp ? ` Open points the factory could not fix: ${(sc.open ?? []).slice(0, 3).join(" · ")}` : ""}`, { reel: id, key: `ready:${id}:${m.statusHistory.length}` });
+  }
   return m;
 }
 /** Run a command, streaming output to the reel log. Resolves { code, out }. */

@@ -12,6 +12,7 @@ import { logUsage } from '../../scripts/usage_log.mjs';
 import { logsApi } from './logs';
 import { musicUse, musicFamily } from '../../scripts/variety.mjs';
 import { omniCost, OMNI_DEFAULTS } from '../omni.mjs';
+import { send as sendNotice } from '../notify.mjs';
 import { dbStatus, startDbSync, syncDb } from './db';
 import { agentId, agentKeyName, childEnv, agentLogout, agentStatus, allAgentStatus, cancelAgentLogin, cancelLogin, claudeStatus, claudeStatusNow, engineState, feed, installAgent, loginState, logout, pauseFactory, resumeFactory, startAgentLogin, startClaude, startLogin, startRender, stopRun, submitLoginCode } from './engine';
 import { AGENTS, AGENT_IDS, type AgentId } from './agents';
@@ -233,6 +234,8 @@ const KNOWN: Record<string, { label: string; help: string; testable?: boolean }>
   INSTAGRAM_BUSINESS_ID: { label: 'Instagram account ID', help: 'The numeric ID of your Instagram professional (Business / Creator) account.' },
   DATABASE_URL: { label: 'Database address (PostgreSQL, optional)', help: 'Leave empty to keep the activity database in a file on this laptop (factory/data/factory.db). For a VPS: postgres://user:password@host:5432/reelfactory?sslmode=require. See factory/DATABASE.md.' },
   GEMINI_API_KEY: { label: 'Google Gemini API key (AI images + Flow clips)', help: 'aistudio.google.com → Get API key. Sharper AI images (a few rupees each) and automatic Flow reel clips with Gemini Omni Flash (about $0.07 per second at 720p; needs billing on its Google project). Without it, a free image service makes the images and you make Flow clips by hand.', testable: true },
+  TELEGRAM_BOT_TOKEN: { label: 'Telegram bot token (notifications)', help: 'Telegram → @BotFather → /newbot → copy the token. The factory messages you when a reel is ready or something needs you (deploy/DEPLOY.md, Notifications).', testable: true },
+  TELEGRAM_CHAT_ID: { label: 'Telegram chat ID (notifications)', help: 'Send your bot any message, then open api.telegram.org/bot<token>/getUpdates and copy "chat":{"id": …}. Test sends a real message.', testable: true },
   PEXELS_API_KEY: { label: 'Pexels API key', help: 'pexels.com/api: free stock photos and videos.' },
   PIXABAY_API_KEY: { label: 'Pixabay API key', help: 'pixabay.com/api/docs: free photos, videos and music.' },
   FREESOUND_API_KEY: { label: 'Freesound API key', help: 'freesound.org/apiv2/apply: sound effects.' },
@@ -266,6 +269,10 @@ async function testKey(name: string) {
       return { ok: true, text: `Connected to @${j.username}${j.followers_count !== undefined ? ` · ${j.followers_count} followers` : ''}${j.account_type ? ` · ${j.account_type.toLowerCase()} account` : ''}` };
     }
   } catch (e) { return { ok: false, error: `Could not reach the service: ${(e as Error).message}` }; }
+  if (name === 'TELEGRAM_BOT_TOKEN' || name === 'TELEGRAM_CHAT_ID') { // a real test message (factory/notify.mjs)
+    const r = await sendNotice('Test message: notifications work. You will hear from the factory here when a reel is ready or something needs you.');
+    return r.ok ? { ok: true, text: 'Test message sent: check Telegram' } : { ok: false, error: r.error ?? 'Telegram refused the message' };
+  }
   return { ok: false, error: 'No test available for this key' };
 }
 function listKeys() {

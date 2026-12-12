@@ -10,6 +10,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 import { logUsage } from '../../scripts/usage_log.mjs';
+import { notify } from '../notify.mjs';
 import { AGENTS, AGENT_IDS, LIMIT_RE, PLAIN_LIMIT_RE, adapterNote, agentCommands, flushFeed, readAgentStatus, resolveBin, runSpec, parseLine, loginSpec, type AgentId, type RunFacts } from './agents';
 
 const ROOT = path.resolve(import.meta.dir, '..', '..');
@@ -696,7 +697,10 @@ export async function startAgent(trigger = 'manual'): Promise<Run> {
         const at = scheduleRetry(wait);
         run.error = `${def.short}'s usage limit was reached.${at ? ` Trying again at ${hhmm(at)}.` : ' No more retries today.'}`;
         report(`${def.short} couldn't work: the usage limit of your ${keyUsed ? 'API key' : 'plan'} was reached. ${at ? `The dashboard tries again at ${hhmm(at)}.` : 'It tries again at the next scheduled run.'} Nothing is lost: the work waits.`);
-      } else report(`The ${def.short} run ${run.status === 'stopped' ? 'was stopped' : 'failed'}: ${run.error ?? 'unknown error'}. It is tried again at the next scheduled run. Details: dashboard → AI engine → Runs.`);
+      } else {
+        report(`The ${def.short} run ${run.status === 'stopped' ? 'was stopped' : 'failed'}: ${run.error ?? 'unknown error'}. It is tried again at the next scheduled run. Details: dashboard → AI engine → Runs.`);
+        if (run.status !== 'stopped') notify('failed', `The ${def.short} run failed: ${String(run.error ?? 'unknown error').slice(0, 300)}. It is tried again at the next scheduled run (dashboard: AI engine, Runs).`, { key: `run-failed:${String(run.error ?? '').slice(0, 40)}` });
+      }
     } else if (!(fs.existsSync(reportFile) && fs.statSync(reportFile).size > reportBefore)) {
       report(`${def.short} finished but wrote no report. Its last words: ${run.summary ?? '(none)'}`);
     }
@@ -764,7 +768,11 @@ export function startRender(reel: string, trigger = 'worker'): Run {
       : sc?.gaveUp ? `"${title}" is **ready for your review**, but the factory could not fix everything in ${sc.rounds} rounds: ${(sc.open ?? []).join(' · ')}`
       : `"${title}" is rendered and **ready for your review** (dashboard → Reels).`);
     else if (run.status === 'done' && res.status === 'needs-final-check') report(`"${title}" is rendered. The factory now checks it itself (round ${sc?.rounds ?? 1}) and fixes what it finds before it comes to you.`);
-    else if (run.status === 'failed') report(`The render of "${title}" failed: ${run.error}. Claude looks at it in the next run.`);
+    else if (run.status === 'failed') {
+      report(`The render of "${title}" failed: ${run.error}. Claude looks at it in the next run.`);
+      // the worker retries a failed render once; the owner hears about the second failure
+      if ((renderFails.get(reel) ?? []).filter((t) => Date.now() - t < 6 * 3600e3).length >= 2) notify('failed', `The render of "${title}" failed twice: ${String(run.error ?? '').slice(0, 300)}. Claude looks at it in the next run.`, { reel, key: `render-failed:${reel}` });
+    }
     save(run); current = null;
     if (run.status === 'done' && res.status === 'needs-final-check') setTimeout(() => selfCheck(reel), 5_000);
   });
@@ -857,6 +865,8 @@ export function tick() {
       // a missed login is often fixed within minutes (or by the owner): try again in 30 min, not 12 h later
       const at = /not (logged|signed) in/i.test(r.error ?? '') ? scheduleRetry(30) : null;
       report(`The scheduled run couldn't start: ${r.error}${at ? ` The dashboard tries again at ${hhmm(at)}.` : ''}`);
+      const loggedOut = /not (logged|signed) in/i.test(r.error ?? '');
+      notify(loggedOut ? 'login' : 'failed', `The scheduled run couldn't start: ${String(r.error ?? '').slice(0, 300)}.${loggedOut ? ' Log in to Claude again over SSH (deploy/DEPLOY.md, step 4).' : ''}${at ? ` It tries again at ${hhmm(at)}.` : ''}`, { key: loggedOut ? 'claude-logged-out' : `start-failed:${String(r.error ?? '').slice(0, 40)}` });
     });
   } catch (e) { console.error('scheduler:', e); }
 }
