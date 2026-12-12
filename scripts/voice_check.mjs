@@ -7,6 +7,7 @@
 // Usage: node scripts/voice_check.mjs <voice.mp3> [--lang guj|hin|eng]   (prints the JSON result)
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import dotenv from "dotenv";
 import { logUsage } from "./usage_log.mjs";
 dotenv.config({ path: ".env.local", quiet: true });
@@ -59,7 +60,7 @@ export async function checkVoice(file, { language = "gujarati", banned = [], war
   return { ok: !problems.length, problems, text: tr.text, cached: tr.cached };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"))) {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const file = process.argv[2];
   const lang = process.argv.includes("--lang") ? process.argv[process.argv.indexOf("--lang") + 1] : "gujarati";
   const facts = JSON.parse(fs.readFileSync("factory/brand/facts.json", "utf8"));
