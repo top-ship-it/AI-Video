@@ -256,6 +256,11 @@ Copy the LOOK only: never their footage, logos, music, exact words or watermark 
    Instagram reels"): `"captions": "house"` with the template from CLIPS.md "The house edit": three-row captions,
    logo, light leaks / smear / blur-cut, glass cards on the spoken words, callouts, the presenter bubble over b-roll,
    the cream end card. Read `factory/IG-EFFECTS.md` before writing the edit. Other caption styles only on request.
+   **End cards rotate** (owner, 12 Dec 2026: "use all one by one as a rotate"): every house reel gets the next of
+   the 10 animated cards in `factory/house/endcards.json` (lion fur particles, light-ray reveals, shards, cables,
+   halo, chrome), pinned in edit.json `house.endStyle` on the first render. The card lasts 6.5 s, so the footage
+   ends ~4 s before the last word and the last line (the comment ask) is said over the card; `house.endAsk` is the
+   label shown on it. `"endStyle": "classic"` brings back the short cream card.
    **Canva-style effects** (owner, 12 Dec 2026, from a Canva-made reel): read `factory/CANVA-EFFECTS.md` too and use
    2–3 of them per reel on top of the house edit: the cuts `flow` / `spin-blur` / `flip` / `chop` / `brush`, the shot
    fx `shake-zoom` / `chroma-wave` / `old-tv`, `words` with `"anim"` typewriter / stomp / rise / tumble / block, and a

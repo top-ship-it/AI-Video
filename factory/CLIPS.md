@@ -91,7 +91,9 @@ node factory/run.mjs clips-new --from <folder of clips> --title "Install day" --
 
 **The close (voice edits, refused by `validate` since 12 Dec 2026).** The voice decides the reel's length: the last
 shot ends ≤ 0.3 s after the last spoken word and the end card is short (`"outroSeconds": 2`), so the reel never sits
-silent for more than 2.5 s at the end (captions stop at the end card; a silent end card scored the close 3/5). Never
+silent for more than 2.5 s at the end (captions stop at the end card; a silent end card scored the close 3/5). With the animated end cards (`factory/house/endcards.json`, 6.5 s, one per reel in rotation, pinned in
+`house.endStyle`) the footage ends ~4 s before the last word instead, so the last line is said over the card's
+reveal; `house.endAsk` puts the comment ask on the card. Never
 pad a short voice up to `length`. One of the last three voice lines asks viewers to save or send the reel; the owner's
 own recordings can't take a new line, so for them put the ask on screen as `text` in one of the last two shots
 (e.g. "નવું ઘર લેનાર મિત્રને મોકલો", "Save karo, kaam aayega").
