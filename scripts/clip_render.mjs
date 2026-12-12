@@ -547,7 +547,7 @@ if (HOUSE) {
     hev.push({ type: "cap", a: a - 0.03, b, fade: true, y: T.y ?? E.captionY ?? 0.66, entry: T.entry ?? HO.entry ?? "wipe",
       lead, hero: { text: String(T.hero ?? ""), t: ht }, tail, script: T.script ? { text: T.script, t: ht + 0.3 } : null });
   }
-  // glass cards (reel times or spoken words): { kind: checklist|stepper|equation|status, title, at, until, items }
+  // glass cards (reel times or spoken words): { kind: equation|status (checklist + stepper retired), title, at, until, items }
   const cards = [].concat(E.cards ?? []).map((c) => ({ ...c, a: when(c.at ?? c.say, 0) })).filter((c) => c.a !== null).sort((x, y) => x.a - y.a);
   cards.forEach((c, j) => {
     const b = when(c.until, c.a) ?? Math.min(cards[j + 1]?.a ?? 1e9, c.a + 5, capEnd);

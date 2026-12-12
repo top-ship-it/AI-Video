@@ -89,6 +89,13 @@ node factory/run.mjs clips-new --from <folder of clips> --title "Install day" --
 }
 ```
 
+**Faces stay clear (owner, 12 Dec 2026: the "4 ANSWERS" stepper card sat on the main character's face).** No card,
+callout, label, caption or logo may cover any part of a person's face at any moment. `scripts/face_cover_check.py`
+finds the faces in the edited shots (BlazeFace, 4 samples a second) and compares them with the house overlay and the
+text layer: `approve-render` refuses a draft with a covered face, and the final check makes every hit a machine error
+(a red-boxed frame in `stills/face_NN.jpg` / `final-check/face_NN.jpg`). Fix: move the card (`x` / `y`), the callout
+pill (`lx` / `ly`) or the text (`y`) to a part of the frame without a face, or take it out.
+
 **The close (voice edits, refused by `validate` since 12 Dec 2026).** The voice decides the reel's length: the last
 shot ends ≤ 0.3 s after the last spoken word and the end card is short (`"outroSeconds": 2`), so the reel never sits
 silent for more than 2.5 s at the end (captions stop at the end card; a silent end card scored the close 3/5). With the animated end cards (`factory/house/endcards.json`, 6.5 s, one per reel in rotation, pinned in
@@ -161,9 +168,8 @@ colours and frame timings, is in `factory/IG-EFFECTS.md` and the reels themselve
   },
   "outroTransition": "leak",             // the end card arrives through a warm leak (default in the house edit)
   "cards": [                             // dark glass cards, each item lands on its spoken word ("say"). The ticked
-                                         // "checklist" card is retired (owner, 12 Dec 2026): validate refuses it
-    { "kind": "stepper", "title": "Manufacturing stages", "say": "stages",
-      "items": [{ "text": "Raw material", "say": "material" }, { "text": "Fittings", "say": "fittings" }] },
+                                         // "checklist" and "stepper" cards are retired (owner, 12 Dec 2026): validate
+                                         // refuses them. No card, callout or text may sit on a face (see below)
     { "kind": "equation", "title": "Components", "at": 17.0,
       "items": [{ "text": "Fittings" }, { "text": "Track" }, { "text": "Wire" }, { "text": "Invisible grill", "result": true }] },
     { "kind": "status", "title": "Installation ke waqt",

@@ -1110,6 +1110,7 @@ const FINAL_REVIEW = {
   hook: "the very first second already grabs attention (movement, a strong word, the main character), no slow or empty start",
   mainCharacter: "the main character (moustache, short wavy hair, dark checked shirt) leads the reel: the opener, most hero moments and any name / freeze moment are him",
   presenter: "the red-kurta / maroon printed-kurta presenter is in NO frame, not even for a moment or in a grid / bubble",
+  facesClear: "no card, callout, label, caption or logo covers any part of a person's face at any moment (owner, 12 Dec 2026); the machine's face check is in the errors above",
   wordsClear: "every word behind or in front of a person is fully readable: no letter is cut or covered by a head, hair, arm or body, also while the word enters and leaves (a word falling down through the person is a mistake)",
   spelling: "every on-screen word is spelled right, makes sense where it appears and is not used in the other recent reels",
   textSafe: "no text is cut off at the frame edge or overlaps other text, and nothing important sits in Instagram's top ~180 px, bottom ~280 px or right ~120 px",
@@ -1123,6 +1124,7 @@ const FINAL_REVIEW = {
 const OWNER_RULES = [
   "BTS / clip reels star the main character (settings.mainCharacter, factory/house/main-character.png).",
   "Never the red-kurta or maroon printed-kurta presenter in any frame.",
+  "Nothing covers a person's face: no card, label, caption, callout or logo on any face (the stepper card is retired).",
   "Words behind the person: every letter readable; if the person would cover any letter the word goes in front (no 'ACT ON', 'SFT').",
   "Fresh words in every reel: never the same on-screen words as the reels of the last 3 weeks.",
   "45–60 seconds, with room for many effects and motions (the reference reels are busy, never plain cuts only).",
@@ -1191,8 +1193,23 @@ function machineCheck(id) {
   for (const r of repeatedWords(id, e)) errors.push(`on-screen words repeat reel ${r.id}: ${r.shared.slice(0, 8).join(", ")}`);
   (e.shots ?? []).forEach((x, k) => { for (const b of [].concat(x.behind ?? [])) if (b.leave === "fall" && !b.front) errors.push(`shot ${k + 1}: "leave": "fall" drops the words down through the person (letters cut on the way out): leave it out (they smear out sideways) or put them in front`); });
   if (/kurta/i.test(JSON.stringify(e))) warnings.push("edit.json mentions a kurta: make sure that presenter is in no frame");
+  const fc = faceCover(id, false);
+  if (fc.error) warnings.push(`the face check did not run (${fc.error}): look at every face in the sheets for cards, labels or captions on it`);
+  for (const h of fc.hits ?? []) errors.push(faceHitText(h));
   return { errors, warnings, probe: p };
 }
+
+/** Nothing drawn may cover a person's face (owner, 12 Dec 2026: the stepper card sat on the main character's face):
+ *  scripts/face_cover_check.py finds the faces in the edited shots and compares them with the overlay and text layers.
+ *  → { hits: [{ from, to, shot, share, by, picture }] } or { error } */
+function faceCover(id, draft) {
+  const dir = reelDir(id);
+  if (!fs.existsSync(path.join(dir, draft ? "render_draft.json" : "render.json"))) return { error: "no render yet" };
+  const r = spawnSync(PY_FX(), ["-I", path.join(ROOT, "scripts", "face_cover_check.py"), dir, ...(draft ? ["--draft"] : [])], { encoding: "utf8", timeout: 900_000, maxBuffer: 1 << 26 });
+  if (r.status !== 0) return { error: (r.stderr || "").trim().split("\n").slice(-2).join(" | ") || `exit ${r.status}` };
+  return readJson(path.join(dir, draft ? "face-cover_draft.json" : "face-cover.json"), { error: "no face-cover.json" });
+}
+const faceHitText = (h) => `${h.by.join(" + ")} covers ${Math.round(h.share * 100)}% of a face at ${h.from}–${h.to} s (shot ${h.shot}${h.picture ? `, see ${h.picture}` : ""}): move it off the face (card x / y, callout lx / ly, text y) or take it out`;
 
 /** Contact sheets of the real render (1 frame a second, 20 a page) and a frame of every word moment. */
 function finalSheets(id) {
@@ -1706,8 +1723,10 @@ function validateClips(id) {
   if (e.house?.entry && !["wipe", "letters", "pop", "slide"].includes(e.house.entry)) errors.push('house.entry must be wipe, letters, pop or slide');
   (e.cards ?? []).forEach((c, k) => {
     // owner, 12 Dec 2026: "you can skip this effect for upcoming all next reels" (the ticked "NOT JUST BALCONIES" card)
-    if ((c.kind ?? "checklist") === "checklist") errors.push(`card ${k + 1}: the checklist card is retired (owner, 12 Dec 2026): show the list another way (callouts, words behind the person, a house title, or a stepper / equation / status card)`);
-    else if (!["stepper", "equation", "status"].includes(c.kind)) errors.push(`card ${k + 1}: kind must be stepper, equation or status`);
+    if ((c.kind ?? "checklist") === "checklist") errors.push(`card ${k + 1}: the checklist card is retired (owner, 12 Dec 2026): show the list another way (callouts, words behind the person, a house title, or an equation / status card)`);
+    // owner, 12 Dec 2026: the "4 ANSWERS" stepper sat on the main character's face: "factory should not use this kind of cards"
+    else if (c.kind === "stepper") errors.push(`card ${k + 1}: the stepper card is retired (owner, 12 Dec 2026: it covered the main character's face): show the steps another way (callouts, a house title on each step, words behind the person)`);
+    else if (!["equation", "status"].includes(c.kind)) errors.push(`card ${k + 1}: kind must be equation or status`);
     if (!Array.isArray(c.items) || !c.items.length) errors.push(`card ${k + 1}: needs items`);
     if (c.kind === "stepper" && (c.items?.length ?? 0) > 5) errors.push(`card ${k + 1}: a stepper holds 3–5 steps`);
     if (c.at === undefined && c.say === undefined) errors.push(`card ${k + 1}: needs "at" (seconds) or "say" (the spoken word it appears on)`);
@@ -1878,8 +1897,9 @@ effects on top of the cut (factory/CLIPS.md has every field). validate refuses a
 \`layout\` shot and \`big\` moment counts once).
 - **The house layer** \`"house": { "theme": "mint" }\`${q.house ? " (this request asks for it)" : ""}: the TOPGRILLS logo, light-leak cuts
   (\`"transition": "leak"\`, 2–4 a reel), the cream end card with phone and address, plus:
-  - \`cards\`: dark glass cards that build item by item on the spoken words (\`stepper\`, \`equation\`, \`status\`):
-    the steps, glass vs grill. 0–2 a reel. NO \`checklist\` card: the owner retired it (12 Dec 2026), validate refuses it.
+  - \`cards\`: dark glass cards that build item by item on the spoken words (\`equation\`, \`status\`):
+    glass vs grill. 0–2 a reel. NO \`checklist\` or \`stepper\` card: the owner retired both (12 Dec 2026), validate refuses them.
+    Never on a face: no card, callout or text may cover any part of a person's face (approve-render and the final check refuse it).
   - \`callouts\` per shot: a line from a point in the frame to a label ("AISI 316", "2 INCH", "430 KGF") on the cable,
     the panel, the detail.
 - **Per-shot \`fx\`** (\`[{ "type", "at", "until" }]\`, seconds inside the shot): \`rgb\` (split + shake on a hit) · \`burst\`
@@ -2817,6 +2837,9 @@ function cmdApproveRender(id) {
   const m = readJson(path.join(reelDir(id), "meta.json"), {});
   if (m.status !== "stills-ready") throw new Error(`reel "${id}" is "${m.status}", not "stills-ready": run continue ${id} --pause-after-stills first`);
   if (!flag("skip-style-check")) { const g = styleCheck(id); if (!g.ok) return { reel: id, status: m.status, ok: false, note: "style check failed: fix the stills or style-review.json first", errors: g.errors, board: g.board }; }
+  { const fc = faceCover(id, true); // the draft has the same cards, labels and captions as the final render
+    if (fc.hits?.length) return { reel: id, status: m.status, ok: false, note: "something covers a face in the draft: fix edit.json, then continue --from stills --pause-after-stills", errors: fc.hits.map(faceHitText) };
+    if (fc.error) log(id, `face check on the draft did not run: ${fc.error}`); }
   setMeta(id, { status: "render-queued", stage: "render" }, "Stills approved, final render queued for the dashboard worker");
   return { reel: id, status: "render-queued" };
 }

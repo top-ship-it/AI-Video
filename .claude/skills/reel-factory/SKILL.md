@@ -261,6 +261,9 @@ Copy the LOOK only: never their footage, logos, music, exact words or watermark 
    halo, chrome), pinned in edit.json `house.endStyle` on the first render. The card lasts 6.5 s, so the footage
    ends ~4 s before the last word and the last line (the comment ask) is said over the card; `house.endAsk` is the
    label shown on it. `"endStyle": "classic"` brings back the short cream card.
+   **Faces stay clear** (owner, 12 Dec 2026): no card, callout, label, caption or logo on any part of a person's face.
+   The stepper card is retired (it covered the main character's face). `approve-render` (draft) and the final check
+   run `scripts/face_cover_check.py` and refuse a covered face; move the card / pill / text or take it out.
    **Canva-style effects** (owner, 12 Dec 2026, from a Canva-made reel): read `factory/CANVA-EFFECTS.md` too and use
    2–3 of them per reel on top of the house edit: the cuts `flow` / `spin-blur` / `flip` / `chop` / `brush`, the shot
    fx `shake-zoom` / `chroma-wave` / `old-tv`, `words` with `"anim"` typewriter / stomp / rise / tumble / block, and a

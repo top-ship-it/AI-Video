@@ -102,7 +102,7 @@ The 4 oldest reels (De…) add motion-graphic inserts and stickers.
 - **Checklist:** retired for new reels (owner, 12 Dec 2026, the "NOT JUST BALCONIES" ticked card): validate refuses it.
   - Ticks can pop in 2 frames apart at the end.
 - **Negative list:** grey outlined circles turn red (#E5484D) with an ×, and the labels get a strikethrough and go grey, in 1–2 frames.
-- **Stepper:** 3–5 numbered nodes joined by a line.
+- **Stepper:** retired for new reels (owner, 12 Dec 2026: the "4 ANSWERS" card covered the main character's face): validate refuses it. Was 3–5 numbered nodes joined by a line.
   - Inactive: dark node with a #4F5759 ring. Active: accent fill with a glow. Done: accent fill with ✓.
   - When a step advances: the line fills left to right over 3 frames, the node fills in 1 frame, and the label fades in over 3 frames.
   - It advances on the cut to the matching b-roll.
