@@ -152,12 +152,10 @@ colours and frame timings, is in `factory/IG-EFFECTS.md` and the reels themselve
                                          // music edits: a three-row title held over shot 4 (or "at"/"until" in reel s)
   },
   "outroTransition": "leak",             // the end card arrives through a warm leak (default in the house edit)
-  "cards": [                             // dark glass cards, each item lands on its spoken word ("say")
+  "cards": [                             // dark glass cards, each item lands on its spoken word ("say"). The ticked
+                                         // "checklist" card is retired (owner, 12 Dec 2026): validate refuses it
     { "kind": "stepper", "title": "Manufacturing stages", "say": "stages",
       "items": [{ "text": "Raw material", "say": "material" }, { "text": "Fittings", "say": "fittings" }] },
-    { "kind": "checklist", "title": "Wire check", "say": "check", "x": 0.05, "y": 0.14, "w": 0.48,
-      "items": [{ "text": "Quality" }, { "text": "Price", "state": "no", "then": "mat" },   // "no" turns red + struck
-                { "text": "Ask the manufacturer", "cta": true }] },                        // cta = arrow pill
     { "kind": "equation", "title": "Components", "at": 17.0,
       "items": [{ "text": "Fittings" }, { "text": "Track" }, { "text": "Wire" }, { "text": "Invisible grill", "result": true }] },
     { "kind": "status", "title": "Installation ke waqt",

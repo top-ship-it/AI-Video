@@ -99,7 +99,7 @@ The 4 oldest reels (De…) add motion-graphic inserts and stickers.
 - Each item appears on its spoken word, fading in over 2–4 frames.
 
 **Variants:**
-- **Checklist:** an accent circle with a dark ✓ beside a white bold uppercase item.
+- **Checklist:** retired for new reels (owner, 12 Dec 2026, the "NOT JUST BALCONIES" ticked card): validate refuses it.
   - Ticks can pop in 2 frames apart at the end.
 - **Negative list:** grey outlined circles turn red (#E5484D) with an ×, and the labels get a strikethrough and go grey, in 1–2 frames.
 - **Stepper:** 3–5 numbered nodes joined by a line.

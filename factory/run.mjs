@@ -1675,7 +1675,9 @@ function validateClips(id) {
   if (e.house?.theme && !["mint", "cyan"].includes(e.house.theme)) errors.push('house.theme must be "mint" or "cyan"');
   if (e.house?.entry && !["wipe", "letters", "pop", "slide"].includes(e.house.entry)) errors.push('house.entry must be wipe, letters, pop or slide');
   (e.cards ?? []).forEach((c, k) => {
-    if (!["checklist", "stepper", "equation", "status"].includes(c.kind ?? "checklist")) errors.push(`card ${k + 1}: kind must be checklist, stepper, equation or status`);
+    // owner, 12 Dec 2026: "you can skip this effect for upcoming all next reels" (the ticked "NOT JUST BALCONIES" card)
+    if ((c.kind ?? "checklist") === "checklist") errors.push(`card ${k + 1}: the checklist card is retired (owner, 12 Dec 2026): show the list another way (callouts, words behind the person, a house title, or a stepper / equation / status card)`);
+    else if (!["stepper", "equation", "status"].includes(c.kind)) errors.push(`card ${k + 1}: kind must be stepper, equation or status`);
     if (!Array.isArray(c.items) || !c.items.length) errors.push(`card ${k + 1}: needs items`);
     if (c.kind === "stepper" && (c.items?.length ?? 0) > 5) errors.push(`card ${k + 1}: a stepper holds 3–5 steps`);
     if (c.at === undefined && c.say === undefined) errors.push(`card ${k + 1}: needs "at" (seconds) or "say" (the spoken word it appears on)`);
@@ -1826,8 +1828,8 @@ effects on top of the cut (factory/CLIPS.md has every field). validate refuses a
 \`layout\` shot and \`big\` moment counts once).
 - **The house layer** \`"house": { "theme": "mint" }\`${q.house ? " (this request asks for it)" : ""}: the TOPGRILLS logo, light-leak cuts
   (\`"transition": "leak"\`, 2–4 a reel), the cream end card with phone and address, plus:
-  - \`cards\`: dark glass cards that build item by item on the spoken words (\`checklist\`, \`stepper\`, \`equation\`,
-    \`status\`): the facts, the steps, glass vs grill. 1–3 a reel.
+  - \`cards\`: dark glass cards that build item by item on the spoken words (\`stepper\`, \`equation\`, \`status\`):
+    the steps, glass vs grill. 0–2 a reel. NO \`checklist\` card: the owner retired it (12 Dec 2026), validate refuses it.
   - \`callouts\` per shot: a line from a point in the frame to a label ("AISI 316", "2 INCH", "430 KGF") on the cable,
     the panel, the detail.
 - **Per-shot \`fx\`** (\`[{ "type", "at", "until" }]\`, seconds inside the shot): \`rgb\` (split + shake on a hit) · \`burst\`
