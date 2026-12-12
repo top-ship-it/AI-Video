@@ -63,10 +63,14 @@ nginx -t && systemctl reload nginx
 echo "== 7. what is left for you"
 cat <<EOM
   a) Keys:      sudo -u $USER_NAME cp $APP/.env.example $APP/.env.local && sudo -u $USER_NAME nano $APP/.env.local
-  b) Claude:    sudo -u $USER_NAME -H ~/.local/bin/claude      (log in once; factory runs use this login)
-  c) Domain:    edit server_name in /etc/nginx/sites-available/reel-factory, then
-                sudo nginx -t && sudo systemctl reload nginx && sudo certbot --nginx -d <your domain>
+  b) Claude:    sudo -u $USER_NAME -H /home/$USER_NAME/.local/bin/claude   (log in once over SSH: open the link it
+                prints on your PC, paste the code back; the dashboard's own login button can't finish on a server)
+  c) Domain:    edit server_name in /etc/nginx/sites-available/reel-factory AND DASHBOARD_ORIGINS in
+                /etc/systemd/system/reel-factory.service (https://<your domain>), then
+                sudo systemctl daemon-reload && sudo nginx -t && sudo systemctl reload nginx && sudo certbot --nginx -d <your domain>
   d) Start:     sudo systemctl start reel-factory && journalctl -u reel-factory -f
-  e) Dashboard: open https://<your domain>, set a new dashboard password on the first visit.
-  f) Flow robot: needs Chrome signed in to the Google account with Flow credits (see deploy/DEPLOY.md).
+  e) Password:  from your PC: ssh -L 4321:127.0.0.1:4321 <you>@<server>, open http://localhost:4321 and create the
+                dashboard password (it is refused through the public address, so nobody else can claim it)
+  f) Dashboard: https://<your domain>, log in; AI engine page > Schedule: choose "This dashboard"
+  g) Flow robot: needs Chrome signed in to the Google account with Flow credits (see deploy/DEPLOY.md).
 EOM

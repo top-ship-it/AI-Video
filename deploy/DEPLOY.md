@@ -38,15 +38,30 @@ Software the script installs: ffmpeg, Node.js 22, Bun, Python 3.12 + the effects
 ## Steps
 1. Copy the zip to the VPS: `scp reel-factory-deploy-*.zip user@vps:~`
 2. On the VPS: `unzip reel-factory-deploy-*.zip && cd reel-factory && sudo bash deploy/setup-ubuntu.sh`
-3. Keys: `sudo -u factory cp /opt/reel-factory/.env.example /opt/reel-factory/.env.local`, then fill in
+3. Keys (the server has none of the PC's): `sudo -u factory cp /opt/reel-factory/.env.example /opt/reel-factory/.env.local`, then fill in
    ElevenLabs, Gemini and the other keys (`sudo -u factory nano /opt/reel-factory/.env.local`).
-4. Claude login for factory runs: `sudo -u factory -H ~factory/.local/bin/claude` and log in once.
-5. Domain + HTTPS: set `server_name` in `/etc/nginx/sites-available/reel-factory`, then
+4. Claude login for factory runs, over SSH: `sudo -u factory -H /home/factory/.local/bin/claude`. Open the link it
+   prints on your PC, sign in, and paste the code back into the SSH window. (The dashboard's "Log in" button finishes
+   the sign-in on the server's own localhost, so it can't complete from your browser on a server.)
+5. Domain + HTTPS: set `server_name` in `/etc/nginx/sites-available/reel-factory` and `DASHBOARD_ORIGINS` in
+   `/etc/systemd/system/reel-factory.service` to `https://factory.yourdomain.com`, then `sudo systemctl daemon-reload`,
    `sudo nginx -t && sudo systemctl reload nginx && sudo certbot --nginx -d factory.yourdomain.com`.
 6. Start: `sudo systemctl start reel-factory`. Logs: `journalctl -u reel-factory -f`.
-7. Open `https://factory.yourdomain.com` and set a new dashboard password.
-8. Optional, for the activity history: copy `factory/data/factory.db` from the PC to `/opt/reel-factory/factory/data/`
+7. Create the dashboard password through an SSH tunnel (the public address refuses it, so nobody who finds the site
+   first can claim it): on your PC `ssh -L 4321:127.0.0.1:4321 you@server`, open `http://localhost:4321`, create the
+   password and keep the recovery code.
+8. Open `https://factory.yourdomain.com` and log in. In the dashboard: AI engine page, Schedule card, set the runner
+   to **This dashboard**. The "Claude app" runner is a desktop-app task on the PC and does not exist on the server.
+9. Optional, for the activity history: copy `factory/data/factory.db` from the PC to `/opt/reel-factory/factory/data/`
    (with the service stopped), then `sudo chown factory: /opt/reel-factory/factory/data/factory.db`.
+
+## How you use it from the server
+- Everything goes through the dashboard at `https://factory.yourdomain.com` (phone or PC): reel approvals, voice
+  recording / upload, Flow clip uploads, topics, settings, the schedule, logs. Finished reels download from the reel page.
+- The nightly / twice-daily factory runs come from the dashboard's own scheduler (runner "This dashboard"), which
+  starts Claude Code on the server with the login from step 4.
+- Run the PC and the server at the same time only if they don't share the schedule: switch automation off on one.
+- Backups: `factory/reels`, `factory/data/factory.db`, `.env.local` and `.dashboard-auth.json` live only on the server.
 
 ## Known limits on a Linux VPS
 - **Flow robot**: it drives a Chrome window that is signed in to the Google account with Flow credits. A VPS has no

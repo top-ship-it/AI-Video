@@ -20,7 +20,8 @@ const ROOT = path.resolve(import.meta.dir, '..', '..'); // D:\AI Video
 const F = (...p: string[]) => path.join(ROOT, 'factory', ...p);
 const ENV = path.join(ROOT, '.env.local');
 const PORT = Number(process.env.DASHBOARD_PORT ?? 4321);
-const ORIGINS = new Set([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`]);
+// on a server behind nginx the dashboard is opened at its own address: DASHBOARD_ORIGINS=https://factory.example.com (comma list)
+const ORIGINS = new Set([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`, ...(process.env.DASHBOARD_ORIGINS ?? '').split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean)]);
 
 // ------------------------------------------------------------------ helpers
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
@@ -137,7 +138,7 @@ function flowSummary(d: string) {
 // when every shot has a clip the reel is clips-uploaded and Claude checks the takes, edits and renders it.
 let flowRobotProc: ReturnType<typeof Bun.spawn> | null = null, flowLoginProc: ReturnType<typeof Bun.spawn> | null = null, flowTickBusy = false;
 async function flowTick() {
-  if (flowTickBusy) return; flowTickBusy = true;
+  if (flowTickBusy || process.env.REEL_DASHBOARD_PREVIEW) return; flowTickBusy = true; // the design preview never starts the robot
   try {
     const s = readJson<any>(F('settings.json'), {});
     const waiting = fs.readdirSync(F('reels')).filter((id) => { const m = readJson<any>(F('reels', id, 'meta.json'), {}); return m.flow && m.status === 'uploading'; });
@@ -948,6 +949,9 @@ async function authApi(req: Request, url: URL): Promise<Response> {
   const withCookie = (data: unknown, token: string) => { const r = json(data); r.headers.append('set-cookie', auth.cookieFor(token, secure)); return r; };
   try {
     if (p === '/state' && m === 'GET') return json({ setup: auth.isSetUp(), loggedIn: auth.loggedIn(req) });
+    // on a public server the first visitor could otherwise choose the password: create it through an SSH tunnel
+    // (ssh -L 4321:127.0.0.1:4321 user@server, then http://localhost:4321). Requests through nginx carry X-Forwarded-For.
+    if (p === '/setup' && m === 'POST' && req.headers.get('x-forwarded-for') && process.env.DASHBOARD_REMOTE_SETUP !== '1') return bad('Create the first password from the server itself: open an SSH tunnel (ssh -L 4321:127.0.0.1:4321 you@server) and use http://localhost:4321. See deploy/DEPLOY.md.', 403);
     if (p === '/setup' && m === 'POST') { const r = await auth.setup(b.password); return withCookie({ ok: true, recovery: r.recovery }, r.token); }
     if (p === '/login' && m === 'POST') return withCookie({ ok: true }, await auth.login(b.password));
     if (p === '/logout' && m === 'POST') { auth.logout(req); const r = json({ ok: true }); r.headers.append('set-cookie', auth.clearCookie(secure)); return r; }
@@ -962,7 +966,7 @@ async function authApi(req: Request, url: URL): Promise<Response> {
 const server = Bun.serve({
   hostname: '127.0.0.1',
   port: PORT,
-  development: true,
+  development: process.env.NODE_ENV !== 'production', // production on a server: no dev overlay / stack traces in the browser
   maxRequestBodySize: 4 * 1024 ** 3, // 4K phone clips are big
   routes: { '/': dashboard },
   async fetch(req) {

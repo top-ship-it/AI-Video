@@ -11,6 +11,8 @@ User=factory
 WorkingDirectory=/opt/reel-factory
 Environment=NODE_ENV=production
 Environment=DASHBOARD_PORT=4321
+# the address you open the dashboard at (without it every button is refused as "another website")
+Environment=DASHBOARD_ORIGINS=https://factory.example.com
 Environment=BUN_EXE=/home/factory/.bun/bin/bun
 Environment=CLAUDE_BIN=/home/factory/.local/bin/claude
 Environment=PATH=/home/factory/.bun/bin:/home/factory/.local/bin:/usr/local/bin:/usr/bin:/bin
