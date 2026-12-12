@@ -15,7 +15,10 @@ apt-get update
 apt-get install -y curl ca-certificates gnupg unzip git build-essential \
   ffmpeg python3.12 python3.12-venv python3-pip \
   fonts-noto-core fonts-noto-ui-core fontconfig \
-  nginx certbot python3-certbot-nginx xvfb
+  nginx certbot python3-certbot-nginx xvfb x11vnc
+
+echo "== 1b. time zone (the factory schedule is in India time)"
+timedatectl set-timezone Asia/Kolkata || true
 
 echo "== 2. Node.js 22"
 if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then
@@ -52,8 +55,10 @@ sudo -u "$USER_NAME" -H bash -lc "
 "
 
 echo "== 6. systemd service + nginx site"
+cp "$APP/deploy/xvfb.service" /etc/systemd/system/xvfb.service
 cp "$APP/deploy/reel-factory.service" /etc/systemd/system/reel-factory.service
 systemctl daemon-reload
+systemctl enable --now xvfb
 systemctl enable reel-factory
 cp "$APP/deploy/nginx-reel-factory.conf" /etc/nginx/sites-available/reel-factory
 ln -sf /etc/nginx/sites-available/reel-factory /etc/nginx/sites-enabled/reel-factory
@@ -72,5 +77,5 @@ cat <<EOM
   e) Password:  from your PC: ssh -L 4321:127.0.0.1:4321 <you>@<server>, open http://localhost:4321 and create the
                 dashboard password (it is refused through the public address, so nobody else can claim it)
   f) Dashboard: https://<your domain>, log in; AI engine page > Schedule: choose "This dashboard"
-  g) Flow robot: needs Chrome signed in to the Google account with Flow credits (see deploy/DEPLOY.md).
+  g) Flow robot: sign in to Google once on the virtual screen (deploy/DEPLOY.md, "Flow robot sign-in")
 EOM

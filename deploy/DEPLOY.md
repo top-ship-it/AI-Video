@@ -5,7 +5,7 @@
 |---|---|---|
 | OS | Ubuntu 24.04 LTS (x86-64) | the setup script uses apt, systemd and Python 3.12 |
 | CPU / RAM | 4 vCPU, 8 GB RAM (8 vCPU / 16 GB better) | ffmpeg renders of 1080x1920 clip reels, MediaPipe checks |
-| Disk | 60 GB SSD free | each reel keeps its clips, shots and a ~1 GB master.mp4 |
+| Disk | 100 GB SSD (60 GB minimum) | a reel takes ~0.9 GB (clips, shots, master): ~100 reels before a clean-up |
 | GPU | not needed for Flow / clip reels | only the old motion-graphics engine (motion-as-code, WebGL) wants one |
 | Network | a domain pointing at the VPS | HTTPS for the dashboard (nginx + certbot) |
 
@@ -63,10 +63,45 @@ Software the script installs: ffmpeg, Node.js 22, Bun, Python 3.12 + the effects
 - Run the PC and the server at the same time only if they don't share the schedule: switch automation off on one.
 - Backups: `factory/reels`, `factory/data/factory.db`, `.env.local` and `.dashboard-auth.json` live only on the server.
 
+## Flow robot sign-in (once)
+The robot's Chrome draws on a virtual screen (`deploy/xvfb.service`, display :99). To see that screen once:
+1. On the server: `sudo -u factory x11vnc -display :99 -localhost -once`
+2. On your PC: `ssh -L 5900:localhost:5900 you@server`, then open a VNC viewer (e.g. RealVNC Viewer) at `localhost:5900`.
+3. In the dashboard: API keys page, **Sign in to Google Flow**. The robot's Chrome opens on that screen: sign in to the Google account
+   that has the Flow credits, then close the window. The login stays in `factory/.flow-chrome/` on the server.
+Only the SSH tunnel can reach the VNC screen (`-localhost`), and it closes when the viewer disconnects (`-once`).
+
+## Full automation on the server: what happens by itself
+The dashboard service runs the whole loop. Nobody needs to be at the PC.
+1. **Schedule** (AI engine page, runner "This dashboard", runTime India time, every 2 days): the dashboard starts
+   Claude Code on the server with the reel-factory skill. `node factory/run.mjs plan` says what to do next.
+2. **New reel**: the next topic (buyer topic at least every other reel), a script around one of the owner's recordings
+   (or an ElevenLabs voice), the Flow shot prompts, and the prompt check.
+3. **Flow clips**: the Flow robot makes the takes in Chrome on the virtual screen (settings `flowRobot`: 2 takes a shot,
+   at most `maxCreditsPerReel` credits). Then the clip check (`flow-qc`) and Claude's review of every clip.
+4. **Edit and checks**: edit.json → validate → stills → style check → face check → `approve-render`.
+5. **Render**: the dashboard's render worker renders every `render-queued` reel (one at a time).
+6. **Self-check**: machine check + face check + scorecard + Claude's final review; a "fix" re-edits and re-renders
+   (up to 3 rounds).
+7. **Ready**: the reel waits in the dashboard for **your approval**. Posting stays manual on purpose: download
+   instagram.mp4 / youtube.mp4 and the caption from the reel page and post them yourself.
+8. **Your change requests** ("Request changes" on a reel): Claude re-makes the reel within a minute, no schedule wait.
+9. **Restarts**: systemd restarts the dashboard after a crash or reboot; `run.mjs recover` puts interrupted renders back.
+   After a Claude usage limit the run retries by itself.
+
+What still needs you:
+- **Approve and post** each finished reel (the factory never posts).
+- **Flow credits**: each reel spends up to `maxCreditsPerReel` (now 200, 10 a take). When the Google plan runs out,
+  the robot stops and reels wait at the clip step: top up, or upload clips by hand.
+- **Logins**: Claude (step 4 above) and Google for Flow can expire: the dashboard's home page warns when Claude is
+  logged out; sign in again over SSH / VNC.
+- **Disk**: Overview page, Disk card, **Free up space** (it removes master.mp4 / mix.wav of reels posted 14+ days ago), about once a month.
+- **Keys and credit**: ElevenLabs (voices, speech-to-text voice check) and Gemini need credit on their accounts.
+
 ## Known limits on a Linux VPS
-- **Flow robot**: it drives a Chrome window that is signed in to the Google account with Flow credits. A VPS has no
-  screen: sign in once through a remote desktop (e.g. `xrdp`) or run the robot under `xvfb-run` after copying a
-  signed-in Chrome profile to `factory/.flow-chrome/`. Until then, upload the Flow clips from the dashboard.
+- **Flow robot**: Google may ask the server's sign-in to be confirmed ("Verify it's you") because the server's
+  address is new to the account. Confirm it on your phone during the sign-in below. If Google asks again later, the
+  robot stops (it never types passwords or solves captchas) and the reel waits: sign in again, or upload the clips.
 - **Paths**: the Python, Bun and Chrome paths have Linux fallbacks (`tools/effects-venv/bin/python`, `bun`,
   `/usr/bin/google-chrome`). Override them with `BUN_EXE`, `CLAUDE_BIN` or `CHROME_BIN` in the service file.
 - **Fonts**: Gujarati captions use Hind Vadodara from `motion-as-code/app/public/fonts/extra`. Windows' Nirmala UI is

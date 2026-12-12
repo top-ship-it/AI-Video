@@ -2,14 +2,18 @@
 # Install: sudo cp deploy/reel-factory.service /etc/systemd/system/ && sudo systemctl enable --now reel-factory
 [Unit]
 Description=Top Grills reel factory dashboard
-After=network-online.target
-Wants=network-online.target
+After=network-online.target xvfb.service
+Wants=network-online.target xvfb.service
 
 [Service]
 Type=simple
 User=factory
 WorkingDirectory=/opt/reel-factory
 Environment=NODE_ENV=production
+# the schedule (runTime 01:00 …) is read in this time zone; a VPS clock is usually UTC
+Environment=TZ=Asia/Kolkata
+# the Flow robot's Chrome draws on the virtual screen from deploy/xvfb.service
+Environment=DISPLAY=:99
 Environment=DASHBOARD_PORT=4321
 # the address you open the dashboard at (without it every button is refused as "another website")
 Environment=DASHBOARD_ORIGINS=https://factory.example.com
