@@ -43,7 +43,7 @@ function lufsOf(f, chain = "", ss = 0, t = 0) {
 }
 const probeDur = (f) => +spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f], { encoding: "utf8" }).stdout.trim() || 0;
 
-import { GRADES, TRANSITIONS, expandLayout } from "./clip_spec.mjs";
+import { GRADES, TRANSITIONS, CANVA_CUTS, expandLayout } from "./clip_spec.mjs";
 
 const ACCENT = (E.accent ?? facts.brand?.accent ?? "#F5B83D").replace("#", "");
 const assColor = (hex, a = 0) => `&H${a.toString(16).padStart(2, "0").toUpperCase()}${hex.slice(4, 6)}${hex.slice(2, 4)}${hex.slice(0, 2)}`.toUpperCase();
@@ -194,7 +194,22 @@ shots.forEach((s, i) => {
     else log(`shot ${i + 1}: words-behind failed, shot kept without them (${(br.stderr || "").trim().split("\n").pop()})`);
   }
   // per-shot BTS effects: REC viewfinder, neon frame, iris, B&W→colour pop, RGB shake, light burst, zoom/spin, freeze tag, words
-  if (Array.isArray(s.fx) && s.fx.length) btsFx({ base: path.resolve(out), fx: s.fx }, `effects ${s.fx.map((f) => f.type).join(", ")}`);
+  // Canva-style cuts (factory/CANVA-EFFECTS.md): drawn on this shot's first frames (cut in) and last frames (the next
+  // shot's cut out); chop / brush paint the new shot over the previous shot's last frame
+  const cutFx = [];
+  const cin = CANVA_CUTS[s.transition], nextT = i + 1 < shots.length ? shots[i + 1].transition : null, cout = CANVA_CUTS[nextT];
+  if (i && cin?.in) {
+    let under = null;
+    if (s.transition === "chop" || s.transition === "brush") {
+      under = path.join(SHOTS, `under_${i + 1}.png`);
+      const ur = spawnSync("ffmpeg", ["-hide_banner", "-v", "error", "-y", "-sseof", "-0.05", "-i", path.resolve(shots[i - 1].file), "-frames:v", "1", "-update", "1", path.resolve(under)], { encoding: "utf8" });
+      if (ur.status !== 0) under = null;
+    }
+    cutFx.push({ type: "cut-in", kind: s.transition, dur: Math.min(cin.in, s.dur / 2), ...(under ? { under: path.resolve(under) } : {}) });
+  }
+  if (cout?.out) cutFx.push({ type: "cut-out", kind: nextT, dur: Math.min(cout.out, s.dur / 2) });
+  const allFx = [...(Array.isArray(s.fx) ? s.fx : []), ...cutFx];
+  if (allFx.length) btsFx({ base: path.resolve(out), fx: allFx }, `effects ${allFx.map((f) => f.kind ?? f.type).join(", ")}`);
   // the clip's own sound (natural sound: drilling, tools, voices) at the editor's level
   if ((s.keepAudio ?? E.keepAudio ?? 0) > 0 && ci.audio !== false) {
     const tempo = [];

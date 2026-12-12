@@ -1621,6 +1621,7 @@ function validateClips(id) {
       if (x.layout.kind === "grid" && (x.layout.items ?? []).length > 6) errors.push(`${n}: a grid holds 2–6 clips`);
     }
     for (const f of [].concat(x.fx ?? [])) if (!CLIP.SHOT_FX.includes(f?.type)) errors.push(`${n}: unknown effect "${f?.type}" (use: ${CLIP.SHOT_FX.join(", ")})`);
+    for (const f of [].concat(x.fx ?? [])) for (const w of [].concat(f?.items ?? [])) if (f?.type === "words" && w?.anim && !CLIP.WORD_ANIMS.includes(w.anim)) errors.push(`${n}: words "${w.t}": unknown anim "${w.anim}" (use: ${CLIP.WORD_ANIMS.join(", ")})`);
   });
   if (e.mode && !["music", "voice", "voice+music", "text"].includes(e.mode)) errors.push('mode must be "music", "voice", "voice+music" or "text"');
   if (e.captions && !CLIP.CAPTION_STYLES.includes(e.captions)) errors.push(`unknown captions "${e.captions}" (use: ${CLIP.CAPTION_STYLES.join(", ")})`);
@@ -1839,6 +1840,10 @@ effects on top of the cut (factory/CLIPS.md has every field). validate refuses a
   (light reveal) · \`bw-pop\` (B&W, then a flash into colour: before → after) · \`freeze\` (freeze frame + tag) ·
   \`zoom-in\` / \`spin-in\` (energy) · \`iris-in\` / \`iris-out\` · \`defocus\` (opens from a blur) · \`neon\` (a glowing box around
   a detail) · \`rec\` (viewfinder) · \`words\` (big words placed in the frame) · \`bars\` (highlight bars) · \`grain\`.
+- **Canva-style effects** (factory/CANVA-EFFECTS.md, use 2–3 a reel): cuts \`"transition"\`: \`flow\` (liquid melt) ·
+  \`spin-blur\` · \`flip\` (3D card turn) · \`chop\` (tiles fly in) · \`brush\` (painted in); fx \`shake-zoom\` ·
+  \`chroma-wave\` · \`old-tv\` (before / flashback); \`words\` items with \`"anim"\`: typewriter · stomp · rise · tumble ·
+  block, and \`"card": "#333333"\` for a flat colour text intro on the hook. Never \`flip\` / \`chop\` on a face close-up.
 - **Words behind the person** (\`behind\` on a shot, CLIPS.md): one or two key words standing behind a person, the
   trending look; only on shots with a clear person in front.
 - **Reel look:** \`"letterbox": 0.06\` (cinema bars) on story reels, \`"grain": 8–14\`, \`"shade": 0.35\` under captions.

@@ -14,7 +14,11 @@ spec = {
     "shrinkAt": 0.5                    # card: when the frame starts shrinking
   },
   "fx": [{ "type": "rec" | "neon" | "iris-in" | "iris-out" | "bw-pop" | "rgb" | "burst" | "zoom-in" | "zoom-out"
-           | "spin-in" | "spin-out" | "freeze" | "words" | "grain", "at": 0.0, "until": 1.0, ... }]
+           | "spin-in" | "spin-out" | "freeze" | "words" | "grain"
+           | "shake-zoom" | "chroma-wave" | "old-tv"            (Canva shader animations, factory/CANVA-EFFECTS.md)
+           | "cut-in" | "cut-out" ("kind": flow | spin-blur | flip | chop | brush, "dur", "under": png; set by clip_render)
+           , "at": 0.0, "until": 1.0, ... }]
+  words items take "anim": pop | typewriter | stomp | rise | tumble | block (Canva text animations); words "card": "#333"
 }
 Times are seconds inside the shot.
 """
@@ -498,6 +502,259 @@ def radial_blur(img, amount, cx, cy, steps=6):
     return (acc / steps).astype(np.uint8)
 
 
+# ------------------------------------------------------------------ Canva-style effects (factory/CANVA-EFFECTS.md)
+# The owner's Canva reference reel (12 Dec 2026) plus Canva's own effect names: shader animations (Shake Zoom, Chroma
+# Wave, Old TV, Brush Slide), text animations (Typewriter, Stomp, Rise, Tumble, Block) and its liquid / spin / flip /
+# tile cuts. Cuts are drawn on the shots' own edge frames ("cut-in" / "cut-out", added by clip_render.mjs), so the reel
+# still joins with a hard cut and the timing of every shot stays the same.
+CANVA_CUTS = {"flow": ("in", "out"), "spin-blur": ("in", "out"), "flip": ("in", "out"), "chop": ("in",), "brush": ("in",)}
+_cache = {}
+
+
+def shift_layer(rgba, dx, dy, ang=0.0, scale=1.0, cx=None, cy=None):
+    """Move / rotate / scale a full-frame RGBA layer around cx, cy."""
+    H, W = rgba.shape[:2]
+    cx = W / 2 if cx is None else cx
+    cy = H / 2 if cy is None else cy
+    M = cv2.getRotationMatrix2D((cx, cy), ang, scale)
+    M[0, 2] += dx
+    M[1, 2] += dy
+    return cv2.warpAffine(rgba, M, (W, H), flags=cv2.INTER_LINEAR, borderValue=(0, 0, 0, 0))
+
+
+def _grid(W, H):
+    if ("grid", W, H) not in _cache:
+        xs, ys = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
+        _cache[("grid", W, H)] = (xs, ys)
+    return _cache[("grid", W, H)]
+
+
+def chroma_split(fr, s):
+    """Red left, blue right by s pixels (the colour fringe of Canva's chroma / spin looks)."""
+    s = int(s)
+    if s:
+        fr[..., 0] = np.roll(fr[..., 0], -s, axis=1)
+        fr[..., 2] = np.roll(fr[..., 2], s, axis=1)
+    return fr
+
+
+def motion_blur(img, length, vertical=False):
+    n = max(1, int(length)) | 1
+    if n < 3:
+        return img
+    k = np.zeros((n, n), np.float32)
+    if vertical:
+        k[:, n // 2] = 1.0 / n
+    else:
+        k[n // 2, :] = 1.0 / n
+    return cv2.filter2D(img, -1, k, borderType=cv2.BORDER_REFLECT)
+
+
+def flow_frame(fr, p, t):
+    """Canva-style liquid melt: the picture bends into horizontal waves, smears and splits colour."""
+    H, W = fr.shape[:2]
+    xs, ys = _grid(W, H)
+    amp, lam = W * 0.07 * p, H * 0.16
+    mx = xs + amp * np.sin(ys / lam * 2 * math.pi + t * 9)
+    my = ys + amp * 0.45 * np.sin(xs / (W * 0.5) * 2 * math.pi + t * 6)
+    out = cv2.remap(fr, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+    out = motion_blur(out, W * 0.06 * p)
+    return chroma_split(out, W * 0.012 * p)
+
+
+def spin_blur_frame(fr, p, sign=1):
+    """A spinning zoom blur with a colour fringe (the reference reel's 11.2 s cut, Canva's spin looks)."""
+    H, W = fr.shape[:2]
+    acc = np.zeros(fr.shape, np.float32)
+    n = 7
+    for i in range(n):
+        M = cv2.getRotationMatrix2D((W / 2, H / 2), sign * 75 * p * (1 - i / (n + 2)), 1 + 0.4 * p)
+        acc += cv2.warpAffine(fr, M, (W, H), borderMode=cv2.BORDER_REFLECT)
+    out = (acc / n).astype(np.uint8)
+    return chroma_split(out, W * 0.02 * p)
+
+
+def card_quad(W, H, theta, shrink):
+    """The four corners of the frame turned theta degrees about its vertical axis, scaled to shrink."""
+    c, s = math.cos(math.radians(theta)), math.sin(math.radians(theta))
+    hw, hh = W / 2 * shrink, H / 2 * shrink
+    near, far = 1 + 0.22 * abs(s), 1 - 0.22 * abs(s)  # the edge that turns towards us grows
+    lx, rx = W / 2 - hw * c, W / 2 + hw * c
+    lh, rh = (hh * far, hh * near) if theta > 0 else (hh * near, hh * far)
+    return np.float32([[lx, H / 2 - lh], [rx, H / 2 - rh], [rx, H / 2 + rh], [lx, H / 2 + lh]])
+
+
+def flip_frame(fr, theta, shrink):
+    """The shot as a card turning in 3D over black, with fading ghost copies trailing it (reference 13.3 s)."""
+    H, W = fr.shape[:2]
+    src = np.float32([[0, 0], [W, 0], [W, H], [0, H]])
+    out = np.zeros_like(fr)
+    if ("card", W, H) not in _cache:
+        _cache[("card", W, H)] = (rounded_mask(W, H, int(W * 0.06)) * 255).astype(np.uint8)
+    m0 = _cache[("card", W, H)]
+    for g, op in ((3, 0.18), (2, 0.3), (1, 0.45), (0, 1.0)):  # ghosts first, the card on top
+        th = theta - math.copysign(14 * g, theta) if theta else 0
+        if abs(th) >= 89.5:
+            continue
+        M = cv2.getPerspectiveTransform(src, card_quad(W, H, th, shrink))
+        img = cv2.warpPerspective(fr, M, (W, H))
+        m = cv2.warpPerspective(m0, M, (W, H)).astype(np.float32)[..., None] / 255 * op
+        out = (img * m + out * (1 - m)).astype(np.uint8)
+        if g == 0:  # a thin glass edge on the card
+            q = card_quad(W, H, th, shrink).astype(np.int32)
+            cv2.polylines(out, [q], True, (235, 235, 235), max(2, W // 400), cv2.LINE_AA)
+    return out
+
+
+def chop_frame(fr, under, p, seed=3):
+    """Canva-style tile cut: the new shot arrives as flying tiles that land over the old frame (reference 17.8 s)."""
+    H, W = fr.shape[:2]
+    out = (under.astype(np.float32) * (1 - 0.25 * min(1, p * 2))).astype(np.uint8)
+    rng = np.random.default_rng(seed)
+    cols, rows = 3, 5
+    tw, th = W // cols, H // rows
+    tiles = [(c, r) for r in range(rows) for c in range(cols)]
+    order = rng.permutation(len(tiles))
+    for oi in order:
+        c, r = tiles[oi]
+        delay = (oi % 7) / 7 * 0.55
+        q = ease((p - delay) / 0.45)
+        if q <= 0:
+            continue
+        dx, dy = rng.uniform(-0.7, 0.7) * W * (1 - q), rng.uniform(-0.5, 0.5) * H * (1 - q)
+        ang, sc = rng.uniform(-40, 40) * (1 - q), 0.55 + 0.45 * q
+        x0, y0 = c * tw, r * th
+        tile = fr[y0:y0 + th, x0:x0 + tw]
+        cx, cy = x0 + tw / 2 + dx, y0 + th / 2 + dy
+        M = cv2.getRotationMatrix2D((tw / 2, th / 2), ang, sc)
+        M[0, 2] += cx - tw / 2
+        M[1, 2] += cy - th / 2
+        img = cv2.warpAffine(tile, M, (W, H))
+        m2 = cv2.warpAffine(np.full((th, tw), 255, np.uint8), M, (W, H)).astype(np.float32) / 255
+        if q < 1:  # a soft shadow under a flying tile
+            sh = cv2.GaussianBlur(m2, (0, 0), W * 0.01)[..., None]
+            out = (out * (1 - 0.35 * sh * (1 - q))).astype(np.uint8)
+        m = m2[..., None]
+        out = (img * m + out * (1 - m)).astype(np.uint8)
+    return out
+
+
+def brush_frame(fr, under, p, t):
+    """Canva's Brush Slide: the new shot is painted in by a ragged brush stroke sweeping left to right."""
+    H, W = fr.shape[:2]
+    key = ("brush", W, H)
+    if key not in _cache:
+        rng = np.random.default_rng(11)
+        rag = cv2.GaussianBlur(rng.normal(0, 1, (H, 1)).astype(np.float32), (0, 0), H * 0.01)[:, 0]
+        bristle = cv2.GaussianBlur(rng.normal(0, 1, (H, 1)).astype(np.float32), (0, 0), 1.5)[:, 0]
+        _cache[key] = (rag / (np.abs(rag).max() + 1e-6), bristle / (np.abs(bristle).max() + 1e-6))
+    rag, bristle = _cache[key]
+    front = (p * 1.35 - 0.2) * W + rag * W * 0.08 + bristle * W * 0.03
+    xs, _ = _grid(W, H)
+    m = np.clip((front[:, None] - xs) / (W * 0.05), 0, 1)[..., None]
+    paint = motion_blur(fr, W * 0.05 * (1 - p))
+    return (paint * m + under * (1 - m)).astype(np.uint8)
+
+
+def old_tv(fr, t, fi, strength=1.0):
+    """Canva's Old TV: washed colour, scanlines, noise, vignette, a rolling flicker and the odd tear line."""
+    H, W = fr.shape[:2]
+    key = ("tv", W, H)
+    if key not in _cache:
+        ys = np.arange(H)[:, None]
+        scan = np.where((ys // 3) % 2 == 0, 1.0, 0.8).astype(np.float32)
+        yy, xx = np.ogrid[:H, :W]
+        vig = 1 - 0.55 * (((xx - W / 2) / (W / 2)) ** 2 + ((yy - H / 2) / (H / 2)) ** 2) / 2
+        _cache[key] = (scan, np.clip(vig, 0.3, 1).astype(np.float32))
+    scan, vig = _cache[key]
+    f = fr.astype(np.float32)
+    g = f.mean(axis=2, keepdims=True)
+    f = f * (1 - 0.55 * strength) + g * 0.55 * strength
+    f = f * (0.96 + 0.04 * math.sin(fi * 2.1))
+    f *= (1 - strength + strength * scan)[..., None]
+    f *= (1 - strength + strength * vig)[..., None]
+    rng = np.random.default_rng(fi)
+    n = cv2.resize(rng.normal(0, 16 * strength, (H // 3, W // 3)).astype(np.float32), (W, H))
+    f += n[..., None]
+    out = np.clip(f, 0, 255).astype(np.uint8)
+    if fi % 11 in (0, 1):  # a tear: one band slips sideways for two frames
+        y0 = int((fi * 0.37 % 1) * H * 0.8)
+        band = slice(y0, y0 + int(H * 0.04))
+        out[band] = np.roll(out[band], int(W * 0.04 * strength), axis=1)
+    return out
+
+
+def chroma_wave(fr, t, e):
+    """Canva's Chroma Wave: red and blue ripple sideways in a wave down the frame."""
+    H, W = fr.shape[:2]
+    xs, ys = _grid(W, H)
+    dx = W * 0.02 * e * np.sin(ys / (H * 0.22) * 2 * math.pi + t * 12)
+    out = fr.copy()
+    out[..., 0] = cv2.remap(fr[..., 0], xs + dx, ys, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+    out[..., 2] = cv2.remap(fr[..., 2], xs - dx, ys, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+    return out
+
+
+def word_anim(fr, w, key, t, wa, W, H, default_font="montserrat"):
+    """One timed word with a Canva text animation: pop (default), typewriter, stomp, rise, tumble, block."""
+    anim = w.get("anim", "pop")
+    px = int(W * float(w.get("size", 0.12)))
+    cx, cy = W * float(w.get("x", 0.5)), H * float(w.get("y", 0.5))
+    fnt, col, txt = w.get("font", default_font), w.get("color", "#FFFFFF"), str(w["t"])
+    k = t - wa
+    if anim == "typewriter":  # letters appear one by one from the left, the line stays where it will end
+        cps = float(w.get("cps", 16))
+        n = min(len(txt), int(k * cps) + 1)
+        fk = (key, "tw", n)
+        if fk not in _tl:
+            full = ImageDraw.Draw(Image.new("RGBA", (8, 8))).textlength(txt, font=font(fnt, px))
+            _tl[fk] = text_layer(W, H, txt[:n], fnt, px, col, cx - full / 2, cy, glow=w.get("glow"), anchor="lm")
+        over(fr, _tl[fk])
+        return
+    if key not in _tl:
+        _tl[key] = text_layer(W, H, txt, fnt, px, col, cx, cy, track=int(w.get("track", 0)), glow=w.get("glow"))
+    lay = _tl[key]
+    if anim == "stomp":  # crashes in from huge and shakes the frame on landing
+        e = ease(k / 0.16)
+        if k > 0.16 and k < 0.45:
+            amt = int(W * 0.012 * (1 - (k - 0.16) / 0.29) * (1 if int(k * 60) % 2 else -1))
+            fr[:] = np.roll(fr, amt, axis=0)
+        over(fr, lay, opacity=min(1, e * 2), scale=2.4 - 1.4 * e, cx=cx, cy=cy)
+    elif anim == "rise":  # the line lifts into place while it fades in
+        e = ease(k / 0.35)
+        over(fr, shift_layer(lay, 0, H * 0.05 * (1 - e)), opacity=e)
+    elif anim == "tumble":  # falls in upside down from above and settles upright
+        e = back(k / 0.45)
+        over(fr, shift_layer(lay, 0, -H * 0.12 * (1 - min(1, e)), ang=180 * (1 - min(1, e)), cx=cx, cy=cy), opacity=min(1, k / 0.12))
+    elif anim == "block":  # a coloured block sweeps across and leaves the text behind it
+        al = lay[..., 3]
+        rows, cols = np.flatnonzero(al.any(1)), np.flatnonzero(al.any(0))
+        if not len(rows):
+            return
+        y0, y1, x0, x1 = rows[0], rows[-1], cols[0], cols[-1]
+        pad = int(px * 0.15)
+        bc = hex_rgb(w.get("block", "#F5C400"))
+        a1, a2 = ease(k / 0.18), ease((k - 0.18) / 0.18)
+        if k >= 0.18:
+            over(fr, lay)
+        bx0 = x0 - pad + (x1 - x0 + 2 * pad) * a2
+        bx1 = x0 - pad + (x1 - x0 + 2 * pad) * a1
+        if bx1 > bx0:
+            cv2.rectangle(fr, (int(bx0), int(y0 - pad)), (int(bx1), int(y1 + pad)), bc, -1)
+    else:  # pop: blur-free scale settle (the older default)
+        e = ease(k / 0.18)
+        over(fr, lay, opacity=e, scale=1.12 - 0.12 * e, cx=cx, cy=cy)
+
+
+def load_under(path, W, H):
+    if not path:
+        return None
+    if ("under", path) not in _cache:
+        im = cv2.imread(path)
+        _cache[("under", path)] = None if im is None else cv2.cvtColor(cv2.resize(im, (W, H)), cv2.COLOR_BGR2RGB)
+    return _cache[("under", path)]
+
+
 def apply_fx(frames, spec):
     W, H, fps, dur = spec["W"], spec["H"], spec["fps"], spec["dur"]
     fxs = spec.get("fx", [])
@@ -604,16 +861,49 @@ def apply_fx(frames, spec):
                         M = cv2.getRotationMatrix2D((W / 2, H / 2), ang * (1 - i * 0.08), 1 + 0.3 * p)
                         acc += cv2.warpAffine(fr, M, (W, H), borderMode=cv2.BORDER_REFLECT)
                     fr[:] = (acc / 5).astype(np.uint8)
-            elif ty == "words":  # timed words: [{t, at, until, x, y, size, font, color, track}]
+            elif ty == "words":  # timed words: [{t, at, until, x, y, size, font, color, track, anim}]
+                if fx.get("card"):  # a flat colour title card under the words (the Canva reel's text-only intro)
+                    fr[:] = np.array(hex_rgb(fx["card"]), np.uint8)
                 for wi, w in enumerate(fx.get("items", [])):
                     wa, wb = float(w.get("at", a)), float(w.get("until", b))
                     if wa <= t < wb:
-                        key = f"w{j}_{wi}"
-                        if key not in _tl:
-                            _tl[key] = text_layer(W, H, w["t"], w.get("font", "montserrat"), int(W * float(w.get("size", 0.12))), w.get("color", "#FFFFFF"),
-                                                  W * float(w.get("x", 0.5)), H * float(w.get("y", 0.5)), track=int(w.get("track", 0)), glow=w.get("glow"))
-                        e = ease((t - wa) / 0.18)
-                        over(fr, _tl[key], opacity=e, scale=1.12 - 0.12 * e, cx=W * float(w.get("x", 0.5)), cy=H * float(w.get("y", 0.5)))
+                        word_anim(fr, w, f"w{j}_{wi}", t, wa, W, H, fx.get("font", "montserrat"))
+            elif ty == "shake-zoom":  # Canva Shake Zoom: a punch-in that shakes and settles
+                d = float(fx.get("dur", 0.4))
+                if k < d:
+                    p = 1 - ease(k / d)
+                    s_ = 1 + float(fx.get("amount", 0.18)) * p
+                    dx, dy = rng.uniform(-1, 1) * W * 0.025 * p, rng.uniform(-1, 1) * W * 0.025 * p
+                    M = np.float32([[s_, 0, W / 2 * (1 - s_) + dx], [0, s_, H / 2 * (1 - s_) + dy]])
+                    fr[:] = radial_blur(cv2.warpAffine(fr, M, (W, H), borderMode=cv2.BORDER_REFLECT), 0.06 * p, W / 2, H / 2)
+            elif ty == "chroma-wave":  # Canva Chroma Wave: decays over "dur" unless "hold": true
+                d = float(fx.get("dur", 0.6))
+                e = 1.0 if fx.get("hold") else 1 - ease(k / d)
+                if e > 0.02:
+                    fr[:] = chroma_wave(fr, t, e * float(fx.get("amount", 1)))
+            elif ty == "old-tv":  # Canva Old TV over the whole window
+                fr[:] = old_tv(fr, t, fi, float(fx.get("amount", 1)))
+            elif ty in ("cut-in", "cut-out"):  # Canva-style cuts on the shot's edge frames (set by clip_render.mjs)
+                kind, d = fx.get("kind"), float(fx.get("dur", 0.3))
+                if ty == "cut-in":
+                    if k >= d:
+                        continue
+                    p = 1 - ease(k / d)  # 1 at the cut → 0
+                else:
+                    if t < b - d:
+                        continue
+                    p = ease((t - (b - d)) / d)  # 0 → 1 at the cut
+                under = load_under(fx.get("under"), W, H)
+                if kind == "flow":
+                    fr[:] = flow_frame(fr, p, t)
+                elif kind == "spin-blur":
+                    fr[:] = spin_blur_frame(fr, p, 1 if ty == "cut-out" else -1)
+                elif kind == "flip":
+                    fr[:] = flip_frame(fr, (90 * p) if ty == "cut-out" else (-90 * p), 1 - 0.22 * min(1, p * 2.5))
+                elif kind == "chop" and under is not None:
+                    fr[:] = chop_frame(fr, under, 1 - p)
+                elif kind == "brush" and under is not None:
+                    fr[:] = brush_frame(fr, under, 1 - p, t)
             elif ty == "bars":  # highlight-bar list: rows wipe in left to right on their times
                 key = f"bars{j}"
                 if key not in _tl:

@@ -129,6 +129,12 @@ one twice in a row. All times are seconds inside the shot. Slow-ish: ~10–20 s 
 
 More transitions: slice slice-v radial gray-fade squeeze circle wipe diagonal (plus the house smear / blur-cut / leak).
 
+**Canva-style effects** (factory/CANVA-EFFECTS.md, 12 Dec 2026): transitions `flow` (liquid melt), `spin-blur`
+(spinning blur + colour fringe), `flip` (3D card turn with ghost trails), `chop` (tiles fly in), `brush` (Canva Brush
+Slide); shot fx `shake-zoom`, `chroma-wave`, `old-tv` (Canva shader animations); `words` items take `"anim"`:
+typewriter, stomp, rise, tumble, block (Canva text animations), and `"card": "#333333"` makes a flat colour title card
+(the Canva reel's text-only intro). 2–3 Canva cuts a reel at most, never on a face close-up.
+
 Sound is designed automatically: music (ducked under a voice), the voice with the mic polish, the clips' own sound,
 a sound on each transition (whoosh, impact on a flash …), a hit and sub on the hook, the `big` moment layers, `sfx`
 per shot, a shine on the outro; everything normalised to -14 LUFS.

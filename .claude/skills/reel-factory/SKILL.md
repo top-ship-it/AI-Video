@@ -250,6 +250,10 @@ Copy the LOOK only: never their footage, logos, music, exact words or watermark 
    Instagram reels"): `"captions": "house"` with the template from CLIPS.md "The house edit": three-row captions,
    logo, light leaks / smear / blur-cut, glass cards on the spoken words, callouts, the presenter bubble over b-roll,
    the cream end card. Read `factory/IG-EFFECTS.md` before writing the edit. Other caption styles only on request.
+   **Canva-style effects** (owner, 12 Dec 2026, from a Canva-made reel): read `factory/CANVA-EFFECTS.md` too and use
+   2–3 of them per reel on top of the house edit: the cuts `flow` / `spin-blur` / `flip` / `chop` / `brush`, the shot
+   fx `shake-zoom` / `chroma-wave` / `old-tv`, `words` with `"anim"` typewriter / stomp / rise / tumble / block, and a
+   flat `"card"` text intro for the hook. Never `flip` / `chop` on a face close-up.
 9. **The factory's own final check** (owner, 9 Dec 2026: "factory should check by itself, fix it, check again, and
    only then send it to me"). After the final render the reel stops at `needs-final-check` instead of `ready`:
    machine checks on master.mp4 (1080x1920, 45–60 s, end card, sound, black / frozen frames, letters the person

@@ -29,7 +29,13 @@ export const TRANSITIONS = {
   slice: ["hlslice", 0.3, "whoosh"], "slice-v": ["vuslice", 0.3, "whoosh"], radial: ["radial", 0.3, "whoosh"], "gray-fade": ["fadegrays", 0.4, null],
   squeeze: ["squeezeh", 0.25, "whoosh"], circle: ["circlecrop", 0.35, "swoosh"], wipe: ["wipeleft", 0.2, "whoosh"], diagonal: ["diagtl", 0.3, "swoosh"],
   leak: [null, 0, "swoosh"], "leak-long": [null, 0, "swoosh"], smear: [null, 0, "whoosh"], "smear-v": [null, 0, "whoosh"], "blur-cut": [null, 0, "whoosh"],
+  // Canva-style cuts (factory/CANVA-EFFECTS.md, drawn by scripts/bts_fx.py on the shots' edge frames, so still hard cuts):
+  // flow = liquid wave melt · spin-blur = spinning zoom blur with a colour fringe · flip = 3D card turn with ghost
+  // trails over black · chop = the new shot flies in as tiles · brush = Canva Brush Slide, painted in by a brush stroke
+  flow: [null, 0, "swoosh"], "spin-blur": [null, 0, "whoosh"], flip: [null, 0, "whoosh"], chop: [null, 0, "glitch"], brush: [null, 0, "swoosh"],
 };
+/** Canva-style cuts: which side of the cut each one is drawn on, and for how long (seconds). */
+export const CANVA_CUTS = { flow: { out: 0.2, in: 0.27 }, "spin-blur": { out: 0.2, in: 0.23 }, flip: { out: 0.25, in: 0.25 }, chop: { in: 0.4 }, brush: { in: 0.35 } };
 export const CAPTION_STYLES = ["pop", "bold-stroke", "clean", "boxed", "giant", "word", "house", "none"];
 export const SFX_ROLES = ["impact", "hit", "sub", "reverse", "riser", "whoosh", "swoosh", "pop", "click", "shutter", "metal", "tool", "kaching", "shine", "glitch", "tick", "notify", "buzz"];
 export const TEXT_STYLES = ["title", "label", "number"];
@@ -38,7 +44,10 @@ export const FITS = ["crop", "blur"];
 
 // BTS effects from the reference reels (scripts/bts_fx.py, reference/BTS_STYLE_GUIDE.md)
 export const LAYOUTS = ["panels", "grid", "collage", "card", "bokeh"];
-export const SHOT_FX = ["rec", "neon", "iris-in", "iris-out", "bw-pop", "rgb", "burst", "zoom-in", "zoom-out", "spin-in", "spin-out", "freeze", "words", "grain", "bars", "defocus"];
+export const SHOT_FX = ["rec", "neon", "iris-in", "iris-out", "bw-pop", "rgb", "burst", "zoom-in", "zoom-out", "spin-in", "spin-out", "freeze", "words", "grain", "bars", "defocus",
+  "shake-zoom", "chroma-wave", "old-tv"]; // the last three: Canva shader animations (factory/CANVA-EFFECTS.md)
+/** Canva text animations for "words" items ("anim"). */
+export const WORD_ANIMS = ["pop", "typewriter", "stomp", "rise", "tumble", "block"];
 /** A layout shot ({ layout: { kind, items: [{ clip, in, speed, at, text … }] }, dur }) plays its first item's clip
  *  as far as the timeline is concerned: clip / in / out are filled from it so timing, beat-sync and checks work. */
 export function expandLayout(s) {
