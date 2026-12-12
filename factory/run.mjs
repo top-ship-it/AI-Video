@@ -27,6 +27,7 @@ import { scanInbox, inboxDir, missingShots } from "./flow-inbox.mjs";
 import * as CLIP from "../scripts/clip_spec.mjs";
 import { soundProfile } from "../scripts/audio_profile.mjs";
 import { logUsage } from "../scripts/usage_log.mjs";
+import { checkVoice, claimProblems } from "../scripts/voice_check.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 process.chdir(ROOT);
@@ -71,6 +72,14 @@ function languages() {
 function reelLang(id) {
   const spec = readJson(path.join(reelDir(id), "spec.json"), {}), meta = readJson(path.join(reelDir(id), "meta.json"), {});
   return spec.language ?? meta.recipe?.language ?? readJson(path.join(reelDir(id), "recipe.json"), {}).language ?? "hinglish";
+}
+/** Wrong claims in a script's words (banned words, a warranty that is not the confirmed one). */
+const scriptClaims = (text) => claimProblems(String(text ?? "").replace(/\[[^\]]*\]/g, " ").replace(/\*/g, ""), { banned: brand().banned, warrantyYears: brandFacts().product?.warrantyYears ?? 7 });
+/** The right words for wrong claims (facts.json "corrections": [{ say, fix }]), e.g. દસ વર્ષની વોરંટી → સાત વર્ષની સર્વિસ વોરંટી. */
+function fixClaims(text) {
+  let t = String(text ?? "");
+  for (const c of brandFacts().corrections ?? []) if (c?.say && typeof c.fix === "string") t = t.split(c.say).join(c.fix);
+  return t;
 }
 /** Everything a reel takes from the brand facts, with safe defaults (lang = a key of voice.languages). */
 function brand(lang = "hinglish") {
@@ -311,8 +320,9 @@ function validate(id) {
   // words the brand never says (Brand facts → "Words reels must never say"), in the voice AND on screen
   const bannedRe = bannedRegex(B.banned);
   const screenText = fs.existsSync(path.join(dir, "spec.json")) ? JSON.stringify(readJson(path.join(dir, "spec.json"), {}).scenes ?? []) : "";
-  const banned = bannedRe ? [...(ownerVoice(id) ? [] : sp.voice.match(bannedRe) ?? []), ...(screenText.match(bannedRe) ?? [])] : null;
-  if (banned?.length) errors.push(`banned words in the script: ${[...new Set(banned.map((x) => x.toLowerCase()))].join(", ")} (see brand rules)`);
+  const banned = bannedRe ? [...(sp.voice.match(bannedRe) ?? []), ...(screenText.match(bannedRe) ?? [])] : null;
+  if (banned?.length) errors.push(`banned words in the script: ${[...new Set(banned.map((x) => x.toLowerCase()))].join(", ")} (see brand rules)${ownerVoice(id) ? `: the recording says it, run: node factory/run.mjs revoice ${id}` : ""}`);
+  for (const w of scriptClaims(sp.voice)) if (!/banned/.test(w)) errors.push(`the voice ${w}`);
   // places (Gujarat, cities) are allowed since 4 Dec 2026 (owner); only the office street address stays out of reels
   const addr = String(B.company.address ?? "").split(",")[0].trim();
   if (addr && [sp.voice, screenText].some((t) => t.toLowerCase().includes(addr.toLowerCase()))) errors.push(`the office address ("${addr}") is in the reel: the contact block is phone, Instagram and website only`);
@@ -705,6 +715,11 @@ const STAGE_FN = {
   async align(id) {
     const dir = reelDir(id), wordsHash = voiceHash(id);
     const al = path.join(dir, "alignment.json"), vo = fs.existsSync(path.join(dir, "voice.mp3")) ? path.join(dir, "voice.mp3") : path.join(dir, "voice.wav");
+    // the factory listens to the voice itself (owner, 12 Dec 2026): speech-to-text, then the claim check. A voice
+    // that says a banned word or a wrong warranty never goes on: the owner's recording is re-voiced (revoice <id>),
+    // an ElevenLabs voice is made again from the fixed script.
+    const heard = await voiceCheckStep(id, vo);
+    if (heard.stop) return heard;
     // timings are stale when the voice OR the script changed after them (the captions come from script.md's words)
     const sm = path.join(dir, "script.md"), newest = Math.max(fs.statSync(vo).mtimeMs, fs.existsSync(sm) ? fs.statSync(sm).mtimeMs : 0);
     if (fs.existsSync(al) && fs.statSync(al).mtimeMs >= newest && !flag("realign")) return { note: "timings already match the voice and script" };
@@ -1768,13 +1783,11 @@ function validateClips(id) {
   const bannedRe = bannedRegex(B.banned);
   const bad = bannedRe ? said.match(bannedRe) : null;
   if (bad?.length) errors.push(`banned words: ${[...new Set(bad.map((x) => x.toLowerCase()))].join(", ")}`);
-  // the owner's recording may say a banned word (it is final): the captions must not show it. Hide or replace it
-  // with an edit.json "numbers" entry ({ "say": "<the words>", "show": "" or the right word })
-  if (bannedRe && ownerVoice(id) && fs.existsSync(path.join(dir, "script.md")) && e.captions !== "none") {
-    const hidden = (e.numbers ?? []).map((n) => String(n?.say ?? "").toLowerCase()).filter(Boolean);
-    const spoken = [...new Set((scriptParts(id).voice.match(bannedRe) ?? []).map((x) => x.toLowerCase()))];
-    const shown = spoken.filter((w) => !hidden.some((h) => h.includes(w) || w.includes(h)));
-    if (shown.length) errors.push(`the owner's recording says ${shown.join(", ")} (banned): the captions would show it. Add edit.json "numbers": [{ "say": "<the words>", "show": "" }] (or the right word, e.g. stainless steel) for each`);
+  // the owner's recording may say a wrong claim (a banned word, a 10-year warranty): hiding it in the captions is not
+  // enough, the voice says it (owner, 12 Dec 2026). Such a reel is re-voiced from the corrected script.
+  if (fs.existsSync(path.join(dir, "script.md")) && scriptParts(id).voice) {
+    const wrong = scriptClaims(scriptParts(id).voice);
+    if (wrong.length) errors.push(ownerVoice(id) ? `the owner's recording ${wrong.join("; ")}: the voice may not say it. Run: node factory/run.mjs revoice ${id}` : `the voice ${wrong.join("; ")}: fix ## Voice`);
   }
   if (e.checked !== true) warnings.push('set "checked": true in edit.json once you have looked at every shot\'s frames for brand rules (no red-kurta presenter, no private address, nothing embarrassing)');
   return { errors, warnings, shots: shots.length, seconds: +secs.toFixed(1) };
@@ -1919,12 +1932,23 @@ function cmdFlowPlan() {
   const hasRec = (t) => !!(t?.voiceover?.audio && t.voiceover.script && t.voiceover.useAudio !== false && fs.existsSync(path.join(ROOT, t.voiceover.audio)) && fs.existsSync(path.join(ROOT, t.voiceover.script)));
   // the owner's recordings one by one (owner, 5 Dec 2026), in season, following the topic mix: a buyer topic after
   // any story / child reel (variety.mjs nextGroupRule), otherwise the next recording in order
-  const cands = topics.filter((t) => hasRec(t) && inSeason(t) && t.status !== "off" && t.status !== "used" && !used.has(t.id));
+  // a recording whose wrong claims have no known correction (e.g. ચારસો કિલો, સો ટકા) cannot be voiced right: skipped
+  const fixable = (t) => !scriptClaims(fixClaims(fs.readFileSync(path.join(ROOT, t.voiceover.script), "utf8"))).length;
+  const cands = topics.filter((t) => hasRec(t) && fixable(t) && inSeason(t) && t.status !== "off" && t.status !== "used" && !used.has(t.id));
   const must = nextGroupRule(recentGroups(topics));
   const topic = opt("topic") ? topics.find((t) => t.id === opt("topic")) : (must && cands.find((t) => topicGroup(t) === must)) || cands[0];
   if (!topic) throw new Error(opt("topic") ? `no topic "${opt("topic")}"` : "no unused topic with a recording left: pass --topic <id>");
-  const rec = hasRec(topic) ? topic.voiceover : null;
-  const text = rec ? fs.readFileSync(path.join(ROOT, rec.script), "utf8").trim() : `${topic.title}. ${topic.angle ?? ""}`;
+  let rec = hasRec(topic) ? topic.voiceover : null;
+  let text = rec ? fs.readFileSync(path.join(ROOT, rec.script), "utf8").trim() : `${topic.title}. ${topic.angle ?? ""}`;
+  // a recording that says a wrong claim (10-year warranty, aluminium track …) is not used as audio (owner, 12 Dec
+  // 2026): its script is corrected (facts.json corrections) and voiced by the closest library voice instead
+  const wrong = rec ? scriptClaims(text) : [];
+  let revoice = null;
+  if (wrong.length) {
+    const fixed = fixClaims(text);
+    if (scriptClaims(fixed).length) throw new Error(`the recording of ${topic.id} ${scriptClaims(fixed).join("; ")} and no correction is known: add one to facts.json "corrections" or pick another topic`);
+    revoice = { wrong, voice: chooseVoice(`${today()}:${topic.id}`, topic.language ?? "gujarati") }; text = fixed;
+  }
   let seconds = 25;
   if (rec) { const r = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path.join(ROOT, rec.audio)], { encoding: "utf8" }); seconds = +r.stdout.trim() || 30; }
   const fbase = `${today()}-flow-${slug(topic.id)}`.slice(0, 60);
@@ -1934,7 +1958,7 @@ function cmdFlowPlan() {
   fs.mkdirSync(path.join(dir, "clips"), { recursive: true });
   const title = `${topic.title.replace(/\s*\(Gujarati\)\s*$/, "")} (Flow)`;
   if (rec) {
-    fs.copyFileSync(path.join(ROOT, rec.audio), path.join(dir, "voice.mp3"));
+    if (!revoice) fs.copyFileSync(path.join(ROOT, rec.audio), path.join(dir, "voice.mp3"));
     // the recording's words, word for word (the word timing is matched to it)
     const voice = text.split(/\n\s*\n/).map((x) => x.replace(/\s*\n\s*/g, " ").trim()).join("\n");
     fs.writeFileSync(path.join(dir, "script.md"), `# ${title}\n\n## Voice\n${voice}\n`);
@@ -1944,8 +1968,11 @@ function cmdFlowPlan() {
   const lines = voiceLines(text, seconds);
   const draft = flowShots(text, seconds, opt("shots") ? Number(opt("shots")) : null).map((x) => ({ n: x.n, theme: x.theme, line: x.line }));
   writeJson(path.join(dir, "flow.json"), { topic: topic.id, title, recording: rec?.audio ?? null, script: rec?.script ?? null, seconds: +seconds.toFixed(1), lines, concept: "", cast: [], place: "", shots: [], draft });
-  writeJson(path.join(dir, "recipe.json"), { topic: topic.id, topicTitle: topic.title, language: topic.language ?? "hinglish", flow: true, ...(rec ? { voiceover: { ...rec } } : {}) });
+  writeJson(path.join(dir, "recipe.json"), { topic: topic.id, topicTitle: topic.title, language: topic.language ?? "hinglish", flow: true,
+    ...(rec ? { voiceover: revoice ? { ...rec, recording: rec.audio, audio: undefined, useAudio: false, revoiced: today(), wrong: revoice.wrong } : { ...rec } } : {}),
+    ...(revoice?.voice ? { voice: { id: revoice.voice.id, name: revoice.voice.name, ...(revoice.voice.model ? { model: revoice.voice.model } : {}) } } : {}) });
   const note = [`Google Flow reel: the clips in clips/ were made in Google Flow (or automatically by Gemini Omni Flash: clips/NN-omni.mp4) from flow-prompts.md (Omni clips carry their own AI sound: mute it; clip NN = shot NN; the voice line is next to each prompt in flow.json).`,
+    rec && revoice ? `The owner's recording ${revoice.wrong.join("; ")}, so it is not used: script.md ## Voice is its script with those claims corrected, and the factory voices it with ${revoice.voice?.name ?? "a library voice"} (ElevenLabs). Keep ## Voice word for word (stars and line splits only). Comment keyword: ${rec.commentKeyword ?? "from the recording"}.` :
     rec ? `The voice is the owner's own recording (voice.mp3, ${seconds.toFixed(0)} s): keep script.md ## Voice word for word (stars and line splits only); the owner finalised it, so never cut, shorten or change the audio or the words, even ones the brand rules ban (those apply only to text added on screen). Comment keyword: ${rec.commentKeyword ?? "from the recording"}.` : "",
     "These clips must look like a real phone shoot (FLOW.md §7): use only each clip's qc.json \"use\" windows, 2–4 s per take, cut on an action (a step, a turn, a hand reaching), 100% speed (no slow motion or speed ramps on people), one grade over the whole reel plus light grain, no punch-in past 110% on a face, no cage / net instead of thin steel cables.",
     "Show each line's own clip while it is spoken. Brand rules and confirmed facts apply to every text on screen."].filter(Boolean).join(" ");
@@ -2124,8 +2151,52 @@ function chooseVoice(seed, lang) {
 /** The voice a reel is spoken in: spec.voice (Claude's pick, must be in the library), else the recipe's, else the default. */
 function reelVoice(id) {
   const lib = voiceLibrary(), spec = readJson(path.join(reelDir(id), "spec.json"), {}), meta = readJson(path.join(reelDir(id), "meta.json"), {});
-  const want = spec.voice ?? meta.recipe?.voice?.id;
+  const want = spec.voice ?? meta.recipe?.voice?.id ?? readJson(path.join(reelDir(id), "recipe.json"), {}).voice?.id;
   return lib.find((x) => x.id === want) ?? (want ? { id: want, name: want } : null) ?? lib[0] ?? null;
+}
+
+/** Transcribe the reel's voice (cached) and check its claims; stops the reel when it says something wrong. */
+async function voiceCheckStep(id, vo) {
+  if (settings().voiceCheck?.enabled === false) return {};
+  let r;
+  try { r = await checkVoice(vo, { language: reelLang(id), banned: brand().banned, warrantyYears: brandFacts().product?.warrantyYears ?? 7 }); }
+  catch (e) { log(id, `warning: voice check could not run: ${e.message}`); return {}; }
+  setMeta(id, { voiceCheck: { ok: r.ok, problems: r.problems, at: now() } });
+  if (r.ok) { log(id, `voice check: the voice says nothing wrong${r.cached ? " (cached)" : ""}`); return {}; }
+  const fix = ownerVoice(id) ? `run: node factory/run.mjs revoice ${id} (the corrected script is voiced by a library voice)` : "fix the claims in script.md ## Voice (the voice is made again)";
+  const note = `the voice ${r.problems.join("; ")}: ${fix}`;
+  log(id, `voice check failed: ${note}`);
+  setMeta(id, { status: "invalid", stage: "align", error: note }, note);
+  return { stop: "invalid", note };
+}
+
+/** The owner's recording says something wrong (e.g. a 10-year warranty, an aluminium track) and its voice cannot be
+ *  made again: the reel gets the corrected script (facts.json corrections), voiced by the closest library voice. */
+function cmdRevoice(id) {
+  const dir = reelDir(id ?? "");
+  if (!id || !fs.existsSync(dir)) throw new Error("usage: revoice <reel id>");
+  const rp = path.join(dir, "recipe.json"), recipe = readJson(rp, {});
+  const sm = path.join(dir, "script.md");
+  if (!fs.existsSync(sm)) throw new Error("script.md is missing");
+  const raw = fs.readFileSync(sm, "utf8");
+  const m = raw.match(/(## Voice\s*\n)([\s\S]*?)(\n## |$)/);
+  if (!m) throw new Error('script.md has no "## Voice"');
+  const fixed = fixClaims(m[2]);
+  const still = scriptClaims(fixed);
+  if (still.length) throw new Error(`no correction known for: ${still.join("; ")} (add it to facts.json "corrections" or rewrite ## Voice)`);
+  fs.writeFileSync(sm, raw.replace(m[0], m[1] + fixed + m[3]));
+  const lang = recipe.language ?? reelLang(id);
+  const vc = (recipe.voice?.id && voiceLibrary(lang).find((x) => x.id === recipe.voice.id)) || chooseVoice(`${id}:revoice`, lang);
+  if (!vc) throw new Error(`no ${lang} voice in the voice library`);
+  if (recipe.voiceover?.audio) recipe.voiceover = { ...recipe.voiceover, recording: recipe.voiceover.audio, audio: undefined, useAudio: false, revoiced: today() };
+  recipe.voice = { id: vc.id, name: vc.name, ...(vc.model ? { model: vc.model } : {}) };
+  writeJson(rp, recipe);
+  for (const f of ["voice.mp3", "voice.wav"]) { const p = path.join(dir, f); if (fs.existsSync(p)) fs.renameSync(p, path.join(dir, `voice.recording-${Date.now()}${path.extname(f)}`)); }
+  for (const f of ["alignment.json", "voice-transcript.json"]) { const p = path.join(dir, f); if (fs.existsSync(p)) fs.rmSync(p); }
+  const meta = readJson(path.join(dir, "meta.json"), {});
+  setMeta(id, { voice: undefined, voiceCheck: undefined, recipe: meta.recipe ? { ...meta.recipe, voice: recipe.voice } : meta.recipe, status: meta.kind === "clips" ? "needs-edit" : "needs-script", stage: meta.kind === "clips" ? "edit" : "script" },
+    `re-voiced: the recording said wrong claims, the corrected script is voiced by ${vc.name}`);
+  return { reel: id, voice: vc.name, changed: m[2] !== fixed, next: `continue ${id} (makes the voice, times it, checks it); then fit edit.json / spec.json to the new timings` };
 }
 
 function cmdNew() {
@@ -2158,7 +2229,10 @@ function cmdNew() {
   const topic = topics.find((x) => x.id === recipe.topic) ?? {};
   recipe.language = topic.language ?? lang;
   // a topic with the owner's own recorded voiceover: that recording is the voice (no ElevenLabs voice is made)
-  const vo = topic.voiceover?.audio && topic.voiceover.useAudio !== false && fs.existsSync(path.join(ROOT, topic.voiceover.audio)) ? topic.voiceover : null;
+  let vo = topic.voiceover?.audio && topic.voiceover.useAudio !== false && fs.existsSync(path.join(ROOT, topic.voiceover.audio)) ? topic.voiceover : null;
+  // a recording that says a wrong claim is never the voice (owner, 12 Dec 2026): the reel gets a new script in its
+  // style, voiced by a library voice (the voice check would stop the recording anyway)
+  if (vo?.script && fs.existsSync(path.join(ROOT, vo.script)) && scriptClaims(fs.readFileSync(path.join(ROOT, vo.script), "utf8")).length) vo = null;
   if (vo) recipe.voiceover = { ...vo };
   const vc = vo ? null : chooseVoice(`${today()}:${recipe.topic}`, recipe.language);
   if (vc) recipe.voice = { id: vc.id, name: vc.name, ...(vc.model ? { model: vc.model } : {}), ...(vc.tone ? { tone: vc.tone } : {}), ...(vc.gender ? { gender: vc.gender } : {}) };
@@ -2825,6 +2899,7 @@ try {
   else if (cmd === "validate") { out = readJson(path.join(reelDir(id), "meta.json"), {}).kind === "clips" ? validateClips(id) : validate(id); if (out.errors.length) { console.log(JSON.stringify(out, null, 2)); process.exit(1); } }
   else if (cmd === "clips-new") out = cmdClipsNew();
   else if (cmd === "flow-plan") out = cmdFlowPlan();
+  else if (cmd === "revoice") out = cmdRevoice(id);
   else if (cmd === "flow-auto") out = await cmdFlowAuto(id);
   else if (cmd === "flow-inbox") out = cmdFlowInbox(id);
   else if (cmd === "style-check") { out = styleCheck(id); if (!out.ok) { console.log(JSON.stringify(out, null, 2)); process.exit(1); } }

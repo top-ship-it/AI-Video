@@ -22,7 +22,8 @@
     "ratedServiceLifeYears": 20,
     "ratedServiceLifeNote": "rated service life in coastal air",
     "warrantyYears": 7,
-    "warrantyType": "Unconditional written warranty certificate, registered to your address"
+    "warrantyType": "Unconditional written warranty certificate, registered to your address",
+    "warrantyNote": "A 7-year SERVICE warranty (owner, 12 Dec 2026): never 10 years"
   },
   "pricing": {
     "ratePerSqFtInr": 150,
@@ -60,7 +61,8 @@
     "No claim that is not in this file. No competitor names. No fake reviews or customer names.",
     "Every reel ends with: phone (Call / WhatsApp), Instagram handle, website.",
     "Only confirmed product facts (owner, 4 Dec 2026): 430 kgf per line, 7-year warranty, 2-inch gap between cables, plus the other facts listed here. Never 400 kg, a 10-year warranty, \"cut in 10 seconds\", nylon coating or \"100%\" safe.",
-    "Track and accessories are stainless steel (owner, 12 Dec 2026): never call the track, covers or any fitting aluminium."
+    "Track and accessories are stainless steel (owner, 12 Dec 2026): never call the track, covers or any fitting aluminium.",
+    "The warranty is a 7-year service warranty (owner, 12 Dec 2026): say સાત વર્ષની સર્વિસ વોરંટી / saat saal ki service warranty, never 10 years."
   ],
   "voice": {
     "language": "Hinglish (Roman script), fully Indian accent",
@@ -152,5 +154,64 @@
       "01-01 to 01-15: Uttarayan: balcony and kite-string safety in Gujarat",
       "01-16 to 01-26: Republic Day flat renovation and safety upgrades"
     ]
-  }
+  },
+  "corrections": [
+    {
+      "say": "ચારસો કિલો",
+      "fix": "ચારસો ત્રીસ કિલો"
+    },
+    {
+      "say": "400 kilo",
+      "fix": "430 kilo"
+    },
+    {
+      "say": "400 kg",
+      "fix": "430 kgf"
+    },
+    {
+      "say": "દસ વર્ષની વોરંટી",
+      "fix": "સાત વર્ષની સર્વિસ વોરંટી"
+    },
+    {
+      "say": "દસ વર્ષની ગેરંટી",
+      "fix": "સાત વર્ષની સર્વિસ વોરંટી"
+    },
+    {
+      "say": "એલ્યુમિનિયમ",
+      "fix": "સ્ટેનલેસ સ્ટીલ"
+    },
+    {
+      "say": "એલ્યુમિનીયમ",
+      "fix": "સ્ટેનલેસ સ્ટીલ"
+    },
+    {
+      "say": "एल्युमिनियम",
+      "fix": "स्टेनलेस स्टील"
+    },
+    {
+      "say": "एल्यूमीनियम",
+      "fix": "स्टेनलेस स्टील"
+    },
+    {
+      "say": "das saal ki warranty",
+      "fix": "saat saal ki service warranty"
+    },
+    {
+      "say": "10-year warranty",
+      "fix": "7-year service warranty"
+    },
+    {
+      "say": "10 year warranty",
+      "fix": "7 year service warranty"
+    },
+    {
+      "say": "aluminium",
+      "fix": "stainless steel"
+    },
+    {
+      "say": "aluminum",
+      "fix": "stainless steel"
+    }
+  ],
+  "_correctionsNote": "Words the owner's recordings say that are wrong, with the right words: the factory re-voices such a recording from the corrected script (revoice <reel>)."
 }

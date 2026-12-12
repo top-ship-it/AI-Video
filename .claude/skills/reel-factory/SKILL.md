@@ -87,8 +87,14 @@ Look at `factory/templates/catalog.json` for every template's params and a worki
   the engine copy. Only when settings `visuals` is `"mixed"` do the older photo / AI-image rules apply again.
 - **Owner's recordings first, Google Flow clips** (owner, 5 Dec 2026: "use all the audio files so ElevenLabs is used
   less"; "I have Flow credit"). The picker takes an unused recording first (all 46). The owner finalised every
-  recording and script: never cut, shorten or change them, even words the brand rules ban (those rules apply only to
-  text added on screen; `validate` skips the recorded voice). `flow-plan` writes Flow prompts per voice line; the owner makes the clips in Flow and
+  recording and script: never cut or shorten them. **Except wrong claims (owner, 12 Dec 2026: "voiceover still speaks
+  aluminium track … we give 7 years service warranty not 10 years … reel factory should check voiceover also")**:
+  a voice may never SAY a banned word or a wrong warranty. `flow-plan` corrects such a recording's script with
+  facts.json `corrections` (10 → સાત વર્ષની સર્વિસ વોરંટી, એલ્યુમિનિયમ → સ્ટેનલેસ સ્ટીલ, ચારસો કિલો → ચારસો ત્રીસ કિલો) and
+  has a library voice speak it (the owner's Himanshu voice is gone); recordings with no correction (સો ટકા, નાયલોન) are
+  skipped. An older reel on such a recording: `node factory/run.mjs revoice <id>`, then refit the edit to the new
+  timings. Every voice is also heard by the factory: the align step transcribes it (ElevenLabs speech-to-text,
+  `scripts/voice_check.mjs`) and stops the reel when it says a banned word or a warranty that is not 7 years. `flow-plan` writes Flow prompts per voice line; the owner makes the clips in Flow and
   uploads them; edit them like any clip reel, keep the recording's words exactly, drop any clip with a close-up face,
   broken hands, text, or a cage / net instead of thin cables.
   (Or the dashboard's **Generate clips** runs `flow-auto <reel>`: Gemini Omni Flash makes `clips/NN-omni.mp4` with the
