@@ -646,7 +646,7 @@ def draw_end(frame, ev, t):
         ev["_bg"] = Image.fromarray(np.dstack([bg, np.full((H, W, 1), 255, np.float32)]).astype(np.uint8), "RGBA")
         src = Image.open(spec["endLogo"]).convert("RGBA") if spec.get("endLogo") and os.path.exists(spec["endLogo"]) else logo_src()
         # a wide logo (name inside it) is drawn wider than the square lion
-        lw = int(W * (0.78 if src.width > 2 * src.height else 0.42))
+        lw = int(W * float(spec.get("endLogoWidth") or (0.78 if src.width > 2 * src.height else 0.42)))
         ev["_logo"] = src.resize((lw, int(src.height * lw / src.width)), Image.LANCZOS)
         wmk = spec.get("wordmark", "TOPGRILLS")
         if wmk:
