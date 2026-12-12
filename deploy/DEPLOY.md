@@ -40,9 +40,9 @@ Software the script installs: ffmpeg, Node.js 22, Bun, Python 3.12 + the effects
 2. On the VPS: `unzip reel-factory-deploy-*.zip && cd reel-factory && sudo bash deploy/setup-ubuntu.sh`
 3. Keys (the server has none of the PC's): `sudo -u factory cp /opt/reel-factory/.env.example /opt/reel-factory/.env.local`, then fill in
    ElevenLabs, Gemini and the other keys (`sudo -u factory nano /opt/reel-factory/.env.local`).
-4. Claude login for factory runs, over SSH: `sudo -u factory -H /home/factory/.local/bin/claude`. Open the link it
-   prints on your PC, sign in, and paste the code back into the SSH window. (The dashboard's "Log in" button finishes
-   the sign-in on the server's own localhost, so it can't complete from your browser on a server.)
+4. Claude login for factory runs: after step 8, on the dashboard's AI engine page press **Log in with Claude**, open
+   the link, press **Authorize**, and paste the code the Claude page shows into the dashboard's code box. (If that
+   ever fails: over SSH run `sudo -u factory -H /home/factory/.local/bin/claude`, type `/login` and do the same there.)
 5. Domain + HTTPS: set `server_name` in `/etc/nginx/sites-available/reel-factory` and `DASHBOARD_ORIGINS` in
    `/etc/systemd/system/reel-factory.service` to `https://factory.yourdomain.com`, then `sudo systemctl daemon-reload`,
    `sudo nginx -t && sudo systemctl reload nginx && sudo certbot --nginx -d factory.yourdomain.com`.
@@ -62,6 +62,26 @@ Software the script installs: ffmpeg, Node.js 22, Bun, Python 3.12 + the effects
   starts Claude Code on the server with the login from step 4.
 - Run the PC and the server at the same time only if they don't share the schedule: switch automation off on one.
 - Backups: `factory/reels`, `factory/data/factory.db`, `.env.local` and `.dashboard-auth.json` live only on the server.
+
+## Every login on the server
+Everything the factory signs in to, and how it works on a server with no screen. API keys are typed in on the
+dashboard's **API keys** page (stored in `.env.local` on the server, never in the zip). Or copy your PC's `.env.local`
+over with `scp` and `chown factory:` it.
+| What | Used for | How it signs in on the server |
+|---|---|---|
+| Dashboard | you, from phone / PC | your own password, created once through the SSH tunnel (step 7) |
+| **Claude** (Pro / Max plan) | runs the factory (scripts, edits, reviews) | AI engine page, **Log in with Claude**: link + paste the code. Or API-key mode with `ANTHROPIC_API_KEY` (pay per use) |
+| ChatGPT / Codex | other AI engine, if chosen | AI engine page: link + one-time code (device login) works from any browser. Or `OPENAI_API_KEY` |
+| GitHub Copilot | other AI engine, if chosen | AI engine page: link + one-time code. Or `COPILOT_GITHUB_TOKEN` |
+| Gemini CLI | other AI engine, if chosen | **API key only on a server** (`GEMINI_API_KEY`): its Google sign-in needs a window on the machine itself |
+| OpenCode | other AI engine, if chosen | **API key only on a server** (OpenRouter / OpenAI / Groq / DeepSeek / Gemini key) |
+| **Google Flow** (Flow robot) | makes the video clips with your Flow credits | sign in once in the robot's Chrome on the virtual screen, seen through VNC over SSH (see "Flow robot sign-in"). Your PC's Chrome login can't be copied: Chrome encrypts it for that Windows user |
+| ElevenLabs | AI voices, word timings, the speech-to-text voice check | API key `ELEVENLABS_API_KEY` |
+| Gemini API | AI images, automatic Flow clips with Gemini (paid, capped) | API key `GEMINI_API_KEY` |
+| Telegram | messages to you | `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` (see Notifications) |
+| Instagram | checking the account (never posts) | `INSTAGRAM_ACCESS_TOKEN` + `INSTAGRAM_BUSINESS_ID`, optional |
+Only one AI engine runs the factory at a time (AI engine page). The factory was built and tested with Claude; the
+others are untested on real reels.
 
 ## Notifications (Telegram)
 The factory messages you on Telegram when something waits for you, with a link to the reel page:
@@ -113,8 +133,8 @@ What still needs you (Telegram tells you when, see Notifications):
 - **Approve and post** each finished reel (the factory never posts).
 - **Flow credits**: each reel spends up to `maxCreditsPerReel` (now 200, 10 a take). When the Google plan runs out,
   the robot stops and reels wait at the clip step: top up, or upload clips by hand.
-- **Logins**: Claude (step 4 above) and Google for Flow can expire: the dashboard's home page warns when Claude is
-  logged out; sign in again over SSH / VNC.
+- **Logins**: Claude and Google for Flow can expire. Telegram tells you, and the dashboard's home page warns when
+  Claude is logged out. Sign in again the same way (table below).
 - **Disk**: Overview page, Disk card, **Free up space** (it removes master.mp4 / mix.wav of reels posted 14+ days ago), about once a month.
 - **Keys and credit**: ElevenLabs (voices, speech-to-text voice check) and Gemini need credit on their accounts.
 

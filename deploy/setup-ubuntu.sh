@@ -68,8 +68,8 @@ nginx -t && systemctl reload nginx
 echo "== 7. what is left for you"
 cat <<EOM
   a) Keys:      sudo -u $USER_NAME cp $APP/.env.example $APP/.env.local && sudo -u $USER_NAME nano $APP/.env.local
-  b) Claude:    sudo -u $USER_NAME -H /home/$USER_NAME/.local/bin/claude   (log in once over SSH: open the link it
-                prints on your PC, paste the code back; the dashboard's own login button can't finish on a server)
+  b) Claude:    after f), dashboard > AI engine > "Log in with Claude": open the link, Authorize, paste the code
+                (fallback over SSH: sudo -u $USER_NAME -H /home/$USER_NAME/.local/bin/claude, then /login)
   c) Domain:    edit server_name in /etc/nginx/sites-available/reel-factory AND DASHBOARD_ORIGINS in
                 /etc/systemd/system/reel-factory.service (https://<your domain>), then
                 sudo systemctl daemon-reload && sudo nginx -t && sudo systemctl reload nginx && sudo certbot --nginx -d <your domain>
