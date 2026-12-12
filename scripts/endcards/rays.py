@@ -175,11 +175,11 @@ def card(T):
     col, sh = colour(t)
     if col is not None:
         fr.alpha_composite(col, (GX, GY)); fr.alpha_composite(sh, (GX, GY))
-    s = shine(t, 2.3, 0.8, 0.45)     # one last glint once the colour is in
+    s = shine(t, 2.1, 0.7, 0.45)     # one last glint once the colour is in
     if s is not None: fr.alpha_composite(s, (GX, GY))
     y0 = GY + gh + 110
     for j, r in enumerate(ROWS):
-        q = clamp((t - 1.75 - j * 0.2) / 0.4)
+        q = clamp((t - 1.45 - j * 0.15) / 0.3)   # all lines readable from ~4.5 s (slow 2.2)
         E.put(fr, r, W / 2 - MW / 2 + r.width / 2, y0 + j * 92, ease(q), 10 * (1 - ease(q)))
     return fr
 

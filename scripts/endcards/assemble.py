@@ -44,7 +44,7 @@ ROWS = [E.contact_row(k, s, E.font("PlayfairDisplay-VF.ttf", 46, [500]), ink, E.
         for k, s in (("phone", E.PHONE), ("ig", E.IG), ("web", E.WEB))]
 MW = max(r.width for r in ROWS)
 
-def words(fr, T, t0=2.7):
+def words(fr, T, t0=2.4):
     for i, L in enumerate(LETTERS):
         p = sm((T - t0 - 0.08 * i) / 1.0)
         if p <= 0: continue
@@ -52,17 +52,17 @@ def words(fr, T, t0=2.7):
         im = L["img"].rotate(L["rot"] * q, resample=Image.BICUBIC, expand=True) if q > 0.01 else L["img"]
         E.put(fr, im, L["x"] + L["sx"] * q, WY + L["sy"] * q, clamp(p * 1.6), 7 * q, 1 + (L["sc"] - 1) * q)
     # tagline: letters reveal left to right behind a soft edge
-    p = sm((T - 3.9) / 0.9)
+    p = sm((T - 3.4) / 0.8)
     if p > 0:
         m = Image.new("L", TAGI.size, 0); ImageDraw.Draw(m).rectangle((0, 0, int(TAGI.width * p), TAGI.height), fill=255)
         t = TAGI.copy(); t.putalpha(Image.composite(TAGI.getchannel("A"), Image.new("L", TAGI.size, 0), m.filter(ImageFilter.GaussianBlur(8))))
         E.put(fr, t, W / 2, WY + 75, 1.0)
     y0 = WY + 175
     for j, r in enumerate(ROWS):
-        q = clamp((T - 4.6 - j * 0.3) / 0.5)
+        q = clamp((T - 3.7 - j * 0.25) / 0.45)   # all lines readable from ~4.7 s
         E.put(fr, r, W / 2 - MW / 2 + r.width / 2, y0 + j * 92 + 18 * (1 - ease(q)), ease(q), 8 * (1 - ease(q)))
 
-def glint(fr, T, t0=5.4, dur=1.0):
+def glint(fr, T, t0=4.9, dur=1.0):
     p = (T - t0) / dur
     if not 0 < p < 1: return
     yy, xx = np.mgrid[0:LH, 0:LW].astype(np.float32)
