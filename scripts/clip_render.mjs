@@ -137,6 +137,9 @@ function cutBlur(s, i) {
 }
 const HOUSE = (E.captions === "house") || !!E.house;
 const HO = typeof E.house === "object" && E.house ? E.house : {};
+// another brand than Top Grills (edit.json "brand", e.g. the Dynamic Digital agency reel, 12 Dec 2026): its own corner
+// logo, end-card logo, wordmark ("" = the logo already carries the name), palette and contact lines
+const BR = typeof E.brand === "object" && E.brand ? E.brand : null;
 const END_CARD = HOUSE && HO.endCard !== false && E.outro !== false;
 const OUTRO_TR = E.outroTransition ?? (END_CARD ? "leak" : "fade");
 let t0 = 0;
@@ -511,13 +514,14 @@ if (HOUSE) {
   if (HO.logo !== false) hev.push({ type: "logo", a: 0, b: capEnd });
   if (END_CARD && outroStart !== null) {
     // the owner's rule: no office / street address in a reel; the end card carries the handle, the website and the phone
-    const addr = HO.lines ?? [company.instagram, company.website];
-    const phone = HO.phone ?? String(company.phone ?? "").replace(/\D/g, "").replace(/^91(?=\d{10}$)/, "");
+    const addr = HO.lines ?? (BR ? [BR.instagram, BR.website] : [company.instagram, company.website]);
+    const phone = HO.phone ?? (BR ? [].concat(BR.phones ?? BR.phone ?? []) : String(company.phone ?? "").replace(/\D/g, "").replace(/^91(?=\d{10}$)/, ""));
     hev.push({ type: "end", a: outroStart, b: TOTAL + 0.1, address: addr.filter(Boolean), phone, pin: false });
   }
   if (hev.length) {
     const hs = path.join(SHOTS, "house.json"), hm = path.join(SHOTS, "house.mov");
-    fs.writeFileSync(hs, JSON.stringify({ W, H, fps: FPS, total: TOTAL, theme: HO.theme ?? "mint", accent: HO.accent, logo: path.resolve(settings.logo?.file ?? "factory/brand/logo.png"), topInset: Math.min(0.2, +E.letterbox || 0), events: hev })); // the logo sits below the cinema bar
+    fs.writeFileSync(hs, JSON.stringify({ W, H, fps: FPS, total: TOTAL, theme: HO.theme ?? "mint", accent: HO.accent ?? BR?.accent, logo: path.resolve(BR?.logo ?? settings.logo?.file ?? "factory/brand/logo.png"),
+    ...(BR ? { endLogo: path.resolve(BR.endLogo ?? BR.logo), wordmark: BR.wordmark ?? "", palette: BR.palette ?? null } : {}), topInset: Math.min(0.2, +E.letterbox || 0), events: hev })); // the logo sits below the cinema bar
     const py = path.resolve("tools/effects-venv/Scripts/python.exe");
     const r = spawnSync(py, ["-I", path.resolve("scripts/house_overlay.py"), path.resolve(hs), path.resolve(hm)], { encoding: "utf8", maxBuffer: 1 << 26 });
     if (r.status !== 0) throw new Error(`house overlay: ${(r.stderr || "").trim().split("\n").slice(-4).join(" | ")}`);

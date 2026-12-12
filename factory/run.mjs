@@ -1361,9 +1361,12 @@ function clipList(id) {
   return fs.existsSync(cdir) ? fs.readdirSync(cdir).filter((f) => VIDEO_RE.test(f)).sort() : [];
 }
 const sameClip = (a, b) => String(a).replace(/^clips\//, "") === String(b).replace(/^clips\//, "");
+// clips the factory drew itself (phone screens, counters: clips/drawn-*.mp4, Dynamic Digital reel 12 Dec 2026) are
+// graphics, not AI footage: the Flow clip check (qc.json) does not apply to them
+const isDrawn = (f) => /^drawn-/i.test(path.basename(String(f)));
 /** Is qc.json complete and newer than every clip? → { ok, why | note, errors } */
 function flowQc(id) {
-  const dir = reelDir(id), f = qcFile(id), clips = clipList(id);
+  const dir = reelDir(id), f = qcFile(id), clips = clipList(id).filter((c) => !isDrawn(c));
   if (!fs.existsSync(f)) return { ok: false, why: "clips uploaded: waiting for Claude to check every clip (qc.json)" };
   const newest = Math.max(0, ...clips.map((c) => fs.statSync(path.join(dir, "clips", c)).mtimeMs));
   if (fs.statSync(f).mtimeMs < newest) return { ok: false, why: "new clips since the last check: checking them again" };
@@ -1376,7 +1379,7 @@ function checkQc(id) {
   if (!q || !Array.isArray(q.clips)) return { errors: ["qc.json is missing or has no clips list"], usable: 0, missing: [] };
   const plan = readJson(path.join(dir, "flow.json"), { shots: [] }), a = readJson(path.join(dir, "analysis.json"), { clips: [] });
   const scan = readJson(scanFile(id), null);
-  for (const file of clipList(id)) {
+  for (const file of clipList(id).filter((c) => !isDrawn(c))) {
     const c = q.clips.find((x) => sameClip(x.file, file));
     const tag = `clip ${file}`;
     if (!c) { errors.push(`${tag} is not checked`); continue; }
@@ -1638,7 +1641,7 @@ function validateClips(id) {
     if (!c) { errors.push(`${n}: clip "${x.clip}" is not one of the uploaded clips (${a.clips.map((k) => k.file).join(", ")})`); return; }
     const inT = +x.in, outT = +x.out;
     if (!(inT >= 0) || !(outT > inT)) errors.push(`${n}: "in" and "out" must be seconds with out > in`);
-    if (qc) {
+    if (qc && !isDrawn(x.clip)) {
       const qcl = qc.clips.find((k) => sameClip(k.file, x.clip));
       if (!qcl) errors.push(`${n}: ${x.clip} was not checked (qc.json)`);
       else if (qcl.verdict === "reject") errors.push(`${n}: ${x.clip} failed the clip check (${(qcl.problems ?? []).join("; ")})`);

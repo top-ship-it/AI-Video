@@ -53,6 +53,15 @@ def rgb(h):
 TOP, BOT, ACC = rgb(TOP), rgb(BOT), rgb(ACC)
 if spec.get("accent"):
     ACC = rgb(spec["accent"])
+# another brand (edit.json "brand"): its own end-card colours; no steel-cable pattern (that is the grill's)
+PAL = spec.get("palette") or {}
+if PAL:
+    GRAPHITE = rgb(PAL.get("bg0", "#282A2D"))
+    CARBON = rgb(PAL.get("bg1", "#18191B"))
+    GOLD = rgb(PAL.get("accent", "#C5A572"))
+    WARM = rgb(PAL.get("text", "#F2EFE9"))
+    STEEL = rgb(PAL.get("pattern", "#87969F"))
+CABLES = not PAL or bool(PAL.get("cables"))
 S = lambda n: max(1, int(round(n * K)))
 clamp = lambda v, a=0.0, b=1.0: max(a, min(b, v))
 ease = lambda p: 1 - (1 - clamp(p)) ** 3
@@ -347,15 +356,19 @@ def draw_logo(frame, ev, t):
     if "_img" not in ev:
         lw = int(W * 0.095)
         lg = logo_src().resize((lw, int(logo_src().height * lw / logo_src().width)), Image.LANCZOS)
-        word, bb = text_img(spec.get("wordmark", "TOPGRILLS"), HERO_FONT, S(19), shadow=0.55, track=0.06)
+        wmk = spec.get("wordmark", "TOPGRILLS")
+        word, bb = text_img(wmk or " ", HERO_FONT, S(19), shadow=0.55, track=0.06)
+        if not wmk:
+            bb = (0, 0, 0, 0)
         ww = bb[2] - bb[0]
         box = Image.new("RGBA", (max(lw, ww) + S(20), lg.height + (bb[3] - bb[1]) + S(30)), (0, 0, 0, 0))
         sh = Image.new("RGBA", lg.size, (0, 0, 0, 0))
         sh.putalpha(lg.getchannel("A").point(lambda v: v * 0.45))
         box.alpha_composite(blur(sh, S(5)), ((box.width - lw) // 2, S(4)))
         box.alpha_composite(lg, ((box.width - lw) // 2, 0))
-        paste_img = word.crop((bb[0] - S(8), bb[1] - S(8), bb[2] + S(8), bb[3] + S(8)))
-        box.alpha_composite(paste_img, ((box.width - paste_img.width) // 2, lg.height + S(2)))
+        if wmk:
+            paste_img = word.crop((bb[0] - S(8), bb[1] - S(8), bb[2] + S(8), bb[3] + S(8)))
+            box.alpha_composite(paste_img, ((box.width - paste_img.width) // 2, lg.height + S(2)))
         ev["_img"] = box
     box = ev["_img"]
     a, b = float(ev["a"]), float(ev["b"])
@@ -627,18 +640,25 @@ def draw_end(frame, ev, t):
         c0, c1 = np.array(GRAPHITE, np.float32), np.array(CARBON, np.float32)
         bg = c0 * (1 - k) + c1 * k
         # faint brushed-steel cables, like the grill (vertical, every 80 px at 1080 wide)
-        cab = (np.abs(((xx / K) % 80.0) - 40.0) > 39.0).astype(np.float32)[..., None]
-        bg = bg * (1 - 0.07 * cab) + np.array(STEEL, np.float32) * 0.07 * cab
+        if CABLES:
+            cab = (np.abs(((xx / K) % 80.0) - 40.0) > 39.0).astype(np.float32)[..., None]
+            bg = bg * (1 - 0.07 * cab) + np.array(STEEL, np.float32) * 0.07 * cab
         ev["_bg"] = Image.fromarray(np.dstack([bg, np.full((H, W, 1), 255, np.float32)]).astype(np.uint8), "RGBA")
-        lw = int(W * 0.42)
-        ev["_logo"] = logo_src().resize((lw, int(logo_src().height * lw / logo_src().width)), Image.LANCZOS)
-        m, bb = mask_of(spec.get("wordmark", "TOPGRILLS"), HERO_FONT, S(66), 0.04)
-        hi = styled(m, (226, 204, 160), 0)
-        word = styled(m, GOLD, 0.45)
-        wm = Image.new("RGBA", word.size, (0, 0, 0, 0))
-        wm.alpha_composite(hi, (0, 0))
-        wm.alpha_composite(word, (S(2), S(2)))
-        ev["_word"] = (wm.crop((bb[0] - S(6), bb[1] - S(6), bb[2] + S(10), bb[3] + S(12))))
+        src = Image.open(spec["endLogo"]).convert("RGBA") if spec.get("endLogo") and os.path.exists(spec["endLogo"]) else logo_src()
+        # a wide logo (name inside it) is drawn wider than the square lion
+        lw = int(W * (0.78 if src.width > 2 * src.height else 0.42))
+        ev["_logo"] = src.resize((lw, int(src.height * lw / src.width)), Image.LANCZOS)
+        wmk = spec.get("wordmark", "TOPGRILLS")
+        if wmk:
+            m, bb = mask_of(wmk, HERO_FONT, S(66), 0.04)
+            hi = styled(m, tuple(min(255, int(c * 1.15)) for c in GOLD), 0)
+            word = styled(m, GOLD, 0.45)
+            wm = Image.new("RGBA", word.size, (0, 0, 0, 0))
+            wm.alpha_composite(hi, (0, 0))
+            wm.alpha_composite(word, (S(2), S(2)))
+            ev["_word"] = (wm.crop((bb[0] - S(6), bb[1] - S(6), bb[2] + S(10), bb[3] + S(12))))
+        else:
+            ev["_word"] = Image.new("RGBA", (1, 1), (0, 0, 0, 0))
     p = (t - a) / max(0.1, b - a)
     card = ev["_bg"].copy()
     lg = ev["_logo"]
@@ -675,16 +695,17 @@ def draw_end(frame, ev, t):
         dr.text((W / 2 - full / 2, ya + j * S(54)), shown, font=fa, fill=WARM)
         left -= len(ln)
     done_at = a + 0.25 + sum(len(x) for x in lines) / (FPS * 1.5) + 0.15
-    phone = str(ev.get("phone", ""))
-    if phone and t >= done_at:
-        fp = font(HERO_FONT, S(62))
+    phones = [str(x) for x in (ev.get("phone") if isinstance(ev.get("phone"), list) else [ev.get("phone", "")]) if str(x)]
+    if phones and t >= done_at:
+        fp = font(HERO_FONT, S(62 if len(phones) == 1 else 54))
         n = int((t - done_at) * FPS / 1.5) + 1
-        yp = ya + len(lines) * S(54) + S(70)
-        full = fp.getlength(phone)
-        ix = W / 2 - full / 2 - S(58)
-        dr.rounded_rectangle((ix, yp + S(10), ix + S(30), yp + S(62)), S(7), outline=GOLD, width=S(5))
-        dr.line([(ix + S(10), yp + S(54)), (ix + S(20), yp + S(54))], fill=GOLD, width=S(3))
-        dr.text((W / 2 - full / 2, yp), phone[:n], font=fp, fill=GOLD)
+        for j, phone in enumerate(phones):
+            yp = ya + len(lines) * S(54) + S(70) + j * S(76)
+            full = fp.getlength(phone)
+            ix = W / 2 - full / 2 - S(58)
+            dr.rounded_rectangle((ix, yp + S(10), ix + S(30), yp + S(62)), S(7), outline=GOLD, width=S(5))
+            dr.line([(ix + S(10), yp + S(54)), (ix + S(20), yp + S(54))], fill=GOLD, width=S(3))
+            dr.text((W / 2 - full / 2, yp), phone[:n], font=fp, fill=GOLD)
     paste(frame, card, 0, 0, clamp((t - a) * FPS / 5))
 
 
