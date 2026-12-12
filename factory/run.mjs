@@ -1614,6 +1614,16 @@ function repeatedWords(id, e, days = 21) {
   }
   return hits;
 }
+/** The animated end card a clip reel gets (factory/house/endcards.json; clip_render.mjs picks the next in the rotation
+ * and pins it in house.endStyle), or null for the drawn card. Its length replaces outroSeconds. */
+function animEndCard(e) {
+  const house = e.captions === "house" || !!e.house, ho = typeof e.house === "object" && e.house ? e.house : {};
+  const m = readJson(F("house", "endcards.json"), null);
+  if (!house || ho.endCard === false || e.outro === false || e.brand || !m?.cards?.length || ho.endStyle === "classic" || settings().endCards?.rotate === false) return null;
+  const c = m.cards.find((x) => x.id === ho.endStyle);
+  return { id: c?.id ?? "next in the rotation", seconds: +(c?.seconds ?? m.seconds ?? 6.5) };
+}
+
 function validateClips(id) {
   const dir = reelDir(id), errors = [], warnings = [], B = brand();
   const e = clipEdit(id);
@@ -1678,7 +1688,8 @@ function validateClips(id) {
     secs += (outT - inT) / sp - (i ? (CLIP.TRANSITIONS[x.transition ?? "cut"]?.[1] ?? 0) : 0);
   });
   const shotSecs = secs; // the footage before the logo card: the voice has to end inside it
-  secs += e.outro === false ? 0 : +(e.outroSeconds ?? 3.2);
+  const ANIM = animEndCard(e); // an animated end card: the last voice line is said over its reveal
+  secs += e.outro === false ? 0 : ANIM ? ANIM.seconds : +(e.outroSeconds ?? 3.2);
   const [lo, hi] = Array.isArray(e.length) && e.length.length === 2 ? e.length : [8, 75];
   if (secs < Math.min(lo, 8)) errors.push(`the edit is only ${secs.toFixed(1)} s long`);
   if (secs > 90) errors.push(`the edit is ${secs.toFixed(0)} s long: reels this long lose viewers, keep it under 60 s`);
@@ -1753,7 +1764,9 @@ function validateClips(id) {
       // the close (scorecard / Creedom): the voice runs until ≤ 2.5 s before the end. Captions stop at the end card,
       // so the last shot ends on the last word and the end card stays short
       const lastWord = voiceEndInReel(id, e) ?? vEnd;
-      if (secs - lastWord > SILENT_TAIL_S) errors.push(`the last word is said at ${lastWord.toFixed(1)} s but the reel runs to ${secs.toFixed(1)} s: the last ${(secs - lastWord).toFixed(1)} s (end card) are silent and lose the last viewers (close 3/5). End the last shot ≤ 0.3 s after the last word${e.outro === false ? "" : ` and set "outroSeconds" to ${Math.max(1.6, Math.min(2.2, SILENT_TAIL_S - Math.max(0, shotSecs - lastWord))).toFixed(1)}`}; the voice decides the length, never pad it`);
+      if (secs - lastWord > SILENT_TAIL_S) errors.push(ANIM
+        ? `the last word is said at ${lastWord.toFixed(1)} s but the reel runs to ${secs.toFixed(1)} s: the animated end card (${ANIM.id}, ${ANIM.seconds} s) would sit silent for ${(secs - lastWord).toFixed(1)} s. End the footage about ${(ANIM.seconds - SILENT_TAIL_S + 0.1).toFixed(1)} s before the last word (at ~${(lastWord - ANIM.seconds + SILENT_TAIL_S - 0.1).toFixed(1)} s) so the last line (the ask) is said over the card's reveal`
+        : `the last word is said at ${lastWord.toFixed(1)} s but the reel runs to ${secs.toFixed(1)} s: the last ${(secs - lastWord).toFixed(1)} s (end card) are silent and lose the last viewers (close 3/5). End the last shot ≤ 0.3 s after the last word${e.outro === false ? "" : ` and set "outroSeconds" to ${Math.max(1.6, Math.min(2.2, SILENT_TAIL_S - Math.max(0, shotSecs - lastWord))).toFixed(1)}`}; the voice decides the length, never pad it`);
       // a save / send ask: sends are Instagram's strongest signal for new viewers. The owner's recording is never
       // changed, so for it the ask goes on screen in the last two shots
       if (!sp.lines.slice(-3).some((l) => SHARE_ASK.test(l))) {
@@ -1762,7 +1775,9 @@ function validateClips(id) {
           ? 'no save / send ask: the recording has none and cannot change, so put one on screen in one of the last two shots ("text", e.g. "નવું ઘર લેનાર મિત્રને મોકલો" / "Save karo, kaam aayega"): sends reach new people'
           : 'no line asks viewers to save or send the reel: add one before the last line of the voice (e.g. "Yeh video us dost ko bhejo jo naya ghar le raha hai"), or on screen in the last two shots');
       }
-      if (vEnd > shotSecs) errors.push(`the voice ends at ~${vEnd.toFixed(1)} s but the footage ends at ${shotSecs.toFixed(1)} s (then the logo card): ${real > 0 ? "lengthen the last shots" : "cut words or add shots"}`);
+      // an animated card carries the last line (its captions stop, the ask label stays on the card), never more than that
+      const over = ANIM ? ANIM.seconds - 1 : 0;
+      if (vEnd > shotSecs + over) errors.push(`the voice ends at ~${vEnd.toFixed(1)} s but the footage ends at ${shotSecs.toFixed(1)} s (then the logo card${ANIM ? `, which may carry only the last ${over.toFixed(1)} s` : ""}): ${real > 0 ? "lengthen the last shots" : "cut words or add shots"}`);
       const tags = [...sp.voice.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1].toLowerCase()).filter((t) => !/pause|breath/.test(t));
       if ((settings().voice?.model ?? "eleven_v3") === "eleven_v3" && words > 25 && (tags.length < 3 || new Set(tags).size < 2)) errors.push(`only ${tags.length} emotion tag(s) in the voice: use the brief's voice rules (an emotion arc with audio tags)`);
     }

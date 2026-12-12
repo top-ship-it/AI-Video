@@ -142,6 +142,30 @@ const HO = typeof E.house === "object" && E.house ? E.house : {};
 const BR = typeof E.brand === "object" && E.brand ? E.brand : null;
 const END_CARD = HOUSE && HO.endCard !== false && E.outro !== false;
 const OUTRO_TR = E.outroTransition ?? (END_CARD ? "leak" : "fade");
+// animated end cards (factory/house/endcards.json, owner 12 Dec 2026: "use all one by one as a rotate"): a Top Grills
+// house reel takes the next card after the one the newest other reel used and pins it in edit.json house.endStyle, so
+// the draft, the stills and every re-render keep it; "classic" (or settings.endCards.rotate false) = the drawn card
+const ECM = readJson("factory/house/endcards.json", null);
+const END_ANIM = (() => {
+  if (!END_CARD || BR || !ECM?.cards?.length || HO.endStyle === "classic" || settings.endCards?.rotate === false) return null;
+  let id = HO.endStyle;
+  if (!ECM.cards.some((c) => c.id === id)) {
+    const used = fs.readdirSync("factory/reels").filter((r) => path.resolve("factory/reels", r) !== path.resolve(dir)).sort()
+      .map((r) => readJson(path.join("factory/reels", r, "edit.json"), null)?.house?.endStyle).filter((x) => ECM.cards.some((c) => c.id === x));
+    const i = used.length ? ECM.cards.findIndex((c) => c.id === used.at(-1)) : -1;
+    id = ECM.cards[(i + 1) % ECM.cards.length].id;
+    const ef = path.join(dir, "edit.json"), raw = readJson(ef, {});
+    raw.house = { ...(typeof raw.house === "object" && raw.house ? raw.house : {}), endStyle: id };
+    fs.writeFileSync(ef, JSON.stringify(raw, null, 2));
+  }
+  const c = ECM.cards.find((x) => x.id === id), file = path.resolve("factory/house/endcards", `${id}.mp4`);
+  if (!fs.existsSync(file)) { // rendered once, then reused by every reel that gets this card
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const r = spawnSync(path.resolve("tools/effects-venv/Scripts/python.exe"), ["-I", path.resolve("scripts/endcards/render.py"), id, file], { encoding: "utf8", maxBuffer: 1 << 26 });
+    if (r.status !== 0 || !fs.existsSync(file)) throw new Error(`end card ${id}: ${(r.stderr || r.stdout || "").trim().split("\n").slice(-3).join(" | ")}`);
+  }
+  return { id, file, seconds: +(c.seconds ?? ECM.seconds ?? 6.5), askY: +(ECM.askY ?? 0.8) };
+})();
 let t0 = 0;
 const BEHIND_LOG = []; // per shot: the words behind the person and where they landed (saved as behind.json)
 shots.forEach((s, i) => {
@@ -224,9 +248,12 @@ shots.forEach((s, i) => {
 
 // ------------------------------------------------------------------ outro (logo + contact on the last frame, blurred)
 const company = facts.company ?? {};
-const OUTRO = E.outro === false ? 0 : +(E.outroSeconds ?? 3.2);
+const OUTRO = E.outro === false ? 0 : END_ANIM ? END_ANIM.seconds : +(E.outroSeconds ?? 3.2);
 let outro = null;
-if (OUTRO) {
+if (OUTRO && END_ANIM) { // the animated card is the outro clip itself
+  outro = path.join(SHOTS, "outro.mp4");
+  ff(["-i", END_ANIM.file, "-vf", `scale=${W}:${H},fps=${FPS},format=yuv420p`, "-t", String(OUTRO), "-an", "-c:v", "libx264", "-preset", DRAFT ? "ultrafast" : "veryfast", "-crf", DRAFT ? "24" : "16", "-r", String(FPS), outro], `end card ${END_ANIM.id}`);
+} else if (OUTRO) {
   const last = shots.at(-1).file, png = path.join(SHOTS, "last.png");
   ff(["-sseof", "-0.2", "-i", last, "-frames:v", "1", "-update", "1", png], "outro background");
   const logo = path.resolve(settings.logo?.file ?? "factory/brand/logo.png");
@@ -390,6 +417,12 @@ if (outroStart !== null && !END_CARD) {
   const lines = [[company.name ?? facts.name ?? "", "OutroBig", 0.5], [company.tagline ?? E.tagline ?? "", "OutroText", 0.6], [company.phone ? `📞 ${company.phone}` : "", "OutroText", 0.7], [company.instagram ?? "", "OutroText", 0.77], [company.website ?? "", "OutroText", 0.84]];
   lines.filter(([t]) => t).forEach(([t, st, y], k) => ev.push(`Dialogue: 3,${ts(a + k * 0.12)},${ts(b)},${st},,0,0,0,,{\\an5\\pos(${W / 2},${Math.round(H * y)})\\fad(180,0)}${ind(t) ? `{\\fsp0\\fn${INDIC_FONT}\\b1}` : ""}${clean(t.replace(/📞\s*/, ""))}`));
 }
+// on an animated end card the last voice line is still being said: the reel's save / comment ask (house.endAsk, else
+// the last shot's last text) stays readable at the bottom of the card, clear of the contact lines
+if (END_ANIM && outroStart !== null) {
+  const ask = HO.endAsk ?? [].concat(shots.at(-1)?.text ?? []).map((t) => (typeof t === "string" ? t : t?.text)).filter(Boolean).at(-1);
+  if (ask) ev.push(`Dialogue: 3,${ts(outroStart + 0.6)},${ts(TOTAL)},Label,,0,0,0,,{\\an5\\pos(${Math.round(W / 2)},${Math.round(H * END_ANIM.askY)})\\fad(300,0)}${ind(String(ask))}${clean(ask)}`);
+}
 const assFile = path.join(SHOTS, "texts.ass");
 // Poppins / Anton have no Gujarati or Devanagari letters: libass then fell back to a random system font whose spaces
 // almost vanish ("ફક્ત2ઇંચનો"). Indian-script reels use Nirmala UI (bold), which ships with Windows 10/11 and has both.
@@ -534,7 +567,7 @@ if (HOUSE) {
   shots.forEach((s, i) => { if (i && (s.transition === "leak" || s.transition === "leak-long")) hev.push({ type: "leak", t: s.start, long: s.transition === "leak-long" }); });
   if (outroStart !== null && (OUTRO_TR === "leak" || OUTRO_TR === "leak-long")) hev.push({ type: "leak", t: outroStart, long: OUTRO_TR === "leak-long" });
   if (HO.logo !== false) hev.push({ type: "logo", a: 0, b: capEnd });
-  if (END_CARD && outroStart !== null) {
+  if (END_CARD && outroStart !== null && !END_ANIM) {
     // the owner's rule: no office / street address in a reel; the end card carries the handle, the website and the phone
     const addr = HO.lines ?? (BR ? [BR.instagram, BR.website] : [company.instagram, company.website]);
     const phone = HO.phone ?? (BR ? [].concat(BR.phones ?? BR.phone ?? []) : String(company.phone ?? "").replace(/\D/g, "").replace(/^91(?=\d{10}$)/, ""));

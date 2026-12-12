@@ -1,0 +1,17 @@
+{
+  "_note": "Animated end cards (owner, 12 Dec 2026: 'I like all, use all one by one as a rotate'). Each reel takes the next card after the one the newest other reel used; edit.json house.endStyle pins one (or \"classic\" for the old drawn card). The clips are rendered once by scripts/endcards/render.py into factory/house/endcards/ (gitignored). The last voice line is said over the card's reveal, so the footage ends about (seconds - 2.4) s before the last word; the reel's save / comment label is shown at the bottom of the card.",
+  "seconds": 6.5,
+  "askY": 0.8,
+  "cards": [
+    { "id": "particles",   "module": "assemble", "variant": "K-particles",    "bg": "dark",  "label": "gold fur specks blow in and settle into the lion" },
+    { "id": "light-cream", "module": "rays",     "variant": "F1-cream",       "bg": "cream", "label": "white relief lion, shadow rays, colour wipe" },
+    { "id": "shards",      "module": "assemble", "variant": "L-shards",       "bg": "cream", "label": "faceted shards fly in and snap together" },
+    { "id": "light-gold",  "module": "rays",     "variant": "F2-dark-gold",   "bg": "dark",  "label": "steel relief lion, gold light rays" },
+    { "id": "cables",      "module": "assemble", "variant": "M-cables",       "bg": "dark",  "label": "gold cables, the lion drops in strip by strip" },
+    { "id": "light-left",  "module": "rays",     "variant": "G-cream-left",   "bg": "cream", "label": "light from the left, colour wipes down" },
+    { "id": "spotlight",   "module": "rays",     "variant": "H-spotlight",    "bg": "dark",  "label": "a gold spotlight crosses, colour from the centre" },
+    { "id": "shards-dark", "module": "assemble", "variant": "L2-shards-dark", "bg": "dark",  "label": "faceted shards on carbon" },
+    { "id": "halo",        "module": "rays",     "variant": "I-halo-burst",   "bg": "cream", "label": "shadow halo bursts out, colour from the centre" },
+    { "id": "chrome",      "module": "rays",     "variant": "J-chrome-steel", "bg": "dark",  "label": "chrome lion with shines, then colour" }
+  ]
+}
