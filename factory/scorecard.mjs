@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 const HOOK_S = 3;            // viewers decide to stay or scroll in the first ~3 s
 const LONG_SCENE_S = 7;      // a scene that holds longer than this drags
 const VOICE_GAP_S = 1.5;     // a pause longer than this in the middle loses people
-const SILENT_TAIL_S = 2.5;   // the voice may stop this long before the end (logo sting), not more
+export const SILENT_TAIL_S = 2.5;   // the voice may stop this long before the end (logo sting), not more
 const WEIGHTS = { Hook: 0.35, Body: 0.3, Close: 0.2, diagnostics: 0.15 };
 
 const readJson = (p, fb) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return fb; } };
@@ -44,7 +44,7 @@ const COMMENT_ASK = /\?|comment|kament|batao|bataiye|bataye|likho|likhiye|reply|
 const ACTION_ASK = /call|phone|whatsapp|visit|follow|save|share|message|contact|website|dot in|કૉલ|કોલ|ફોન|વોટ્સએપ|સંપર્ક|ફોલો/i;
 // a line that asks viewers to save the reel or send it to someone: sends per reach is Instagram's strongest signal for
 // reaching people who don't follow you yet
-const SHARE_ASK = /\bshare|\bsave|\bsend|bhejo|bhejiye|bhej do|bhej dijiye|forward|tag kar|tag karo|\btag\b|શેર|મોકલો|મોકલી|સેવ|ટેગ|सेव|शेयर|भेजो|भेजिए/i;
+export const SHARE_ASK = /\bshare|\bsave|\bsend|bhejo|bhejiye|bhej do|bhej dijiye|forward|tag kar|tag karo|\btag\b|શેર|મોકલો|મોકલી|સેવ|ટેગ|सेव|शेयर|भेजो|भेजिए/i;
 const STILL_END_S = 2;       // an end card that stands still longer than this loses the last viewers
 /** Creedom's labels (3.4 = "Good", 4.2 = "Very good"). */
 const labelFor = (x) => (x >= 4.5 ? "Excellent" : x >= 4 ? "Very good" : x >= 3 ? "Good" : x >= 2 ? "Needs work" : "Weak");
@@ -163,7 +163,12 @@ export function scoreReel(dir, opts = {}) {
   if (!video || !fs.existsSync(video)) throw new Error("no instagram.mp4 or master.mp4 to score");
   const m = measure(video), D = m.duration || meta.durationSec || 1;
   const script = fs.existsSync(path.join(dir, "script.md")) ? fs.readFileSync(path.join(dir, "script.md"), "utf8") : "";
-  const lines = voiceLines(script), W = words(dir);
+  const lines = voiceLines(script), edit = readJson(path.join(dir, "edit.json"), null);
+  // clip reels: alignment.json is voice-relative, the voice starts at edit.json voiceStart (0.35 s) in the reel
+  const vAt = edit && /voice/.test(edit.mode ?? "") ? +(edit.voiceStart ?? 0.35) : 0;
+  const W = words(dir)?.map((w) => ({ ...w, start: w.start + vAt, end: w.end + vAt }));
+  // a save / send ask shown on screen in the last two shots counts too (the owner's recording can't take a new line)
+  const shownAsk = (edit?.shots ?? []).slice(-2).some((x) => [].concat(x.text ?? []).some((t) => SHARE_ASK.test(typeof t === "string" ? t : t?.text ?? "")));
   const scenes = (meta.scenes ?? []).filter((s) => Number.isFinite(s.start) && Number.isFinite(s.end));
   const hookEnd = Math.min(HOOK_S, D / 3);
   const outro = scenes.findLast?.((s) => s.plate === "outro") ?? [...scenes].reverse().find((s) => s.plate === "outro");
@@ -230,7 +235,7 @@ export function scoreReel(dir, opts = {}) {
         act.push('end on one question viewers can answer in a comment (e.g. "Aapka shehar comment karo, rate bhejenge")');
       }
     }
-    if (lines.length && !lines.slice(-3).some((l) => SHARE_ASK.test(plain(l)))) { s -= 0.5; why.push("no line asks viewers to save or send the reel"); act.push('add one save / share line before the question (e.g. "Yeh video us dost ko bhejo jo naya ghar le raha hai"): sends reach new people'); }
+    if (lines.length && !shownAsk && !lines.slice(-3).some((l) => SHARE_ASK.test(plain(l)))) { s -= 0.5; why.push("no line asks viewers to save or send the reel"); act.push('add one save / share line before the question (e.g. "Yeh video us dost ko bhejo jo naya ghar le raha hai"): sends reach new people'); }
     const stillEnd = m.freezes.filter((x) => x.end >= D - 0.3).reduce((n, x) => Math.max(n, D - Math.max(x.start, closeStart)), 0);
     if (stillEnd > STILL_END_S) { s -= 1; why.push(`the last ${stillEnd.toFixed(1)} s are a still card (${fmt(D - stillEnd)}–${fmt(D)})`); act.push(`trim the static end card to ≤ ${STILL_END_S} s or keep it moving while the question is said`); }
     else if (overlap(m.freezes, closeStart, D) > 0.6 * (D - closeStart)) { s -= 1; why.push("the end card is a still picture"); act.push("animate the end card (logo build, contact lines in on the voice)"); }
@@ -379,7 +384,7 @@ export function predictReel(dir, { scenes = [], spec = {}, duration } = {}) {
     const said = W.filter((w) => w.start >= outro.start).length;
     if (said < OUTRO_MIN_WORDS) issue("Close", `only ${said} word(s) are spoken over the end card`, `put the cue of the outro earlier so the whole last line (the comment question) is said over it`);
   }
-  if (W.length && D - W.at(-1).end > SILENT_TAIL_S) issue("Close", `the last ${(D - W.at(-1).end).toFixed(1)} s are silent`, "the voice must run until ~1–2 s before the end", true);
+  if (W.length && D - W.at(-1).end > SILENT_TAIL_S) issue("Close", `the last ${(D - W.at(-1).end).toFixed(1)} s are silent`, "end the reel ~1–2 s after the last word: shorten the outro / trailing pad, never pad a short voice to a length");
   if (lines.length && !lines.slice(-3).some((l) => SHARE_ASK.test(plain(l))))
     issue("Close", "no line asks viewers to save or send the reel", 'add one save / share line before the last line (e.g. "Yeh video us dost ko bhejo jo naya ghar le raha hai"): sends are Instagram\'s strongest signal for new viewers', true);
 

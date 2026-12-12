@@ -22,7 +22,7 @@ import { createHash } from "node:crypto";
 import { CAPTIONS, FONT_PAIRS, LOOKS, TRANSITIONS, musicFor, musicUse, musicFamily, recentMusicFamilies, MUSIC_FAMILIES, inSeason, topicGroup, recentGroups, nextGroupRule } from "../scripts/variety.mjs";
 import { flowShots, voiceLines, buildPrompt, checkPlan, conceptMarkdown, regenPrompt, shotIngredients } from "./flow.mjs";
 import { makeClip, omniCost, OMNI_DEFAULTS } from "./omni.mjs";
-import { scoreReel, scoreSummary, scriptHints, predictReel } from "./scorecard.mjs";
+import { scoreReel, scoreSummary, scriptHints, predictReel, SILENT_TAIL_S, SHARE_ASK } from "./scorecard.mjs";
 import { scanInbox, inboxDir, missingShots } from "./flow-inbox.mjs";
 import * as CLIP from "../scripts/clip_spec.mjs";
 import { soundProfile } from "../scripts/audio_profile.mjs";
@@ -281,6 +281,18 @@ const COMPARE_WORDS = /\b(vs|versus|ya|ki jagah|ke mukable|mukable|se behtar|se 
 /** The voice is the owner's own finalised recording (owner, 5 Dec 2026: "don't cut anything from my audio or script"):
  *  its words are never cut, changed or flagged; brand rules apply only to text added on screen. */
 const ownerVoice = (id) => !!readJson(path.join(reelDir(id), "recipe.json"), {}).voiceover?.audio;
+
+/** Clip reels: where the last spoken word ends in the reel (s). alignment.json times are voice-relative; the voice
+ *  starts at edit.json voiceStart (0.35 s). Without alignment: the voice file's length. null when there is no voice. */
+function voiceEndInReel(id, e) {
+  const dir = reelDir(id), at = +(e.voiceStart ?? 0.35);
+  const w = (readJson(path.join(dir, "alignment.json"), {})?.words ?? []).filter((x) => String(x.text ?? "").replace(/\*/g, "").trim());
+  if (w.length) return +w.at(-1).end + at;
+  const vfile = path.join(dir, "voice.mp3");
+  if (!fs.existsSync(vfile)) return null;
+  const d = +spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", vfile], { encoding: "utf8" }).stdout.trim();
+  return d > 0 ? d + at : null;
+}
 
 function validate(id) {
   const dir = reelDir(id), errors = [], warnings = [];
@@ -1629,7 +1641,9 @@ function validateClips(id) {
   if (secs < Math.min(lo, 8)) errors.push(`the edit is only ${secs.toFixed(1)} s long`);
   if (secs > 90) errors.push(`the edit is ${secs.toFixed(0)} s long: reels this long lose viewers, keep it under 60 s`);
   // the owner wants reels of 30 s or more (2026-12-09): a 30 s+ request may not come out short
-  else if (lo >= 30 && secs < lo) errors.push(`the edit is only ${secs.toFixed(1)} s with the outro; the request is ${lo}–${hi} s: add shots`);
+  // a voice reel is as long as its voice: padding a short recording to the asked length only adds a silent end
+  // (Windows Not Balcony, 12 Dec 2026: voice ends 0:39, reel 0:43, close 3/5)
+  else if (lo >= 30 && secs < lo && !(/voice/.test(e.mode ?? "") && (voiceEndInReel(id, e) ?? 1e9) + SILENT_TAIL_S < lo)) errors.push(`the edit is only ${secs.toFixed(1)} s with the outro; the request is ${lo}–${hi} s: add shots`);
   else if (secs > hi + 3 || secs < lo - 3) warnings.push(`the edit is about ${secs.toFixed(0)} s; the request was ${lo}–${hi} s`);
   const firstShot = shots[0] ? (+shots[0].out - +shots[0].in) / (shots[0].speed ?? 1) : 0;
   if (firstShot > 2.5) warnings.push(`the first shot lasts ${firstShot.toFixed(1)} s: open faster (under ~1.5 s) with the strongest moment`);
@@ -1692,6 +1706,18 @@ function validateClips(id) {
       const sp = scriptParts(id), words = sp.words.length, vsec = real > 0 ? real : words / 2.2;
       // it starts 0.35 s in (voiceStart) and must end before the logo card, or those words lose their captions
       const vEnd = vsec + +(e.voiceStart ?? 0.35);
+      // the close (scorecard / Creedom): the voice runs until ≤ 2.5 s before the end. Captions stop at the end card,
+      // so the last shot ends on the last word and the end card stays short
+      const lastWord = voiceEndInReel(id, e) ?? vEnd;
+      if (secs - lastWord > SILENT_TAIL_S) errors.push(`the last word is said at ${lastWord.toFixed(1)} s but the reel runs to ${secs.toFixed(1)} s: the last ${(secs - lastWord).toFixed(1)} s (end card) are silent and lose the last viewers (close 3/5). End the last shot ≤ 0.3 s after the last word${e.outro === false ? "" : ` and set "outroSeconds" to ${Math.max(1.6, Math.min(2.2, SILENT_TAIL_S - Math.max(0, shotSecs - lastWord))).toFixed(1)}`}; the voice decides the length, never pad it`);
+      // a save / send ask: sends are Instagram's strongest signal for new viewers. The owner's recording is never
+      // changed, so for it the ask goes on screen in the last two shots
+      if (!sp.lines.slice(-3).some((l) => SHARE_ASK.test(l))) {
+        const lastTexts = shots.slice(-2).flatMap((x) => [].concat(x.text ?? []).map((t) => (typeof t === "string" ? t : t?.text ?? "")));
+        if (!lastTexts.some((t) => SHARE_ASK.test(t))) errors.push(ownerVoice(id)
+          ? 'no save / send ask: the recording has none and cannot change, so put one on screen in one of the last two shots ("text", e.g. "નવું ઘર લેનાર મિત્રને મોકલો" / "Save karo, kaam aayega"): sends reach new people'
+          : 'no line asks viewers to save or send the reel: add one before the last line of the voice (e.g. "Yeh video us dost ko bhejo jo naya ghar le raha hai"), or on screen in the last two shots');
+      }
       if (vEnd > shotSecs) errors.push(`the voice ends at ~${vEnd.toFixed(1)} s but the footage ends at ${shotSecs.toFixed(1)} s (then the logo card): ${real > 0 ? "lengthen the last shots" : "cut words or add shots"}`);
       const tags = [...sp.voice.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1].toLowerCase()).filter((t) => !/pause|breath/.test(t));
       if ((settings().voice?.model ?? "eleven_v3") === "eleven_v3" && words > 25 && (tags.length < 3 || new Set(tags).size < 2)) errors.push(`only ${tags.length} emotion tag(s) in the voice: use the brief's voice rules (an emotion arc with audio tags)`);
