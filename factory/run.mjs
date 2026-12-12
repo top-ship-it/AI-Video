@@ -918,7 +918,7 @@ const STAGE_FN = {
   },
   async done(id) {
     const sc = readJson(path.join(reelDir(id), "meta.json"), {}).selfCheck;
-    const meta = setMeta(id, { status: "ready", stage: "done" }, sc?.passed ? `passed the factory's own check (${sc.rounds} round${sc.rounds === 1 ? "" : "s"}): ready for your approval`
+    const meta = setMeta(id, { status: "ready", stage: "done" }, sc?.passed ? `passed the factory's own check (${sc.rounds} round${sc.rounds === 1 ? "" : "s"}): ready for your approval${sc.voiceOnly?.length ? `; only the recording itself holds the score back: ${sc.voiceOnly.join(" · ")}` : ""}`
       : sc?.gaveUp ? `ready for your review: the factory could not fix everything in ${sc.rounds} rounds, still open: ${(sc.open ?? []).join(" · ")}` : "ready for your review");
     if (meta.topic && !id.startsWith("_")) {
       const tp = F("topics", "topics.json"), doc = readJson(tp, { topics: [] });
@@ -1117,6 +1117,19 @@ const OWNER_RULES = [
 ];
 const LETTER_MAX_CHECK = 0.06; // the same rule as scripts/behind_text.py LETTER_MAX
 const finalCfg = () => ({ maxRounds: 3, ...(settings().selfCheck ?? {}) });
+/** The scorecard on the final render, as part of the self-check (owner, 12 Dec 2026: "what is it checking in self
+ *  check of 2 rounds if in the end the score card is not giving the full score?"). Every beat or diagnostic under the
+ *  target is a problem to fix, except what only a new voice could fix on the owner's own recording (listed for the
+ *  owner instead). → { overall, target, open: [string], voiceOnly: [string] } */
+function scoreForCheck(id, video) {
+  const target = scoreCfg().target, card = scoreReel(reelDir(id), { video, targetLufs: settings().audio?.targetLufs });
+  setMeta(id, { scorecard: scoreSummary(card) });
+  const open = [], voiceOnly = [];
+  for (const t of card.timeline) if (t.score < target) (t.voice_only ? voiceOnly : open).push(`${t.name} ${t.start}–${t.end} is ${t.score}/5: ${t.summary}${t.action ? ` → ${t.action}` : ""}`);
+  for (const d of card.diagnostics) if (["Pacing", "Visuals", "Audio"].includes(d.parameter) && d.score < target) open.push(`${d.parameter} is ${d.score}/5${d.why ? `: ${d.why}` : ""}`);
+  voiceOnly.push(...(card.voice_only ?? []).filter((w) => !voiceOnly.some((x) => x.includes(w))).map((w) => `(owner recording) ${w}`));
+  return { overall: card.overall_score, target, open, voiceOnly };
+}
 const mtime = (f) => (fs.existsSync(f) ? fs.statSync(f).mtimeMs : 0);
 
 /** ffprobe + one ffmpeg pass (black frames, frozen frames, loudness) over master.mp4. */
@@ -1201,7 +1214,7 @@ function ownerNotes(id) {
   return { mine, others: others.sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 8) };
 }
 
-function finalRequest(id, mc, sh, rounds) {
+function finalRequest(id, mc, sh, rounds, score = null) {
   const notes = ownerNotes(id), max = finalCfg().maxRounds;
   const example = { verdict: "pass | fix", ...Object.fromEntries(Object.keys(FINAL_REVIEW).map((k) => [k, { ok: true, note: "what you saw (times)" }])), fixes: ["what you change in edit.json, one line each (only for fix)"] };
   return [`# Final check: ${id} (round ${rounds} of ${max})`, "",
@@ -1209,6 +1222,11 @@ function finalRequest(id, mc, sh, rounds) {
     `item. Write \`final-review.json\` in this folder, then run \`node factory/run.mjs final-check ${id}\`.`, "",
     "## Machine check", ...(mc.errors.length ? mc.errors.map((x) => `- ERROR: ${x}`) : ["- no errors"]), ...mc.warnings.map((x) => `- warning: ${x}`),
     `- ${mc.probe ? `${mc.probe.width}x${mc.probe.height}, ${mc.probe.duration} s, ${Number.isFinite(mc.probe.lufs) ? `${mc.probe.lufs} LUFS` : "loudness unknown"}` : "no probe"}`, "",
+    ...(score ? [`## Score: ${score.overall}/5 (target ${score.target}, scorecard.json)`,
+      "Every line below blocks the pass: fix it in edit.json like any other problem (hook proof as on-screen text, a short",
+      "end card ending on the last word, a save / send ask on screen, loudness, moving shots).",
+      ...(score.open.length ? score.open.map((x) => `- ${x}`) : ["- nothing under the target"]),
+      ...(score.voiceOnly.length ? ["", "Only a new voice could fix these (the owner's recording stays as it is): they don't block, the owner sees them.", ...score.voiceOnly.map((x) => `- ${x}`)] : []), ""] : []),
     "## Look at every one of these images (Read tool)", ...sh.sheets.map((f, k) => `- ${f}: 20 frames, one a second, left to right then down: ${k * 20}–${k * 20 + 19} s`),
     ...(sh.words.length ? ["", "### Every word moment (check every letter against the person)", ...sh.words.map((w) => `- ${w.file}: ${w.what} at ${w.t} s`)] : []),
     `- stills/ and draft.mp4 are the older draft: judge the final images above, not those`, "",
@@ -1216,7 +1234,7 @@ function finalRequest(id, mc, sh, rounds) {
     ...notes.others.map((n) => `- before, on ${n.reel}: ${n.note}`), "", "### Standing rules from the owner", ...OWNER_RULES.map((x) => `- ${x}`), "",
     "## final-review.json", "```json", JSON.stringify(example, null, 2), "```",
     ...Object.entries(FINAL_REVIEW).map(([k, v]) => `- **${k}**: ${v}`), "",
-    "Be the strict owner: when in doubt it is NOT ok. `pass` only when every item is ok and the machine check has no errors.", "",
+    "Be the strict owner: when in doubt it is NOT ok. `pass` only when every item is ok, the machine check has no errors and the score has nothing open.", "",
     "## If something is wrong (verdict fix)",
     "1. Fix edit.json (and script.md if the plan changes). Words the person covers: another `cy`, a shorter word, or `\"front\": true`.",
     `2. \`node factory/run.mjs final-check ${id}\` records your review (it says what is still open).`,
@@ -1241,6 +1259,8 @@ function finalGate(id) {
     else if (!it.ok) problems.push(`${k}: ${it.note ?? "not ok"}`);
   }
   for (const x of machine.errors ?? []) problems.push(`machine check: ${x}`);
+  // the score is part of the check: a reel the scorecard gives less than the target is not finished
+  if (fc.score && fc.score.overall < fc.score.target) for (const x of fc.score.open ?? []) problems.push(`score ${fc.score.overall}/5: ${x}`);
   if (malformed.length) return { ok: false, why: malformed[0], problems: malformed, review: rv };
   if (!problems.length && rv.verdict === "pass") return { ok: true, review: rv };
   if (!problems.length) problems.push(...[].concat(rv.fixes ?? ["the review asks for fixes"]));
@@ -1257,15 +1277,18 @@ async function checkStage(id) {
     const rounds = (meta.selfCheck?.rounds ?? 0) + 1;
     log(id, `final check round ${rounds}: machine check + contact sheets of master.mp4`);
     const mc = machineCheck(id), sh = finalSheets(id);
-    writeJson(fcp, { renderAt: at, rounds, machine: { errors: mc.errors, warnings: mc.warnings }, probe: mc.probe, ...sh, checkedAt: now() });
-    fs.writeFileSync(path.join(dir, "final-check.md"), finalRequest(id, mc, sh, rounds));
+    let score = null;
+    try { score = scoreForCheck(id, master); log(id, `final check score: ${score.overall}/5 (target ${score.target})${score.open.length ? `: ${score.open.join(" · ")}` : ""}`); }
+    catch (err) { log(id, `warning: scorecard on the final render failed: ${err.message}`); }
+    writeJson(fcp, { renderAt: at, rounds, machine: { errors: mc.errors, warnings: mc.warnings }, probe: mc.probe, score, ...sh, checkedAt: now() });
+    fs.writeFileSync(path.join(dir, "final-check.md"), finalRequest(id, mc, sh, rounds, score));
     setMeta(id, { selfCheck: { rounds, at: now(), machineErrors: mc.errors, machineWarnings: mc.warnings, passed: false } });
     for (const x of mc.errors) log(id, `final check ERROR: ${x}`);
     for (const x of mc.warnings) log(id, `final check warning: ${x}`);
   }
   const g = finalGate(id), rounds = readJson(fcp, {}).rounds ?? 1, sc = readJson(path.join(dir, "meta.json"), {}).selfCheck ?? {};
   if (g.ok) {
-    setMeta(id, { problems: [], selfCheck: { ...sc, passed: true, gaveUp: false, rounds, open: [], at: now() } });
+    setMeta(id, { problems: [], selfCheck: { ...sc, passed: true, gaveUp: false, rounds, open: [], voiceOnly: readJson(fcp, {}).score?.voiceOnly ?? [], at: now() } });
     return { note: `passed the factory's own check (round ${rounds})` };
   }
   if (g.giveUp) {

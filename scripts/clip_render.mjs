@@ -611,6 +611,15 @@ const mixWav = path.join(dir, DRAFT ? "mix_draft.wav" : "mix.wav");
 if (mixLabels.length) {
   fx.push(`${mixLabels.join("")}amix=inputs=${mixLabels.length}:normalize=0:duration=longest,atrim=0:${TOTAL.toFixed(3)},acompressor=threshold=0.25:ratio=2:attack=10:release=200,alimiter=limit=0.5:attack=4:release=80:level=false,loudnorm=I=${settings.audio?.targetLufs ?? -14}:TP=-1.5:LRA=11,alimiter=limit=0.84:attack=2:release=50:level=false,aresample=48000[aout]`);
   ff([...ins, "-filter_complex", fx.join(";"), "-map", "[aout]", "-c:a", "pcm_s16le", mixWav], "sound mix");
+  // second pass: one-pass loudnorm + the last limiter land ~1.5 LU under the target (Windows Not Balcony: -15.6 LUFS,
+  // the scorecard's Audio 4/5). Measure the mix and lift / lower it to the target, a limiter keeping the peaks.
+  { const want = settings.audio?.targetLufs ?? -14;
+    for (let k = 0; k < 2; k++) {
+      const got = lufsOf(mixWav); if (!Number.isFinite(got) || Math.abs(got - want) <= 0.5) break;
+      const tmp = mixWav.replace(/\.wav$/, "_lv.wav");
+      ff(["-i", mixWav, "-af", `volume=${(want - got).toFixed(2)}dB,alimiter=limit=0.84:attack=2:release=50:level=false`, "-c:a", "pcm_s16le", tmp], "loudness pass");
+      fs.renameSync(tmp, mixWav); log(`loudness ${got} LUFS → target ${want}`);
+    } }
 } else ff(["-f", "lavfi", "-i", `anullsrc=r=48000:cl=stereo`, "-t", TOTAL.toFixed(3), mixWav], "silent track");
 
 // ------------------------------------------------------------------ 5. picture + sound → master

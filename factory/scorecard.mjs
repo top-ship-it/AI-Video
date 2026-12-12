@@ -168,7 +168,17 @@ export function scoreReel(dir, opts = {}) {
   const vAt = edit && /voice/.test(edit.mode ?? "") ? +(edit.voiceStart ?? 0.35) : 0;
   const W = words(dir)?.map((w) => ({ ...w, start: w.start + vAt, end: w.end + vAt }));
   // a save / send ask shown on screen in the last two shots counts too (the owner's recording can't take a new line)
-  const shownAsk = (edit?.shots ?? []).slice(-2).some((x) => [].concat(x.text ?? []).some((t) => SHARE_ASK.test(typeof t === "string" ? t : t?.text ?? "")));
+  const shotText = (x) => [].concat(x?.text ?? []).map((t) => (typeof t === "string" ? t : t?.text ?? ""));
+  const endTexts = (edit?.shots ?? []).slice(-2).flatMap(shotText);
+  const shownAsk = endTexts.some((t) => SHARE_ASK.test(t)), shownQuestion = endTexts.some((t) => COMMENT_ASK.test(t));
+  // proof shown on screen in the first seconds (hook title, first shot's text, a title on shot 1) counts as the hook's
+  // proof: a viewer reads it, and the owner's recording can't be re-said
+  const screenHook = [edit?.hook?.text, ...shotText(edit?.shots?.[0]), ...[].concat(edit?.house?.titles ?? []).filter((t) => t.shot === 1 || +t.at < HOOK_S).map((t) => `${t.hero ?? ""} ${t.sub ?? ""}`)].filter(Boolean).join(" ");
+  const shownProof = NUMBER.test(screenHook);
+  // the owner's own recording is never changed: what only a new voice could fix is listed apart (the self-check
+  // can't fix it, the owner sees it)
+  const ownerRec = !!readJson(path.join(dir, "recipe.json"), {}).voiceover?.audio, voiceOnly = new Set();
+  const vo = (why) => { if (ownerRec) voiceOnly.add(why); return why; };
   const scenes = (meta.scenes ?? []).filter((s) => Number.isFinite(s.start) && Number.isFinite(s.end));
   const hookEnd = Math.min(HOOK_S, D / 3);
   const outro = scenes.findLast?.((s) => s.plate === "outro") ?? [...scenes].reverse().find((s) => s.plate === "outro");
@@ -189,13 +199,13 @@ export function scoreReel(dir, opts = {}) {
       if (W[0].start > 0.8) { s -= 0.5; why.push(`the voice starts only at ${W[0].start.toFixed(1)} s`); act.push("start the voice within the first half second"); }
       const hookTxt = W.filter((w) => w.start < hookEnd).map((w) => plain(w.text)).join(" ");
       const first = lines[0] ? plain(lines[0]) : hookTxt;
-      if (GENERIC_OPENER.test(first) && !NUMBER.test(first) && !(lines[0] ?? "").includes("*")) { s -= 1.5; why.push(`the first line is a generic opener ("${first.slice(0, 50)}")`); act.push("open with the payoff: a number, price or result"); }
-      else if (!NUMBER.test(hookTxt) && !(lines[0] ?? "").includes("*")) { s -= 0.5; why.push(`no number or key word in the first ${fmt(hookEnd)} ("${hookTxt.slice(0, 50)}")`); act.push("put a concrete number or result in the first sentence"); }
+      if (GENERIC_OPENER.test(first) && !NUMBER.test(first) && !(lines[0] ?? "").includes("*")) { s -= 1.5; why.push(vo(`the first line is a generic opener ("${first.slice(0, 50)}")`)); act.push("open with the payoff: a number, price or result"); }
+      else if (!shownProof && !NUMBER.test(hookTxt) && !(lines[0] ?? "").includes("*")) { s -= 0.5; why.push(`no number or key word in the first ${fmt(hookEnd)} ("${hookTxt.slice(0, 50)}")`); act.push("put a concrete number or result in the first sentence"); }
       // Creedom: an opening question without proof is a 4 ("highlights the dilemma"); its better hooks lead with the
       // reel's biggest proof ("These thin wires can actually hold 430 kg")
-      if (!NUMBER.test(hookTxt)) {
+      if (!shownProof && !NUMBER.test(hookTxt)) {
         const later = laterNumber(W, hookEnd);
-        if (/[?？]/.test(first) || later) { s -= 1; why.push(`${/[?？]/.test(first) ? "the hook is a question with no proof in it" : "no number in the hook"}${later ? `; the first proof ("${later.text}") only comes at ${fmt(later.t)}` : ""}`); act.push(later ? `open with the proof: say "${later.text}" (the reel's strongest number) in the first 3 s` : "open with a proof (a number, a test, a result) instead of a question"); }
+        if (/[?？]/.test(first) || later) { s -= 1; why.push(`${/[?？]/.test(first) ? "the hook is a question with no proof in it" : "no number in the hook"}${later ? `; the first proof ("${later.text}") only comes at ${fmt(later.t)}` : ""}`); act.push(later ? `open with the proof: say "${later.text}" (the reel's strongest number) in the first 3 s${edit ? ", or show it as the hook text on the first shot" : ""}` : "open with a proof (a number, a test, a result) instead of a question"); }
       }
     }
     add("Hook", 0, hookEnd, s, why, act); }
@@ -210,7 +220,7 @@ export function scoreReel(dir, opts = {}) {
     if (W?.length > 1) {
       const gaps = [];
       for (let i = 1; i < W.length; i++) if (W[i].start - W[i - 1].end > VOICE_GAP_S && inBody(W[i - 1].end, W[i].start)) gaps.push({ start: W[i - 1].end, end: W[i].start });
-      if (gaps.length) { s -= Math.min(1.5, 0.5 * gaps.length); why.push(`the voice pauses ${gaps.map((g) => `${(g.end - g.start).toFixed(1)} s at ${fmt(g.start)}`).join(", ")}`); act.push("tighten pauses longer than 1.5 s (or fill them with a hit + motion)"); }
+      if (gaps.length) { s -= Math.min(1.5, 0.5 * gaps.length); why.push(vo(`the voice pauses ${gaps.map((g) => `${(g.end - g.start).toFixed(1)} s at ${fmt(g.start)}`).join(", ")}`)); act.push("tighten pauses longer than 1.5 s (or fill them with a hit + motion)"); }
     }
     const fr = m.freezes.filter((x) => inBody(x.start, x.end) && x.end - x.start > 2.4);
     if (fr.length) { s -= Math.min(1.5, 0.5 * fr.length); why.push(`the picture stands still at ${fr.map((x) => `${fmt(x.start)}–${fmt(x.end)}`).join(", ")}`); act.push("keep something moving in every shot (camera drift, counter, text build)"); }
@@ -228,10 +238,10 @@ export function scoreReel(dir, opts = {}) {
       if (silentTail > SILENT_TAIL_S) { s -= 1.5; why.push(`the voice stops at ${fmt(W.at(-1).end)}: the last ${silentTail} s (the end card) are silent`); act.push("keep talking over the end card: say the ask while the contact details are on screen"); }
     }
     const last = lines.length ? plain(lines.at(-1)) : "";
-    if (last) {
+    if (last && !shownQuestion) {
       if (!COMMENT_ASK.test(last)) {
-        if (ACTION_ASK.test(last)) { s -= 0.5; why.push(`the last line asks for a call / visit, not a comment ("${last.slice(0, 50)}")`); }
-        else { s -= 1.5; why.push(`the last line asks the viewer nothing ("${last.slice(0, 50)}")`); }
+        if (ACTION_ASK.test(last)) { s -= 0.5; why.push(vo(`the last line asks for a call / visit, not a comment ("${last.slice(0, 50)}")`)); }
+        else { s -= 1.5; why.push(vo(`the last line asks the viewer nothing ("${last.slice(0, 50)}")`)); }
         act.push('end on one question viewers can answer in a comment (e.g. "Aapka shehar comment karo, rate bhejenge")');
       }
     }
@@ -244,7 +254,8 @@ export function scoreReel(dir, opts = {}) {
   const timeline = sections.map((x) => {
     const score = clamp(x.s);
     return { name: x.name, start: x.start, end: x.end, score, max_score: 5, status: score >= 4 ? "good" : score >= 3 ? "keep" : "improve",
-      summary: x.why.join("; ") || "nothing to fix", action: [...new Set(x.act)].join("; ") };
+      summary: x.why.join("; ") || "nothing to fix", action: [...new Set(x.act)].join("; "),
+      ...(x.why.length && x.why.every((w) => voiceOnly.has(w)) ? { voice_only: true } : {}) };
   });
   const secs = (t) => { const [mm, ss] = String(t).split(":").map(Number); return mm * 60 + ss; };
   const span = (x) => Math.max(0.5, secs(x.end) - secs(x.start));
@@ -261,7 +272,12 @@ export function scoreReel(dir, opts = {}) {
   const visuals = 5 - (m.width !== 1080 || m.height !== 1920 ? 1.5 : 0) - (frozen > 0.35 ? 2 : frozen > 0.2 ? 1 : 0) - (m.black.some((x) => x.end - x.start >= 0.6 && x.start > 0.1) ? 1 : 0);
   const target = opts.targetLufs ?? -14;
   const audio = !m.audio ? 1 : 5 - (m.lufs !== null && Math.abs(m.lufs - target) > 3 ? 1 : m.lufs !== null && Math.abs(m.lufs - target) > 1.5 ? 0.5 : 0) - (silentTail && silentTail > SILENT_TAIL_S ? 0.5 : 0);
-  const diagnostics = [["Pacing", pacing], ["Hook", sec.Hook], ["Ending", sec.Close], ["Visuals", visuals], ["Audio", audio]].map(([parameter, v]) => ({ parameter, score: clamp(v), max_score: 5 }));
+  const dwhy = {
+    Pacing: [avgScene && avgScene > 6 ? `scenes hold ${avgScene.toFixed(1)} s on average: cut every 2–4 s` : "", sec.Body < 4 ? "the body beats score under 4: fix them" : "", slowEnd ? "the end is slow (silent or still end card)" : ""],
+    Visuals: [m.width !== 1080 || m.height !== 1920 ? `the video is ${m.width}x${m.height}, not 1080x1920` : "", frozen > 0.2 ? `${Math.round(frozen * 100)}% of the picture stands still: keep every shot moving` : "", m.black.some((x) => x.end - x.start >= 0.6 && x.start > 0.1) ? "black frames in the middle" : ""],
+    Audio: [!m.audio ? "no sound" : "", m.lufs !== null && Math.abs(m.lufs - target) > 1.5 ? `loudness ${m.lufs} LUFS, target ${target}` : "", silentTail && silentTail > SILENT_TAIL_S ? "the end is silent" : ""],
+  };
+  const diagnostics = [["Pacing", pacing], ["Hook", sec.Hook], ["Ending", sec.Close], ["Visuals", visuals], ["Audio", audio]].map(([parameter, v]) => ({ parameter, score: clamp(v), max_score: 5, ...(dwhy[parameter] ? { why: dwhy[parameter].filter(Boolean).join("; ") } : {}) }));
   // Creedom's formula (fits both of its checks the owner shared): half the beats weighted by their length, half the
   // mean of Pacing / Hook / Ending / Visuals. Audio is shown but, like Creedom, not counted.
   const beatMean = timeline.reduce((n, x) => n + x.score * span(x), 0) / timeline.reduce((n, x) => n + span(x), 0);
@@ -287,6 +303,7 @@ export function scoreReel(dir, opts = {}) {
   const card = {
     at: new Date().toISOString(), video: path.basename(video), videoMtime: Math.round(fs.statSync(video).mtimeMs), version,
     duration_seconds: +D.toFixed(1), overall_score: overall, overall_label: label, verdict, timeline, diagnostics,
+    voice_only: [...voiceOnly],
     action_items: [...timeline].sort((a, b) => a.score - b.score).filter((t) => t.action && t.score < 5).map((t) => `${t.name}: ${t.action}`),
     measurements: { size: `${m.width}x${m.height}`, loudness_lufs: m.lufs, frozen_share: +frozen.toFixed(2), visual_changes: m.cuts.length,
       voice_starts_s: W?.[0]?.start ?? null, voice_ends_s: W?.at(-1)?.end ?? null, average_scene_s: avgScene ? +avgScene.toFixed(1) : null },
