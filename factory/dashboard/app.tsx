@@ -1,7 +1,7 @@
 // Top Grills Reel Factory dashboard: shell + hash routing.
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ConfirmHost, foldAll, I, ToastHost, useApi, useFoldCards } from './ui';
+import { ConfirmHost, foldAll, I, Modal, ToastHost, useApi, useFoldCards } from './ui';
 import './liquid';
 import { startGlass } from './glass';
 startGlass(); // real refractive glass (falls back to the CSS glass without WebGL2)
@@ -11,23 +11,8 @@ import { Facts } from './facts-page';
 import { Logs } from './logs-page';
 import { Music } from './music-page';
 import { Automation, Keys, Library, Overview, ReelPage, StyleClone, Templates, Topics, Variety } from './pages';
+import { NAV, TABBAR } from './nav';
 
-// grouped like the work: what you do daily first, then what you make reels from, then the set-up
-const NAV: { id: string; label: string; icon: keyof typeof I; group: string }[] = [
-  { id: 'overview', label: 'Overview', icon: 'home', group: 'Daily' },
-  { id: 'reels', label: 'Reels', icon: 'film', group: 'Daily' },
-  { id: 'reels/approved', label: 'Approved', icon: 'check', group: 'Daily' },
-  { id: 'topics', label: 'Topic bank', icon: 'list', group: 'Daily' },
-  { id: 'styles', label: 'Style Clone', icon: 'wand', group: 'Make reels' },
-  { id: 'templates', label: 'Templates & looks', icon: 'layers', group: 'Make reels' },
-  { id: 'music', label: 'Music', icon: 'play', group: 'Make reels' },
-  { id: 'variety', label: 'Variety map', icon: 'chart', group: 'Make reels' },
-  { id: 'facts', label: 'Brand facts', icon: 'shield', group: 'Set-up' },
-  { id: 'engine', label: 'AI engine', icon: 'bolt', group: 'Set-up' },
-  { id: 'automation', label: 'Automation', icon: 'gear', group: 'Set-up' },
-  { id: 'keys', label: 'API keys', icon: 'key', group: 'Set-up' },
-  { id: 'logs', label: 'Usage & logs', icon: 'clock', group: 'Set-up' },
-];
 
 function useRoute(): [string, (r: string) => void] {
   const get = () => location.hash.replace(/^#\/?/, '') || 'overview';
@@ -42,7 +27,8 @@ function useRoute(): [string, (r: string) => void] {
 
 function App() {
   const [route, go] = useRoute();
-  const { data: reels } = useApi<any[]>('/reels', 30000);
+  const [more, setMore] = useState(false);
+  const { data: reels } = useApi<any[]>('/reels?view=ids', 30000); // only id + status: the badges need nothing more
   const waiting = reels?.filter((r) => r.status === 'ready' || r.status === 'needs-voice').length ?? 0;
   const approved = reels?.filter((r) => r.status === 'approved').length ?? 0;
   const [section, arg] = route.split('/') as [string, string | undefined];
@@ -65,10 +51,17 @@ function App() {
   })();
   useFoldCards(section || 'overview'); // card headings open and close (dropdowns), remembered per page
   const active = section === 'reel' ? 'reels' : route === 'reels/approved' ? 'reels/approved' : section;
-  // phone: the menu is a sideways strip; keep the current page's icon in view
-  useEffect(() => { document.querySelector('.nav.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [active]);
+  const here = NAV.find((n) => n.id === active);
+  const badgeOf = (id: string) => (id === 'reels' ? waiting : id === 'reels/approved' ? approved : 0);
+  const open = (id: string) => { setMore(false); go(id); };
   return (
     <div className="app">
+      {/* phone only: brand + the page you are on, and a shortcut to what waits for you */}
+      <header className="topbar">
+        <img className="brand-logo" src="/logo-mark.png" alt="" />
+        <div className="topbar-title"><b>Reel Factory</b><span>Top Grills{here && here.id !== 'overview' ? ` · ${here.label}` : ''}</span></div>
+        {waiting > 0 && <button className="btn sm primary" onClick={() => go('reels/review')}>{waiting} waiting</button>}
+      </header>
       <aside className="side">
         <div className="brand"><img className="brand-logo" src="/logo-mark.png" alt="Top Grills" /><div><b>Reel Factory</b><span>Top Grills</span></div></div>
         {NAV.map((n, i) => {
@@ -90,6 +83,28 @@ function App() {
         {['facts', 'automation', 'engine'].includes(section) && <div className="fold-bar"><button className="btn sm ghost" onClick={() => foldAll(true)}>Open all</button><button className="btn sm ghost" onClick={() => foldAll(false)}>Close all</button></div>}
         {page}
       </main>
+      <nav className="tabbar" aria-label="Main menu">
+        {TABBAR.map((id) => {
+          const n = NAV.find((x) => x.id === id)!; const Icon = I[n.icon]; const b = badgeOf(id);
+          return <button key={id} className={active === id ? 'on' : ''} aria-current={active === id ? 'page' : undefined} onClick={() => open(id)}>
+            <Icon />{n.short ?? n.label}{b > 0 && <span className={`badge${id === 'reels/approved' ? ' soft' : ''}`}>{b}</span>}
+          </button>;
+        })}
+        <button className={!TABBAR.includes(active) ? 'on' : ''} aria-haspopup="dialog" aria-expanded={more} onClick={() => setMore(true)}><I.menu />More</button>
+      </nav>
+      {more && <Modal title="Menu" className="menu-sheet" onClose={() => setMore(false)}>
+        {[...new Set(NAV.map((n) => n.group))].map((g) => (
+          <div key={g} className="sheet-group">
+            <div className="nav-group">{g}</div>
+            {NAV.filter((n) => n.group === g).map((n) => { const Icon = I[n.icon]; const b = badgeOf(n.id); return (
+              <button key={n.id} className={`nav ${active === n.id ? 'on' : ''}`} aria-current={active === n.id ? 'page' : undefined} onClick={() => open(n.id)}>
+                <Icon /><span className="lbl">{n.label}</span>{b > 0 && <span className={`badge${n.id === 'reels/approved' ? ' soft' : ''}`}>{b}</span>}
+              </button>); })}
+          </div>
+        ))}
+        <div className="nav-group">Account</div>
+        <AccountMenu />
+      </Modal>}
     </div>
   );
 }

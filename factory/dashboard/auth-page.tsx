@@ -1,6 +1,6 @@
 // Login screens: create password (first start), log in, forgot password (recovery code), change password + log out.
 import React, { useEffect, useState } from 'react';
-import { api, copy, Field, I, Modal, Spinner, useToast } from './ui';
+import { api, copy, Field, I, Modal, Spinner, useConfirm, useToast } from './ui';
 
 type Gate = 'loading' | 'setup' | 'login' | 'ok';
 
@@ -79,12 +79,16 @@ export function AccountMenu() {
     try { await api('/auth/change', { body: { current: cur, password: pw } }); toast('Password changed. Other devices are logged out.'); setOpen(false); reset(); } catch (e) { setErr((e as Error).message); }
   };
   const newCode = async () => { setErr(''); try { const r = await api<any>('/auth/recovery', { body: { password: cur } }); setRec(r.recovery); } catch (e) { setErr((e as Error).message); } };
-  const logout = async () => { await api('/auth/logout', { body: {} }).catch(() => {}); window.dispatchEvent(new Event('rf-login')); };
+  const confirm = useConfirm();
+  const logout = async () => {
+    if (!(await confirm({ title: 'Log out?', text: 'You need the dashboard password to open it again on this device.', ok: 'Log out' }))) return;
+    await api('/auth/logout', { body: {} }).catch(() => {}); window.dispatchEvent(new Event('rf-login'));
+  };
   return (
     <>
       <div className="account">
         <button className="btn sm ghost" onClick={() => { reset(); setOpen(true); }}><I.key /> <span className="lbl">Password</span></button>
-        <button className="btn sm ghost" onClick={logout}><I.x /> <span className="lbl">Log out</span></button>
+        <button className="btn sm ghost" onClick={logout}><I.logout /> <span className="lbl">Log out</span></button>
       </div>
       {open && <Modal title="Password & recovery" onClose={() => setOpen(false)} footer={<><button className="btn ghost" onClick={() => setOpen(false)}>Close</button><button className="btn primary" disabled={!cur || !pw} onClick={change}><I.check /> Change password</button></>}>
         <div className="stack" style={{ gap: 12 }}>

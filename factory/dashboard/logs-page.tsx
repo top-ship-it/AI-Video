@@ -118,7 +118,7 @@ function Jobs() {
               <td style={{ minWidth: 280, maxWidth: 460 }}>{bad(j) ? <>
                 {j.cause && <div><b>{j.cause}</b></div>}
                 <div className="dim" style={{ fontSize: 12, marginTop: 3 }}>{j.failedAt ? `At ${fmtDate(j.failedAt)}` : ''}{j.failedStep ? ` · step “${j.failedStep}”` : ''}</div>
-                {j.error && <div className="mono dim" style={{ fontSize: 11.5, marginTop: 3, wordBreak: 'break-word' }}>{j.error}</div>}
+                {j.error && <div className="mono dim" style={{ fontSize: 12.5, marginTop: 3, wordBreak: 'break-word' }}>{j.error}</div>}
               </> : <span className="dim" style={{ fontSize: 12 }}>{j.summary ?? ''}</span>}</td>
             </tr>
           ))}</tbody>

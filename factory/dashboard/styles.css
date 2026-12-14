@@ -630,3 +630,180 @@ html:not(.gl-glass) .side { background: rgba(40, 42, 45, 0.9); }
 /* the lion logo in place of the old "TG" mark (sidebar + login) */
 .brand-logo { width: 44px; height: 48px; object-fit: contain; flex: none; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5)); }
 .brand-logo.big { display: block; width: 76px; height: 84px; }
+
+/* =====================================================================================================
+   PHONE + TOUCH PASS (2026-12-14). The owner reviews and approves reels on a phone.
+   - Phone (≤ 860 px): a top bar with the page name, a bottom menu with names (Overview · Reels · Approved · Topics ·
+     More), popups slide up from the bottom, nothing is wider than the screen.
+   - Touch screens (any size): every button, tab, field and switch is at least 44 px tall; text fields use 16 px text
+     so iPhone Safari does not zoom in on them.
+   Same palette: carbon / graphite surfaces, warm white text, steel lines, champagne gold for what matters.
+   ===================================================================================================== */
+
+/* never wider than the screen: grid columns may shrink below their content, long words wrap */
+.grid > *, .stack > *, .reel-layout > * { min-width: 0; }
+.g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 1200px) { .g4, .g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.modal-head h3 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.modal-foot { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.recovery { word-break: normal; overflow-wrap: anywhere; }
+body.modal-open { overflow: hidden; }
+.m-lbl { display: none; }
+.toggle-lbl { display: inline-flex; align-items: center; gap: 8px; }
+.decide-bar, .decide-space, .topbar, .tabbar { display: none; }
+.lib-filter .select { width: 220px; }
+.feed-t { font-size: 12px; }
+
+/* ---------- touch screens: 44 px targets ---------- */
+@media (pointer: coarse), (max-width: 860px) {
+  .btn, a.btn { min-height: 44px; min-width: 44px; justify-content: center; }
+  .btn.sm { min-height: 44px; padding: 8px 12px; font-size: 14px; border-radius: 12px; }
+  .tab, .seg button, .fold-head, .run-row, .todo, .agent-tile, .linkish { min-height: 44px; }
+  .linkish { padding: 10px 6px; }
+  .input, .select, .textarea { min-height: 44px; font-size: 16px; }
+  .textarea { min-height: 96px; }
+  .toggle { width: 52px; height: 32px; }
+  .toggle::after { width: 24px; height: 24px; }
+  .toggle.on::after { transform: translateX(20px); }
+  .toggle::before { content: ''; position: absolute; inset: -7px -4px; } /* invisible: the finger target is 44 px tall */
+  input[type='checkbox'], input[type='radio'] { width: 22px; height: 22px; accent-color: var(--accent); margin: 0; }
+  label.row:has(input[type='checkbox']) { min-height: 44px; }
+  .card > h3[data-fold-key] { min-height: 44px; margin-top: -10px; padding: 10px 0; margin-bottom: 4px; }
+  .card[data-fold="closed"] > h3[data-fold-key] { margin-bottom: -10px; }
+  .card-remove { width: 44px; height: 44px; border-radius: 12px; }
+  .card-remove svg { width: 18px; height: 18px; }
+  .chip.tag button { width: 30px; height: 30px; font-size: 16px; }
+  .play-btn { width: 64px; height: 64px; }
+  .kbd-hint { display: none; }
+  /* no hover on a finger: cards must not stay "lifted" after a tap */
+  .kpi:hover, .reel-card:hover, .card.reveal.in:hover.kpi, .card.reveal.in:hover.reel-card { transform: none; }
+  .reel-card:hover .phone img { transform: none; }
+  .nav:hover, .todo:hover { transform: none; }
+  .field .hint, .dim[style*='font-size: 12px'] { font-size: 13px !important; }
+}
+
+/* ---------- phone layout ---------- */
+@media (max-width: 860px) {
+  html, body { -webkit-text-size-adjust: 100%; }
+  .app { display: block; }
+  .side { display: none; }
+  .main { padding: 14px 14px calc(96px + env(safe-area-inset-bottom)); }
+
+  /* top bar: logo, the page you are on, and what waits for you */
+  .topbar { display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 30; min-height: 56px;
+    padding: env(safe-area-inset-top) 14px 0; background: rgba(24, 25, 27, 0.94); border-bottom: 1px solid var(--line);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+  .topbar .brand-logo { width: 30px; height: 34px; }
+  .topbar-title { flex: 1; min-width: 0; line-height: 1.15; }
+  .topbar-title b { display: block; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topbar-title span { font-size: 11.5px; color: var(--muted); }
+
+  /* bottom menu: five big buttons with names */
+  .tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: rgba(24, 25, 27, 0.96); border-top: 1px solid var(--line);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+  .tabbar button { position: relative; min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    border: 1px solid transparent; border-radius: 14px; background: none; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+  .tabbar button svg { width: 22px; height: 22px; }
+  .tabbar button.on { color: var(--text); background: rgba(197, 165, 114, 0.12); border-color: rgba(197, 165, 114, 0.28); }
+  .tabbar button.on svg { color: var(--accent); }
+  .tabbar .badge { position: absolute; top: 3px; left: calc(50% + 6px); min-width: 19px; height: 19px; padding: 0 5px; font-size: 11px; }
+
+  /* "More": every page with its name, in a sheet */
+  .menu-sheet .sheet-group { margin-bottom: 4px; }
+  .menu-sheet .nav-group { display: block; margin: 12px 4px 4px; }
+  .menu-sheet .nav { min-height: 48px; font-size: 15px; }
+  .menu-sheet .nav span.lbl { display: inline; }
+  .menu-sheet .account { margin: 0; padding: 0; }
+  .menu-sheet .account .lbl { display: inline; }
+
+  /* headings and page tops */
+  .head { margin-bottom: 16px; gap: 12px; }
+  .head h1 { font-size: 24px; overflow-wrap: anywhere; }
+  .head > .row, .head > .control-bar, .head > .seg { width: 100%; }
+  .fold-bar { margin-bottom: 8px; }
+  .card { padding: 16px; border-radius: 18px; }
+  .g2, .g3, .g4 { grid-template-columns: minmax(0, 1fr); }
+  .grid { gap: 14px; }
+
+  /* switches with 4 choices (Usage & logs, …): two by two, never wider than the screen */
+  .seg.seg3, .seg.seg4 { min-width: 0; width: 100%; }
+  .seg.seg4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  /* tabs scroll sideways in one line instead of wrapping into three */
+  .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; margin-left: -2px; margin-right: -2px; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: none; }
+  .lib-filter .search { max-width: none; min-width: 0; flex: 1 1 100%; }
+  .lib-filter .select { width: 100%; }
+  .hide-phone { display: none; }
+
+  /* reel cards: two per row */
+  .reel-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .reel-card { padding: 8px; }
+  .reel-card .t { font-size: 14px; margin: 8px 2px 2px; overflow-wrap: anywhere; }
+  .reel-card .row .btn.sm { flex: 1 1 auto; }
+
+  /* a reel's page: the video fits with room for the decision; the decision bar stays at the bottom */
+  .reel-video { height: min(520px, 58vh); }
+  .reel-video-card { padding: 8px; }
+  .decide-space { display: block; height: 72px; }
+  .decide-bar { display: block; position: fixed; left: 10px; right: 10px; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 35;
+    padding: 8px; border-radius: 18px; background: rgba(40, 42, 45, 0.97); border: 1px solid rgba(197, 165, 114, 0.35); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); }
+  .decide-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .decide-row .btn { width: 100%; }
+
+  /* topics: the action buttons say what they do */
+  .m-lbl { display: inline; }
+  .table td .row { flex-wrap: wrap !important; gap: 6px; }
+  .toggle-lbl { min-height: 44px; padding: 0 6px; }
+  /* voice library and other tables as cards: each value has its name in front */
+  .table td[data-label] { display: grid !important; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 10px; }
+  .table td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 13px; font-weight: 600; }
+  .table td .input, .table td .select { min-width: 0 !important; }
+
+  /* popups slide up from the bottom, full width, buttons easy to reach */
+  .modal-bg { place-items: end center; padding: 0; }
+  .modal, .modal.wide { width: 100%; max-height: 92vh; border-radius: 22px 22px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .modal-foot { position: sticky; bottom: calc(-16px - env(safe-area-inset-bottom)); margin: 16px -16px calc(-16px - env(safe-area-inset-bottom)); padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    background: #222427; border-top: 1px solid var(--line); }
+  .modal-foot .btn { flex: 1 1 0; }
+  .modal-actions .btn { width: 100%; }
+  .quick-video .reel-video { height: min(480px, 56vh); }
+
+  /* toasts sit above the bottom menu, full width */
+  .toasts { left: 12px; right: 12px; bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .toast { max-width: none; }
+  .savebar { bottom: calc(76px + env(safe-area-inset-bottom)); flex-wrap: wrap; }
+
+  /* cards appear without the heavy blur (smooth scrolling on phones) */
+  .card.reveal { filter: none; transform: none; }
+  .bar-row { grid-template-columns: minmax(0, 110px) minmax(0, 1fr) 30px; }
+  .copy-line .mono { overflow-wrap: anywhere; min-width: 0; }
+  .feed { max-height: 60vh; }
+}
+@media (max-width: 380px) { .reel-grid { grid-template-columns: minmax(0, 1fr); } }
+/* small count pills stay readable; long names (links) wrap instead of pushing the page wider */
+.tab .count, .fold-head .count { font-size: 12.5px; }
+.style-head { display: flex; align-items: center; gap: 12px; cursor: pointer; min-width: 0; flex: 1 1 220px; }
+.style-head b, .style-head .muted { overflow-wrap: anywhere; }
+@media (pointer: coarse), (max-width: 860px) { .chip.tag button { width: 36px; height: 36px; } }
+@media (max-width: 860px) {
+  .table td[data-label]::before { font-family: var(--font); letter-spacing: 0; }
+  /* long rows of date / filter buttons: one line that scrolls sideways */
+  .date-strip { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .date-strip::-webkit-scrollbar { display: none; }
+  .date-strip .btn { flex: none; }
+}
+@media (max-width: 860px) { .script { max-height: 260px; } }
+@media (pointer: coarse), (max-width: 860px) {
+  .style-head { min-height: 44px; }
+  .chip.tag { min-height: 44px; }
+  .chip.tag button { width: 44px; height: 44px; margin: -6px -2px -6px 0; }
+}
+
+/* "Your decision" stays on one line; the check chip wraps below it on narrow phones */
+.nowrap { white-space: nowrap; }
+.card h3.decide-h { flex-wrap: wrap; row-gap: 8px; }
+.card h3.decide-h small { margin-left: auto; }

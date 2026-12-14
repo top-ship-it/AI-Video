@@ -66,29 +66,36 @@ export function ToastHost({ children }: { children: React.ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="toasts">{list.map((t) => <div key={t.id} className={`toast ${t.kind}`}>{t.text}</div>)}</div>
+      <div className="toasts" role="status" aria-live="polite">{list.map((t) => <div key={t.id} className={`toast ${t.kind}`} role={t.kind === 'err' ? 'alert' : undefined}>{t.text}</div>)}</div>
     </ToastCtx.Provider>
   );
 }
 
 // ------------------------------------------------------------------ modal + confirm
-export function Modal({ title, onClose, children, wide, footer }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean; footer?: React.ReactNode }) {
+export function Modal({ title, onClose, children, wide, footer, className = '' }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean; footer?: React.ReactNode; className?: string }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
+  // the page behind a popup must not scroll along (on a phone the finger scrolled the page under the sheet)
+  useEffect(() => {
+    const b = document.body;
+    b.dataset.modals = String(Number(b.dataset.modals ?? 0) + 1);
+    b.classList.add('modal-open');
+    return () => { const n = Number(b.dataset.modals ?? 1) - 1; b.dataset.modals = String(n); if (n <= 0) b.classList.remove('modal-open'); };
+  }, []);
   // Portal to <body>: a modal opened from the sidebar or a card would otherwise be trapped in that element's
   // stacking context and the page would paint over it.
   return createPortal(
     <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`card modal ${wide ? 'wide' : ''}`} role="dialog" aria-label={title}>
-        <div className="row between" style={{ marginBottom: 14 }}>
-          <h3 style={{ margin: 0 }}>{title}</h3>
+      <div className={`card modal ${wide ? 'wide' : ''} ${className}`} role="dialog" aria-modal="true" aria-label={title}>
+        <div className="modal-head">
+          <h3>{title}</h3>
           <button className="btn ghost sm" onClick={onClose} aria-label="Close"><I.x /></button>
         </div>
         {children}
-        {footer && <div className="row" style={{ justifyContent: 'flex-end', marginTop: 18 }}>{footer}</div>}
+        {footer && <div className="modal-foot">{footer}</div>}
       </div>
     </div>,
     document.body,
@@ -162,7 +169,14 @@ export function fmtDate(s?: string) {
   return isNaN(+d) ? s : d.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 export async function copy(text: string, toast: (t: string, k?: any) => void, what = 'Copied') {
-  try { await navigator.clipboard.writeText(text); toast(what); } catch { toast('Could not copy. Select the text and press Ctrl+C.', 'err'); }
+  try { await navigator.clipboard.writeText(text); toast(what); return; } catch { /* phones on plain http have no clipboard API */ }
+  // fallback for a phone that opens the dashboard over http (no secure context): a hidden text box + the old copy command
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+  document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+  let ok = false; try { ok = document.execCommand('copy'); } catch { /* blocked */ }
+  ta.remove();
+  if (ok) toast(what); else toast('Could not copy here. Press and hold the text, then choose Copy.', 'err');
 }
 
 // ------------------------------------------------------------------ dropdown cards
@@ -180,7 +194,8 @@ export function useFoldCards(page: string) {
     if (!main) return;
     // the heading's first line without counts ("Do more of 4" and "Do more of 5" are the same card)
     const keyOf = (h: HTMLElement) => `fold:${page}:${(h.textContent ?? '').split('\n')[0].replace(/[\d·,.:]+/g, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 40)}`;
-    const heads = () => [...main.querySelectorAll<HTMLElement>('.card > h3:first-child')].filter((h) => !h.parentElement!.parentElement?.closest('.card'));
+    // data-nofold: a card that must always stay open (the reel's decision buttons)
+    const heads = () => [...main.querySelectorAll<HTMLElement>('.card > h3:first-child')].filter((h) => !h.hasAttribute('data-nofold') && !h.parentElement!.parentElement?.closest('.card'));
     const set = (h: HTMLElement, open: boolean) => { h.parentElement!.dataset.fold = open ? 'open' : 'closed'; h.setAttribute('aria-expanded', String(open)); };
     const apply = () => heads().forEach((h, i) => {
       if (h.dataset.foldKey) return;
@@ -260,4 +275,6 @@ export const I = {
   left: ico(<path d="M15 5l-7 7 7 7" />),
   right: ico(<path d="M9 5l7 7-7 7" />),
   search: ico(<><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></>),
+  menu: ico(<path d="M4 7h16M4 12h16M4 17h16" />),
+  logout: ico(<><path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3" /><path d="M10 16l-4-4 4-4M6 12h10" /></>),
 };

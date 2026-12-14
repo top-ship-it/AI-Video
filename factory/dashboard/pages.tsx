@@ -223,7 +223,7 @@ const playable = (r: any) => !!(r.files?.instagram || r.draft);
 const BUSY = ['failed', 'invalid', 'rendering', 'render-queued', 'needs-final-check'];
 
 /** Approve · Request changes · Mark as posted · Reject: the same buttons on the reel page and in the quick player. */
-function DecisionButtons({ r, onDone, compact }: { r: any; onDone?: () => void; compact?: boolean }) {
+function DecisionButtons({ r, onDone, compact, bar }: { r: any; onDone?: () => void; compact?: boolean; bar?: boolean }) {
   const toast = useToast(); const confirm = useConfirm();
   const [ask, setAsk] = useState(false); const [note, setNote] = useState('');
   const done = () => { onDone?.(); };
@@ -231,11 +231,11 @@ function DecisionButtons({ r, onDone, compact }: { r: any; onDone?: () => void; 
   const sm = compact ? ' sm' : '';
   return (
     <>
-      <div className="row">
+      <div className={bar ? 'decide-row' : 'row'}>
         <button className={`btn ok${sm}`} disabled={!r.files?.instagram || r.status === 'approved' || BUSY.includes(r.status)} title={!r.files?.instagram ? 'No finished video yet' : r.status === 'approved' ? 'Already approved' : ''} onClick={() => set('approved')}><I.check /> {r.status === 'approved' ? 'Approved' : 'Approve'}</button>
-        <button className={`btn${sm}`} disabled={BUSY.includes(r.status) || r.status === 'changes-requested'} title={BUSY.includes(r.status) ? 'The factory is working on this reel right now' : r.status === 'changes-requested' ? 'Your changes are already with the factory' : ''} onClick={() => setAsk(true)}><I.edit /> Request changes</button>
-        <button className={`btn${sm}`} disabled={!r.files?.instagram || r.status === 'posted' || !['approved', 'ready'].includes(r.status)} title={!['approved', 'ready', 'posted'].includes(r.status) ? 'Approve it first' : ''} onClick={async () => { if (await confirm({ title: 'Mark as posted?', text: 'Do this after you have uploaded it to Instagram yourself.', ok: 'Mark as posted' })) set('posted', 'Posted manually'); }}><I.upload /> {r.status === 'posted' ? 'Posted' : 'Mark as posted'}</button>
-        <button className={`btn danger${sm}`} disabled={r.status === 'rejected' || ['rendering', 'render-queued', 'needs-final-check'].includes(r.status)} onClick={async () => { if (await confirm({ title: 'Reject this reel?', text: 'It will not be posted. The factory moves on to new reels.', ok: 'Reject', danger: true })) set('rejected'); }}><I.x /> Reject</button>
+        <button className={`btn${sm}`} disabled={BUSY.includes(r.status) || r.status === 'changes-requested'} title={BUSY.includes(r.status) ? 'The factory is working on this reel right now' : r.status === 'changes-requested' ? 'Your changes are already with the factory' : ''} onClick={() => setAsk(true)}><I.edit /> {bar ? 'Changes' : 'Request changes'}</button>
+        {!bar && <><button className={`btn${sm}`} disabled={!r.files?.instagram || r.status === 'posted' || !['approved', 'ready'].includes(r.status)} title={!['approved', 'ready', 'posted'].includes(r.status) ? 'Approve it first' : ''} onClick={async () => { if (await confirm({ title: 'Mark as posted?', text: 'Do this after you have uploaded it to Instagram yourself.', ok: 'Mark as posted' })) set('posted', 'Posted manually'); }}><I.upload /> {r.status === 'posted' ? 'Posted' : 'Mark as posted'}</button>
+        <button className={`btn danger${sm}`} disabled={r.status === 'rejected' || ['rendering', 'render-queued', 'needs-final-check'].includes(r.status)} onClick={async () => { if (await confirm({ title: 'Reject this reel?', text: 'It will not be posted. The factory moves on to new reels.', ok: 'Reject', danger: true })) set('rejected'); }}><I.x /> Reject</button></>}
       </div>
       {ask && (
         <Modal title="What should change?" onClose={() => setAsk(false)} footer={<><button className="btn ghost" onClick={() => setAsk(false)}>Cancel</button><button className="btn primary" disabled={!note.trim()} onClick={() => set('changes-requested', note.trim())}>Send to the factory</button></>}>
@@ -271,7 +271,7 @@ const scoreOf = (r: any) => (typeof r.scorecard?.overall === 'number' ? r.scorec
 
 export function ReelPage({ id, go }: { id: string; go: Go }) {
   const { data: r, reload, error } = useApi<any>(`/reels/${id}`, 5000); // refresh: render progress and status change while you watch
-  const { data: all } = useApi<any[]>('/reels', 30000);
+  const { data: all } = useApi<any[]>('/reels?view=ids', 30000); // ids only: newer / older
   const toast = useToast();
   const [still, setStill] = useState<number | null>(null);
   const [tab, setTab] = useState<string | null>(null);
@@ -322,7 +322,7 @@ export function ReelPage({ id, go }: { id: string; go: Go }) {
             {r.problems?.length > 0 && <ul className="muted" style={{ margin: '8px 0 0', paddingLeft: 18, lineHeight: 1.6 }}>{r.problems.map((p: string, i: number) => <li key={i}>{p}</li>)}</ul>}
           </div>}
           <div className="card">
-            <h3><I.check /> Your decision {checks && <small>{r.selfCheck.passed ? <span className="chip ok">Passed own check · {r.selfCheck.rounds} round{r.selfCheck.rounds === 1 ? '' : 's'}</span> : <span className="chip warn">Own check: issues left</span>}</small>}</h3>
+            <h3 data-nofold className="decide-h"><I.check /> <span className="nowrap">Your decision</span> {checks && <small>{r.selfCheck.passed ? <span className="chip ok">Passed the factory check · {r.selfCheck.rounds} round{r.selfCheck.rounds === 1 ? '' : 's'}</span> : <span className="chip warn">Factory check: issues left</span>}</small>}</h3>
             {!r.files?.instagram && <p className="muted" style={{ margin: '0 0 12px', fontSize: 13.5 }}>There is no finished video yet, so it can't be approved or marked as posted.</p>}
             <DecisionButtons r={r} onDone={reload} />
             <div className="sep" />
@@ -363,6 +363,8 @@ export function ReelPage({ id, go }: { id: string; go: Go }) {
         </div>
       </div>
       {still !== null && <StillViewer list={r.stills} at={still} setAt={setStill} />}
+      {/* phone: the two answers stay at the bottom of the screen while you watch, no scrolling down to decide */}
+      {r.status === 'ready' && r.files?.instagram && <><div className="decide-space" /><div className="decide-bar" role="region" aria-label="Your decision"><DecisionButtons r={r} onDone={reload} bar /></div></>}
     </>
   );
 }
@@ -424,7 +426,7 @@ function VoiceStep({ r, onDone }: { r: any; onDone: () => void }) {
         <li>Open <a href="https://elevenlabs.io/app/speech-synthesis/text-to-speech" target="_blank" rel="noreferrer">ElevenLabs text to speech</a>, pick <b>Raju - Classic Ad Narrator</b>, paste, generate, download.</li>
         <li>Drop the MP3 here:</li>
       </ol>
-      <DropZone accept=".mp3,.wav,audio/*" label={busy ? 'Uploading…' : 'Drop the voice MP3 here, or click to choose'} onFile={upload} />
+      <DropZone accept=".mp3,.wav,audio/*" label={busy ? 'Uploading…' : 'Choose the voice MP3 (or drop it here)'} onFile={upload} />
     </div>
   );
 }
@@ -444,9 +446,9 @@ export const LIB_TABS: { id: string; label: string; hint: string; match: (s: str
 ];
 /** Reels moved to factory/reels/_removed: shown with Restore. */
 function RemovedReels() {
-  const { data, reload } = useApi<any[]>('/reels-removed');
+  const { data, reload, error } = useApi<any[]>('/reels-removed');
   const toast = useToast(); const confirm = useConfirm();
-  if (!data) return <Loading />;
+  if (!data) return <Loading error={error} />;
   const restore = async (x: any) => { if (await attempt(toast, () => api(`/reels-removed/${x.id}/restore`, { body: {} }), `Restored “${x.title}”`)) { reload(); refreshAll(); } };
   const gb = (b: number) => b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(b / 1e6))} MB`;
   const purge = async (x: any) => {
@@ -465,11 +467,11 @@ function RemovedReels() {
     </div>))}</div></> : <div className="card"><Empty title="Nothing removed" text="Reels you remove land here, and you can restore them." /></div>;
 }
 export function Library({ go, tab }: { go: Go; tab?: string }) {
-  const { data } = useApi<any[]>('/reels', 30000);
+  const { data, error } = useApi<any[]>('/reels?view=list', 30000); // cards only: not every script and Flow shot
   const [status, setStatusF] = useState('all');
   const [q, setQ] = useState('');
   const [play, setPlay] = useState<string | null>(null);
-  if (!data) return <Loading />;
+  if (!data) return <Loading error={error} />;
   const t = LIB_TABS.find((x) => x.id === tab) ?? LIB_TABS[0]!;
   const inTab = data.filter((r) => t.match(r.status));
   const list = inTab.filter((r) => (status === 'all' || r.status === status) && (!q.trim() || `${r.title} ${r.id} ${r.topic ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())));
@@ -477,7 +479,7 @@ export function Library({ go, tab }: { go: Go; tab?: string }) {
   const playing = play ? data.find((r) => r.id === play) : null;
   return (
     <>
-      <Head title={tab === 'removed' ? 'Removed reels' : t.id === 'all' ? 'All reels' : t.label} sub={tab === 'removed' ? 'Reels you removed. Restore puts them back.' : `${t.id === 'all' ? 'Everything the factory has made, newest first.' : t.hint + '.'} Press ▶ to watch a reel and decide without opening it.`} right={<div className="row" style={{ gap: 8 }}>
+      <Head title={tab === 'removed' ? 'Removed reels' : t.id === 'all' ? 'All reels' : t.label} sub={tab === 'removed' ? 'Reels you removed. Restore puts them back.' : `${t.id === 'all' ? 'Everything the factory has made, newest first.' : t.hint + '.'} Press ▶ to watch a reel and decide right there.`} right={<div className="row" style={{ gap: 8 }}>
         <FlowReelButton go={go} />
         <ClipEditButton go={go} />
       </div>} />
@@ -487,12 +489,12 @@ export function Library({ go, tab }: { go: Go; tab?: string }) {
         return <button key={x.id} role="tab" aria-selected={on} title={x.hint} className={`tab ${on ? 'on' : ''}${x.id === 'review' && n > 0 ? ' hot' : ''}`} onClick={() => { setStatusF('all'); go(x.id === 'all' ? 'reels' : `reels/${x.id}`); }}>{x.label}{x.id !== 'removed' && <span className="count">{n}</span>}</button>;
       })}</div>
       {tab === 'removed' ? <RemovedReels /> : <>
-      <div className="row" style={{ margin: '0 0 16px', gap: 8 }}>
-        <div className="search"><I.search /><input className="input" placeholder="Search by title or topic…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        <select className="select" style={{ width: 220 }} value={status} onChange={(e) => setStatusF(e.target.value)} title="Exact status">
+      <div className="row lib-filter" style={{ margin: '0 0 16px', gap: 8 }}>
+        <div className="search"><I.search /><input className="input" type="search" aria-label="Search reels" placeholder="Search by title or topic…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <select className="select" aria-label="Filter by exact status" value={status} onChange={(e) => setStatusF(e.target.value)} title="Exact status">
           <option value="all">Any status ({inTab.length})</option>{statuses.map((s) => <option key={s} value={s}>{statusLabel(s)} ({inTab.filter((r) => r.status === s).length})</option>)}
         </select>
-        <span className="dim" style={{ fontSize: 12.5 }}>{t.hint}</span>
+        <span className="dim hide-phone" style={{ fontSize: 12.5 }}>{t.hint}</span>
       </div>
       {list.length ? <div className="reel-grid">{list.map((r) => (
         <div key={r.id} className="card reel-card" onClick={() => go(`reel/${r.id}`)}>
@@ -504,7 +506,7 @@ export function Library({ go, tab }: { go: Go; tab?: string }) {
             <div className="over"><Status s={r.status} /></div>
           </div>
           <div className="t">{r.title}</div><div className="d">{fmtDate(r.createdAt)}{r.durationSec ? ` · ${Math.round(r.durationSec)} s` : ''}</div>
-        </div>))}</div> : <div className="card"><Empty title={data.length ? `No reels in “${t.label}”` : 'No reels yet'} text={q ? 'Try another search.' : t.hint} /></div>}
+        </div>))}</div> : <div className="card"><Empty title={data.length ? `No reels in “${t.label}”` : 'No reels yet'} text={q || status !== 'all' ? 'Nothing matches this search or filter.' : t.hint} action={q || status !== 'all' ? <button className="btn" onClick={() => { setQ(''); setStatusF('all'); }}>Clear search</button> : undefined} /></div>}
       </>}
       {playing && <QuickPlayer r={playing} list={list.filter(playable)} go={go} onMove={setPlay} onClose={() => setPlay(null)} />}
     </>
@@ -546,7 +548,7 @@ function QuickPlayer({ r, list, go, onMove, onClose }: { r: any; list: any[]; go
             <div className="row" style={{ gap: 6 }}>
               <button className="btn sm" disabled={!prev} onClick={() => prev && onMove(prev.id)}><I.left /> Previous</button>
               <button className="btn sm" disabled={!next} onClick={() => next && onMove(next.id)}>Next <I.right /></button>
-              <span className="dim" style={{ fontSize: 12 }}>{at + 1} of {order.length} · ← → keys{next ? ' · a decision moves on to the next reel' : ''}</span>
+              <span className="dim" style={{ fontSize: 12.5 }}>{at + 1} of {order.length}<span className="kbd-hint"> · ← → keys</span>{next ? ' · a decision moves on to the next reel' : ''}</span>
             </div>
             <div className="row" style={{ gap: 6 }}>
               <RemoveButton r={r} sm onRemoved={onClose} />
@@ -563,12 +565,12 @@ function QuickPlayer({ r, list, go, onMove, onClose }: { r: any; list: any[]; go
 const CATS = ['Invisible Grill Technology', 'Material Metallurgy & Coastal Climate', 'Child & Pet Safety', 'Avian Health & Pigeon Protection', 'Unobstructed Views & Architectural Living', 'Safety Nets vs Invisible Grills', 'Building Bylaws & Fire Safety', 'Pricing & Quality Standards', 'High-Rise Engineering'];
 const HOOKS = ['question', 'number', 'myth', 'stop-scroll', 'story', 'list'];
 export function Topics() {
-  const { data, reload } = useApi<any>('/topics');
+  const { data, reload, error: topicsError } = useApi<any>('/topics');
   const { data: settings } = useApi<any>('/settings');
   const toast = useToast(); const confirm = useConfirm();
   const [q, setQ] = useState(''); const [cat, setCat] = useState('all'); const [edit, setEdit] = useState<any | null>(null);
   const [st, setSt2] = useState('all');
-  if (!data) return <Loading />;
+  if (!data) return <Loading error={topicsError} />;
   const stOk = (t: any) => st === 'all' || (st === 'fresh' ? t.status === 'new' || t.status === 'pinned' : t.status === st);
   const list = data.topics.filter((t: any) => stOk(t) && (cat === 'all' || t.category === cat) && (t.title + t.angle).toLowerCase().includes(q.toLowerCase()));
   const TT: [string, string][] = [['all', 'All'], ['fresh', 'Fresh'], ['pinned', 'Pinned (made next)'], ['used', 'Used'], ['off', 'Switched off']];
@@ -595,8 +597,8 @@ export function Topics() {
       <div className="tabs lib-tabs" role="tablist">{TT.map(([k, l]) => <button key={k} role="tab" aria-selected={st === k} className={`tab ${st === k ? 'on' : ''}`} onClick={() => setSt2(k)}>{l} <span className="count">{data.topics.filter((t: any) => k === 'all' || (k === 'fresh' ? t.status === 'new' || t.status === 'pinned' : t.status === k)).length}</span></button>)}</div>
       <div className="card">
         <div className="row" style={{ marginBottom: 12 }}>
-          <input className="input" style={{ maxWidth: 320 }} placeholder="Search topics…" value={q} onChange={(e) => setQ(e.target.value)} />
-          <select className="select" style={{ maxWidth: 320 }} value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">All categories</option>{CATS.map((c) => <option key={c}>{c}</option>)}</select>
+          <input className="input" type="search" aria-label="Search topics" style={{ maxWidth: 320 }} placeholder="Search topics…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <select className="select" aria-label="Category" style={{ maxWidth: 320 }} value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">All categories</option>{CATS.map((c) => <option key={c}>{c}</option>)}</select>
         </div>
         {(() => {
           // one table per category, each a dropdown; a search or a chosen category shows one flat list instead
@@ -612,16 +614,16 @@ export function Topics() {
                 <td><span className="chip plain">{t.hook}</span></td>
                 <td><Status s={t.status} />{t.usedOn && <div className="dim" style={{ fontSize: 12, marginTop: 4 }}>used {t.usedOn}</div>}</td>
                 <td><div className="row" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
-                  <button className="btn sm" title="Make a reel about this now" onClick={() => makeNow(t)}><I.bolt /></button>
-                  <button className="btn sm" title={t.status === 'pinned' ? 'Unpin' : 'Pin: make this one next'} onClick={() => setSt(t, t.status === 'pinned' ? 'new' : 'pinned')}><I.pin /></button>
-                  <Toggle on={t.status !== 'off'} onChange={(v) => setSt(t, v ? 'new' : 'off', v ? `Switched on: “${t.title}” can be made` : `Switched off: the factory skips “${t.title}”`)} />
-                  <button className="btn sm" title="Edit" onClick={() => setEdit({ ...t })}><I.edit /></button>
-                  <button className="btn sm danger" title="Delete" onClick={() => del(t)}><I.trash /></button>
+                  <button className="btn sm" title="Make a reel about this now" aria-label={`Make a reel about “${t.title}” now`} onClick={() => makeNow(t)}><I.bolt /><span className="m-lbl">Make now</span></button>
+                  <button className={`btn sm${t.status === 'pinned' ? ' primary' : ''}`} title={t.status === 'pinned' ? 'Unpin' : 'Pin: make this one next'} aria-label={t.status === 'pinned' ? `Unpin “${t.title}”` : `Pin “${t.title}”: make it next`} aria-pressed={t.status === 'pinned'} onClick={() => setSt(t, t.status === 'pinned' ? 'new' : 'pinned')}><I.pin /><span className="m-lbl">{t.status === 'pinned' ? 'Pinned' : 'Pin'}</span></button>
+                  <label className="toggle-lbl" title="On: the factory may use this topic"><Toggle on={t.status !== 'off'} label={`Use “${t.title}”`} onChange={(v) => setSt(t, v ? 'new' : 'off', v ? `Switched on: “${t.title}” can be made` : `Switched off: the factory skips “${t.title}”`)} /><span className="m-lbl">{t.status === 'off' ? 'Off' : 'On'}</span></label>
+                  <button className="btn sm" title="Edit" aria-label={`Edit “${t.title}”`} onClick={() => setEdit({ ...t })}><I.edit /><span className="m-lbl">Edit</span></button>
+                  <button className="btn sm danger" title="Delete" aria-label={`Delete “${t.title}”`} onClick={() => del(t)}><I.trash /></button>
                 </div></td>
               </tr>))}</tbody>
               </table>
             </div>);
-          if (!list.length) return <Empty title="No topics match" />;
+          if (!list.length) return <Empty title="No topics match" text="Try another word, category or tab." action={q || cat !== 'all' || st !== 'all' ? <button className="btn" onClick={() => { setQ(''); setCat('all'); setSt2('all'); }}>Show all topics</button> : undefined} />;
           if (q || cat !== 'all') return table(list, true);
           const cats = [...CATS, ...new Set(list.map((t: any) => t.category).filter((c: string) => !CATS.includes(c)))] as string[];
           return <div>{cats.map((c) => [c, list.filter((t: any) => t.category === c)] as [string, any[]]).filter(([, rows]) => rows.length).map(([c, rows]) => {
@@ -749,7 +751,7 @@ export function StyleClone() {
           <h3><I.upload /> Add a reference reel</h3>
           <div className="stack" style={{ gap: 14 }}>
             <Field label="Name this style (optional)"><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Neon tech explainer" /></Field>
-            <DropZone accept="video/*,.mp4,.mov,.webm" label={busy ? 'Uploading…' : 'Drop an MP4 / MOV here, or click'} onFile={upload} />
+            <DropZone accept="video/*,.mp4,.mov,.webm" label={busy ? 'Uploading…' : 'Choose an MP4 / MOV (or drop it here)'} onFile={upload} />
             <div className="note">Only the <b>style</b> is copied: look, fonts, captions, pacing and its <b>sound pattern</b> (tempo, energy, which sound effects land where, beat cutting). Their footage, music, sound files, logo and words are never reused.</div>
           </div>
         </div>
@@ -782,10 +784,10 @@ function StyleCard({ s, onDelete }: { s: any; onDelete: () => void }) {
   return (
     <div className="card" style={{ padding: 16, background: 'rgba(0,0,0,0.18)' }}>
       <div className="row between">
-        <div role="button" tabIndex={0} aria-expanded={open} style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 12 }} onClick={flip} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } }}><span className={`fold-chev${open ? ' open' : ''}`} aria-hidden /><div><b style={{ fontSize: 17 }}>{s.name}</b><div className="muted" style={{ fontSize: 13 }}>{fmtDate(s.createdAt)}{s.pacing && ` · ${s.pacing}`}{s.motion && ` · ${s.motion} motion`}</div></div></div>
+        <div className="style-head" role="button" tabIndex={0} aria-expanded={open} onClick={flip} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } }}><span className={`fold-chev${open ? ' open' : ''}`} aria-hidden /><div style={{ minWidth: 0 }}><b style={{ fontSize: 17 }}>{s.name}</b><div className="muted" style={{ fontSize: 13 }}>{fmtDate(s.createdAt)}{s.pacing && ` · ${s.pacing}`}{s.motion && ` · ${s.motion} motion`}</div></div></div>
         <div className="row">{s.status === 'ready' && !open && <button className="btn primary sm" onClick={use} title="The next reel uses this style"><I.bolt /> Use</button>}{s.status === 'ready' ? <span className="chip ok">Ready</span> : s.status === 'needs-claude' ? <span className="chip info">Claude is studying it</span> : <Status s={s.status} />}
-          {s.file && <a className="btn sm" href={media(s.file)} target="_blank" rel="noreferrer" title="Watch the reference"><I.play /></a>}
-          <button className="btn sm danger" onClick={onDelete} title="Remove"><I.trash /></button></div>
+          {s.file && <a className="btn sm" href={media(s.file)} target="_blank" rel="noreferrer" title="Watch the reference" aria-label={`Watch the reference reel of ${s.name}`}><I.play /></a>}
+          <button className="btn sm danger" onClick={onDelete} title="Remove" aria-label={`Remove the style ${s.name}`}><I.trash /></button></div>
       </div>
       {open && <>
       {STYLE_STEP[s.status] && <p className="muted" style={{ margin: '10px 0 0', fontSize: 13.5 }}>{STYLE_STEP[s.status]}</p>}
@@ -849,7 +851,7 @@ function Reports() {
   return (
     <div className="card" style={{ marginBottom: 18 }}>
       <h3><I.inbox /> Run reports <small>{data.length}</small></h3>
-      <div className="row" style={{ marginBottom: 10 }}>{data.map((r, i) => <button key={r.date} className={`btn sm ${i === open ? 'primary' : ''}`} onClick={() => setOpen(i)}>{r.date}</button>)}</div>
+      <div className="row date-strip" style={{ marginBottom: 10 }}>{data.map((r, i) => <button key={r.date} className={`btn sm ${i === open ? 'primary' : ''}`} aria-pressed={i === open} onClick={() => setOpen(i)}>{r.date}</button>)}</div>
       <div className="script" style={{ maxHeight: 280 }}>{data[open]?.text}</div>
     </div>
   );
@@ -1000,21 +1002,21 @@ function VoiceLibrary({ s, set }: { s: any; set: (p: string, v: any) => void }) 
           <thead><tr><th></th><th>Name</th><th>Language</th><th>Tone</th><th>Gender</th><th>Voice ID</th><th>Default</th><th>On</th><th></th></tr></thead>
           <tbody>{voices.map((v) => (
             <tr key={v.id}>
-              <td><button className="btn sm" title="Preview" onClick={() => play(v.preview ?? previews[v.id])}><I.play /></button></td>
-              <td><input className="input" style={{ minWidth: 150 }} value={v.name} onChange={(e) => patch(v.id, 'name', e.target.value)} />{v.notes && <div className="dim" style={{ fontSize: 11.5, marginTop: 3 }}>{v.notes}</div>}</td>
-              <td><select className="select" style={{ minWidth: 120 }} value={v.language ?? 'hinglish'} title="The language this voice speaks; Gujarati voices use the eleven_v4 model" onChange={(e) => save(voices.map((x) => (x.id === v.id ? { ...x, language: e.target.value, model: e.target.value === 'gujarati' ? 'eleven_v4' : undefined } : x)))}><option value="hinglish">Hinglish</option><option value="gujarati">Gujarati</option></select></td>
-              <td><select className="select" style={{ minWidth: 130 }} value={v.tone ?? 'narrator'} onChange={(e) => patch(v.id, 'tone', e.target.value)}>{TONES.map((t) => <option key={t} value={t}>{t}</option>)}</select></td>
-              <td><select className="select" style={{ minWidth: 100 }} value={v.gender ?? ''} onChange={(e) => patch(v.id, 'gender', e.target.value || undefined)}><option value="">—</option><option value="male">male</option><option value="female">female</option></select></td>
-              <td className="mono dim" style={{ fontSize: 12 }}>{v.id}</td>
-              <td><input type="radio" name="default-voice" checked={s.voice.voiceId === v.id} onChange={() => { set('voice', { ...s.voice, voices, voiceId: v.id, voiceName: v.name }); }} /></td>
-              <td><Toggle on={v.enabled !== false} onChange={(on) => patch(v.id, 'enabled', on)} label={`Use ${v.name}`} /></td>
-              <td><button className="btn sm danger" disabled={voices.length < 2} title="Remove" onClick={() => save(voices.filter((x) => x.id !== v.id))}><I.trash /></button></td>
+              <td><button className="btn sm" title="Preview" aria-label={`Play a sample of ${v.name}`} onClick={() => play(v.preview ?? previews[v.id])}><I.play /><span className="m-lbl">Play sample</span></button></td>
+              <td data-label="Name"><input className="input" aria-label="Voice name" style={{ minWidth: 150 }} value={v.name} onChange={(e) => patch(v.id, 'name', e.target.value)} />{v.notes && <div className="dim" style={{ fontSize: 12.5, marginTop: 3 }}>{v.notes}</div>}</td>
+              <td data-label="Language"><select className="select" aria-label="Language" style={{ minWidth: 120 }} value={v.language ?? 'hinglish'} title="The language this voice speaks; Gujarati voices use the eleven_v4 model" onChange={(e) => save(voices.map((x) => (x.id === v.id ? { ...x, language: e.target.value, model: e.target.value === 'gujarati' ? 'eleven_v4' : undefined } : x)))}><option value="hinglish">Hinglish</option><option value="gujarati">Gujarati</option></select></td>
+              <td data-label="Tone"><select className="select" aria-label="Tone" style={{ minWidth: 130 }} value={v.tone ?? 'narrator'} onChange={(e) => patch(v.id, 'tone', e.target.value)}>{TONES.map((t) => <option key={t} value={t}>{t}</option>)}</select></td>
+              <td data-label="Gender"><select className="select" aria-label="Gender" style={{ minWidth: 100 }} value={v.gender ?? ''} onChange={(e) => patch(v.id, 'gender', e.target.value || undefined)}><option value="">—</option><option value="male">male</option><option value="female">female</option></select></td>
+              <td data-label="Voice ID" className="mono dim" style={{ fontSize: 12, wordBreak: 'break-all' }}>{v.id}</td>
+              <td data-label="Default"><input type="radio" name="default-voice" aria-label={`Make ${v.name} the default voice`} checked={s.voice.voiceId === v.id} onChange={() => { set('voice', { ...s.voice, voices, voiceId: v.id, voiceName: v.name }); }} /></td>
+              <td data-label="On"><Toggle on={v.enabled !== false} onChange={(on) => patch(v.id, 'enabled', on)} label={`Use ${v.name}`} /></td>
+              <td><button className="btn sm danger" disabled={voices.length < 2} title={voices.length < 2 ? 'The library needs at least one voice' : 'Remove'} aria-label={`Remove ${v.name}`} onClick={() => save(voices.filter((x) => x.id !== v.id))}><I.trash /></button></td>
             </tr>
           ))}</tbody>
         </table>
       </div>
       <div className="row" style={{ marginTop: 12, flexWrap: 'wrap', gap: 8 }}>
-        <input className="input mono" style={{ maxWidth: 300 }} placeholder="Paste a voice ID" value={newId} onChange={(e) => setNewId(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') lookup(); }} />
+        <input className="input mono" aria-label="ElevenLabs voice ID" style={{ maxWidth: 300 }} placeholder="Paste a voice ID" value={newId} onChange={(e) => setNewId(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') lookup(); }} />
         <button className="btn" disabled={busy || !newId.trim()} onClick={lookup}>{busy ? <Spinner /> : <I.plus />} Add voice</button>
         <button className="btn" disabled={busy} onClick={openBrowse}><I.list /> Choose from my ElevenLabs voices</button>
       </div>
@@ -1245,14 +1247,14 @@ export function FlowReelButton({ go }: { go: Go }) {
 }
 /** On a Flow reel waiting for clips: the prompts to paste into Flow, then the upload. */
 function FlowStep({ r, onDone }: { r: any; onDone: () => void }) {
-  const toast = useToast(); const ref = useRef<HTMLInputElement>(null);
+  const toast = useToast(); const confirm = useConfirm(); const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
   const shots: any[] = r.flow?.shots ?? [];
   const auto = r.flow?.auto, plan = r.flow?.autoPlan;
   const running = auto?.state === 'running';
   useEffect(() => { if (!running) return; const t = setInterval(onDone, 8000); return () => clearInterval(t); }, [running]);
   const generate = async () => {
-    if (!confirm(`Make ${plan.left} clips with Gemini Omni Flash (${plan.resolution}, ${plan.seconds} s each)? About US$${plan.estimate}, billed to your Google key.`)) return;
+    if (!(await confirm({ title: `Make ${plan.left} clips with Gemini?`, text: `Gemini Omni Flash, ${plan.resolution}, ${plan.seconds} s each. This costs about US$${plan.estimate}, billed to your Google key.`, ok: `Make clips (≈ US$${plan.estimate})`, danger: true }))) return;
     setBusy(true);
     try { await api(`/reels/${r.id}/flow/auto`, { method: 'POST' }); toast('Making the clips with Gemini. Claude starts editing when they are done.'); onDone(); }
     catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(false); }
@@ -1274,6 +1276,7 @@ function FlowStep({ r, onDone }: { r: any; onDone: () => void }) {
   const robot = r.flow?.robot, inbox = r.flow?.inbox;
   useEffect(() => { if (robot?.state !== 'running') return; const t = setInterval(onDone, 8000); return () => clearInterval(t); }, [robot?.state]);
   const robotAgain = async () => {
+    if (!(await confirm({ title: 'Start the Flow robot again?', text: 'It opens Google Flow in its own Chrome window and makes the missing shots with your Flow credits.', ok: 'Start the robot' }))) return;
     setBusy(true);
     try { await api(`/reels/${r.id}/flow/robot`, { method: 'POST' }); toast('The Flow robot starts again in a few seconds.'); onDone(); }
     catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(false); }
@@ -1297,10 +1300,10 @@ function FlowStep({ r, onDone }: { r: any; onDone: () => void }) {
                 : robot?.state === 'partial' ? `Some shots have no clip yet (${robot.note ?? ''}); the robot tries them again by itself in a few minutes.`
                 : 'Makes every shot in your Google Flow account by itself (the factory\'s own Chrome, signed in once). Starts within a minute.'}
             </div>
-            {robot?.state === 'stopped' && <div style={{ fontSize: 12.5, color: 'var(--err, #e5484d)' }}>Stopped: {robot.error}{robot.needsOwner ? ' Sign in below (or do what Google asks in the robot\'s Chrome window), then press Try again.' : robot.retryable && (robot.restarts ?? 0) < 3 ? ' It restarts by itself in a few minutes.' : ''}</div>}
+            {robot?.state === 'stopped' && <div style={{ fontSize: 12.5, color: 'var(--bad)' }}>Stopped: {robot.error}{robot.needsOwner ? ' Sign in below (or do what Google asks in the robot\'s Chrome window), then press Try again.' : robot.retryable && (robot.restarts ?? 0) < 3 ? ' It restarts by itself in a few minutes.' : ''}</div>}
             {inbox?.waiting?.length > 0 && <div className="dim" style={{ fontSize: 12.5 }}>In Downloads but not matched to a shot: {inbox.waiting.join(', ')} (rename to the shot number, e.g. 03.mp4)</div>}
           </div>
-          {robot?.state === 'stopped' && <button className="btn" disabled={busy} onClick={robotAgain}>Try again</button>}
+          {robot?.state === 'stopped' && <button className="btn" disabled={busy} onClick={robotAgain}><I.refresh /> Try again</button>}
         </div>
         {robot?.state === 'stopped' && robot.needsOwner && <FlowAccountCard compact />}
       </div>
@@ -1315,10 +1318,10 @@ function FlowStep({ r, onDone }: { r: any; onDone: () => void }) {
             <b>Or let Gemini make them</b>
             <div className="dim" style={{ fontSize: 12.5 }}>
               {running ? `Making clips… ${auto.done ?? 0} of ${auto.total} done${auto.note ? ` · ${auto.note}` : ''}`
-                : !plan.key ? 'Add your Gemini API key in Settings → API keys first (billing must be on for video).'
+                : !plan.key ? 'Add your Gemini API key on the API keys page first (billing must be on for video).'
                 : plan.left ? `${plan.left} clips · ${plan.model} · ${plan.resolution} · about US$${plan.estimate} (cap US$${plan.cap})` : 'Every shot has a clip.'}
             </div>
-            {!running && auto?.error && <div style={{ fontSize: 12.5, color: 'var(--err, #e5484d)' }}>Stopped: {auto.error}</div>}
+            {!running && auto?.error && <div style={{ fontSize: 12.5, color: 'var(--bad)' }}>Stopped: {auto.error}</div>}
             {!running && auto?.failed?.length > 0 && <div className="dim" style={{ fontSize: 12.5 }}>Failed shots: {auto.failed.map((x: any) => x.n).join(', ')}. Make those in Flow, or try again.</div>}
           </div>
           <button className="btn primary" disabled={busy || running || !plan.key || !plan.left} onClick={generate}><I.film /> {running ? 'Working…' : 'Generate clips'}</button>
@@ -1327,10 +1330,10 @@ function FlowStep({ r, onDone }: { r: any; onDone: () => void }) {
       <div className="stack" style={{ gap: 10 }}>{shots.map((s) => (
         <div key={s.n} className="card" style={{ padding: 12 }}>
           <div className="row between" style={{ gap: 8 }}>
-            <b>{String(s.n).padStart(2, '0')} · {s.theme}{s.seconds ? <span className="dim" style={{ fontWeight: 400 }}> · about {s.seconds} s</span> : null}</b>
+            <b>Shot {String(s.n).padStart(2, '0')}{s.theme ? ` · ${s.theme}` : ''}{s.seconds ? <span className="dim" style={{ fontWeight: 400 }}> · about {s.seconds} s</span> : null}</b>
             <button className="btn sm" onClick={() => copy(s.prompt, toast, `Prompt ${s.n} copied`)}><I.copy /> Copy prompt</button>
           </div>
-          <div className="dim" style={{ fontSize: 12.5, margin: '6px 0' }}>Voice: {s.line}</div>
+          {s.line ? <div className="dim" style={{ fontSize: 12.5, margin: '6px 0' }}>Voice: {s.line}</div> : <div style={{ height: 8 }} />}
           <div className="script" style={{ fontSize: 12 }}>{s.prompt}</div>
         </div>))}
       </div>
@@ -1396,14 +1399,14 @@ function ClipEditModal({ go, onClose }: { go: Go; onClose: () => void }) {
   return (
     <Modal title="Edit my clips into a reel" wide onClose={() => !busy && onClose()}>
       <div className="stack" style={{ gap: 14 }}>
-        <div className={`drop ${over ? 'on' : ''}`} onClick={() => !busy && ref.current?.click()} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); if (!busy) addFiles(e.dataTransfer.files); }}>
-          <I.upload style={{ width: 28, height: 28 }} /><div style={{ marginTop: 8 }}>Drop 2–40 video clips here, or click to choose (phone videos are fine)</div>
+        <div className={`drop ${over ? 'on' : ''}`} role="button" tabIndex={0} aria-label="Choose video clips" onKeyDown={(e) => { if (!busy && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); ref.current?.click(); } }} onClick={() => !busy && ref.current?.click()} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); if (!busy) addFiles(e.dataTransfer.files); }}>
+          <I.upload style={{ width: 28, height: 28 }} /><div style={{ marginTop: 8 }}>Choose 2–40 video clips (or drop them here). Phone videos are fine.</div>
           <input ref={ref} type="file" accept="video/*,.mov,.mp4,.m4v" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
         </div>
         {files.length > 0 && <div className="stack" style={{ gap: 4, maxHeight: 180, overflowY: 'auto' }}>{files.map((f, i) => (
           <div key={i} className="row between" style={{ fontSize: 13 }}>
             <span>{String(i + 1).padStart(2, '0')} · {f.name} <span className="dim">{mb(f.size)}</span></span>
-            {prog && prog.i === i ? <b>{prog.pct}%</b> : prog && prog.i > i ? <span className="chip ok">Uploaded</span> : !busy && <button className="btn sm" onClick={() => setFiles(files.filter((_, j) => j !== i))}><I.trash /></button>}
+            {prog && prog.i === i ? <b>{prog.pct}%</b> : prog && prog.i > i ? <span className="chip ok">Uploaded</span> : !busy && <button className="btn sm" aria-label={`Take ${f.name} out`} onClick={() => setFiles(files.filter((_, j) => j !== i))}><I.trash /></button>}
           </div>))}
           <div className="dim" style={{ fontSize: 12 }}>{files.length} clips · {mb(files.reduce((a, f) => a + f.size, 0))}</div>
         </div>}
@@ -1421,8 +1424,8 @@ function ClipEditModal({ go, onClose }: { go: Go; onClose: () => void }) {
           {/voice/.test(mode) && <Field label="Captions"><select className="select" value={captions} onChange={(e) => setCaptions(e.target.value)}><option value="pop">Pop karaoke with glow (trending, default)</option><option value="bold-stroke">Bold with outline</option><option value="clean">Clean</option><option value="boxed">In a box</option><option value="giant">One big word at a time</option><option value="word">One small word at chest height (pro, with word groups)</option><option value="none">No captions</option></select></Field>}
         </div>
         <Field label="What should the reel show? (Claude reads this)" hint="E.g. 'Installation day: start with the finished balcony, then the drilling and cable work, end with the happy family. Energetic.'"><textarea className="input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-        <div className="row between">
-          <span className="dim" style={{ fontSize: 12.5 }}>Claude looks at every clip, picks the best moments, cuts on the beat, adds moves, colour, transitions, text, sound effects and your outro. You review the stills before the final render.</span>
+        <div className="row between modal-actions">
+          <span className="dim" style={{ fontSize: 12.5 }}>{files.length < 2 && !busy ? <b style={{ color: 'var(--warn)' }}>{files.length ? 'Add at least one more clip. ' : 'Add at least 2 clips first. '}</b> : null}Claude looks at every clip, picks the best moments, cuts on the beat, adds moves, colour, transitions, text, sound effects and your outro. You review the stills before the final render.</span>
           <button className="btn primary" disabled={busy || files.length < 2} onClick={start}>{busy ? <><Spinner /> Uploading {prog ? `${prog.i + 1}/${files.length}` : '…'}</> : <><I.upload /> Upload and edit</>}</button>
         </div>
       </div>
@@ -1434,7 +1437,7 @@ function DropZone({ accept, label, onFile }: { accept: string; label: string; on
   const ref = useRef<HTMLInputElement>(null); const [on, setOn] = useState(false);
   const busy = /…$/.test(label); // "Uploading…": one file at a time
   return (
-    <div className={`drop ${on ? 'on' : ''}`} style={busy ? { pointerEvents: 'none', opacity: 0.6 } : undefined} aria-busy={busy} onClick={() => ref.current?.click()} onDragOver={(e) => { e.preventDefault(); setOn(true); }} onDragLeave={() => setOn(false)}
+    <div className={`drop ${on ? 'on' : ''}`} style={busy ? { pointerEvents: 'none', opacity: 0.6 } : undefined} aria-busy={busy} role="button" tabIndex={0} aria-label={label} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ref.current?.click(); } }} onClick={() => ref.current?.click()} onDragOver={(e) => { e.preventDefault(); setOn(true); }} onDragLeave={() => setOn(false)}
       onDrop={(e) => { e.preventDefault(); setOn(false); const f = e.dataTransfer.files[0]; if (f) onFile(f); }}>
       <I.upload style={{ width: 28, height: 28 }} /><div style={{ marginTop: 8 }}>{label}</div>
       <input ref={ref} type="file" accept={accept} hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ''; }} />
