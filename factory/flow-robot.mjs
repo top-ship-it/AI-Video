@@ -347,6 +347,15 @@ export async function make(id, opts = {}) {
   const cfg = { ...ROBOT_DEFAULTS, ...(readJson(path.join(ROOT, "factory", "settings.json"), {}).flowRobot ?? {}), ...opts };
   // one reel may get its own cap: flow.json "maxCredits" (top level, so the robot's own saves never overwrite it)
   if (flow.maxCredits && opts.maxCreditsPerReel == null) cfg.maxCreditsPerReel = flow.maxCredits;
+  // and its own takes: flow.json "takes". A run started with --takes / --max-credits pins both on the reel, so the
+  // dashboard's own restarts keep them (14 Dec 2026: a restart used settings' 2 takes on a 1-take reel, twice the cost)
+  if (flow.takes && opts.takes == null) cfg.takes = flow.takes;
+  if (opts.takes != null || opts.maxCreditsPerReel != null) {
+    const f = readJson(fp, flow);
+    if (opts.takes != null) f.takes = opts.takes;
+    if (opts.maxCreditsPerReel != null) f.maxCredits = opts.maxCreditsPerReel;
+    writeJson(fp, f);
+  }
   const { takeName, missingShots, VIDEO_EXT } = await import("./flow-inbox.mjs");
   const { shotIngredients } = await import("./flow.mjs");
   const cdir = path.join(dir, "clips"); fs.mkdirSync(cdir, { recursive: true });

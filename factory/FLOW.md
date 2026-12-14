@@ -176,7 +176,8 @@ running, playing → `full` / `wide`; holding or fitting something → `hands`.
   login`). For each Flow reel in "uploading" the dashboard runs `flow-robot make <reel>`: one Flow project per reel,
   video defaults Veo 3.1 Lite · 9:16 · x4, prompt pasted word for word, the agent's "costing N credits?" approved only
   inside the reel's cap (`maxCreditsPerReel`, 400 ≈ 10 shots × 4 takes × 10; one reel can get its own cap with a
-  top-level `"maxCredits"` in its flow.json, then Try again), takes downloaded at 720p original as
+  top-level `"maxCredits"` in its flow.json, and its own takes with `"takes"`; a run started with `--takes` /
+  `--max-credits` writes both there, so the dashboard's restarts keep them), takes downloaded at 720p original as
   `clips/NN<a-d>-<Flow title>.mp4`. Then clips-uploaded → Claude runs the clip check, edit, render, self-check.
   It never types a password or solves a captcha: it stops (`flow.json` robot.needsOwner) and the dashboard shows
   "Try again". A shot already sent is collected, never paid twice (`robot.pending`). No third-party service.
