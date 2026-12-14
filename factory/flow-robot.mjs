@@ -22,6 +22,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const PROFILE = path.join(ROOT, "factory", ".flow-chrome");
 export const FLOW_URL = "https://flow.google.com/";
 const OUT = path.join(ROOT, "factory", "runs", "flow-robot");
+/** The owner's real material photos (14 Dec 2026): material.jpg goes into every invisible-grill shot with room. */
+const HOUSE_MATERIAL = path.join(ROOT, "factory", "house", "material");
 const CHROME = [process.env.CHROME_BIN, "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe", `${process.env.LOCALAPPDATA}/Google/Chrome/Application/chrome.exe`].find((p) => fs.existsSync(p));
 
 const PORT = 9333;
@@ -228,6 +230,8 @@ export function withoutMissingRefs(prompt, attached = []) {
   const has = (id) => attached.includes(id) || attached.includes(`${id}-face`);
   let out = String(prompt).replace(/\bThe ([\w-]+) is the same person as in the reference images: /g, (m, id) => has(id) ? m : `The ${id}: `);
   if (!attached.length) out = out.replace(/exactly the same person as in the reference images/g, "the same person").replace(/,? ?(as|like) (shown )?in the reference images?/g, "");
+  // the real material photo (14 Dec 2026): its sentence only when the photo went in
+  if (!attached.includes("material")) out = out.replace(/ ?The cables and their ceiling track look exactly like the real grill in the reference photo\./g, "");
   return out;
 }
 /** Flow's "…costing N credits?" question: radios in a radiogroup (first account, 10 Dec 2026) or buttons in a group
@@ -256,6 +260,15 @@ async function tileState(tile) {
   if (await tile.locator(MORE).count()) return "ready";
   if (await tile.locator(RETRY).count() || /Failed/.test(await tile.innerText().catch(() => ""))) return "failed";
   return "making";
+}
+
+/** An ingredient picture: the reel's own ingredients/<name>.png|jpg|webp, else the house one (the real material photo). */
+export function ingredientFile(dir, name) {
+  for (const d of [path.join(dir, "ingredients"), HOUSE_MATERIAL]) {
+    const f = fs.existsSync(d) && fs.readdirSync(d).find((x) => path.parse(x).name === name && /\.(png|jpe?g|webp)$/i.test(x));
+    if (f) return path.join(d, f);
+  }
+  return null;
 }
 
 async function attachIngredient(page, file) {
@@ -357,12 +370,14 @@ export async function make(id, opts = {}) {
       save({ shot: s.n, note: `shot ${s.n}: sending` });
       await closeMenus(page);
       if (await page.getByRole("button", { name: "Clear prompt" }).isVisible().catch(() => false)) await page.getByRole("button", { name: "Clear prompt" }).click();
-      // ingredient images the owner made: factory/reels/<id>/ingredients/<name>.png|jpg|webp
-      const idir = path.join(dir, "ingredients");
+      // ingredient images the owner made: factory/reels/<id>/ingredients/<name>.png|jpg|webp; the real material photo
+      // ("material") comes from factory/house/material/ when the reel has none of its own (14 Dec 2026). At most 3 go
+      // in: a picture that is missing makes room for the next one (the material photo is 4th in line).
       const attached = [];
-      for (const name of shotIngredients(s, flow)) {
-        const f = fs.existsSync(idir) && fs.readdirSync(idir).find((x) => path.parse(x).name === name && /\.(png|jpe?g|webp)$/i.test(x));
-        if (f) { await attachIngredient(page, path.join(idir, f)); attached.push(name); }
+      for (const name of shotIngredients(s, flow, 4)) {
+        if (attached.length >= 3) break;
+        const f = ingredientFile(dir, name);
+        if (f) { await attachIngredient(page, f); attached.push(name); }
       }
       const prompt = withoutMissingRefs(s.prompt, attached);
       // Failures are retried by the robot itself (owner, 10 Dec 2026: "if it failed it should automatically restart"):

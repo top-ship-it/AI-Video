@@ -4,8 +4,9 @@
 // (with the owner's own recorded voice when the topic has one, so ElevenLabs makes no voice).
 // Pure functions: run.mjs (`flow-plan`) and the dashboard use them.
 
-/** What the product looks like, so Veo draws an invisible grill and not a cage or a net. */
-export const GRILL = "an invisible grill: thin vertical stainless-steel cables about 2 inches apart across the balcony opening, almost invisible against the sky, held by slim silver stainless-steel tracks at the top and bottom";
+/** What the product looks like, so Veo draws an invisible grill and not a cage or a net. Since 14 Dec 2026 it is
+ *  written from the owner's real installation photos (factory/house/material, MATERIAL below). */
+export const GRILL = "an invisible grill: many thin light silver-grey stainless-steel cables, straight and vertical, evenly 2 inches apart across the balcony opening, from one slim dark-grey track under the edge of the ceiling down to the low balcony wall, almost invisible against the sky";
 
 const STYLE = "Photorealistic, natural light, shallow depth of field. Setting: a modern apartment in Gujarat, India. No text, no captions, no logos, no watermark. No close-up faces: people only from behind, far away, or as hands.";
 
@@ -34,7 +35,7 @@ const THEMES = [
   ["tea", /(^|\s)ચા(\s|,|\.|$)|chai|\btea\b/i, `a cup of masala chai steaming on a balcony ledge with ${GRILL} behind it, soft morning light`, "macro slow push-in"],
   ["night", /રાત|પવન|night|breeze/i, `night city lights seen through ${GRILL} from inside a flat, sheer curtains moving in the breeze`, "slow push-in"],
   ["height", /માળ|ઊંચ|ટાવર|floor|high-rise|tower/i, "looking straight down from a very high apartment balcony, the street and cars tiny far below, a feeling of height", "slow tilt down"],
-  ["cable", /કેબલ|સ્ટીલ|મજબૂત|વજન|cable|steel|strong|kgf|વોરંટી|warranty/i, "extreme macro close-up of a stainless-steel wire rope cable, the twisted strands catching a sharp glint of sunlight", "slow macro slide along the cable"],
+  ["cable", /કેબલ|સ્ટીલ|મજબૂત|વજન|cable|steel|strong|kgf|વોરંટી|warranty/i, "extreme macro close-up of one thin light silver-grey coated stainless-steel cable with a smooth satin finish, the fine strand twist faintly visible under the coating, catching soft sunlight", "slow macro slide along the cable"],
   ["view", /વ્યૂ|શહેર|નજારો|view|skyline|city/i, `a wide open city skyline seen through ${GRILL} from a high balcony, no bars blocking the view`, "slow sideways dolly"],
   ["sunset", /સાંજ|sunset|evening/i, `golden-hour sunset over the city seen through ${GRILL}, warm light glinting on the cables`, "slow push-in"],
   ["safe", /સેફ્ટી|સુરક્ષ|શાંત|ચિંતા|નિશ્ચિંત|safe|peace/i, `a family seen from behind relaxing on a balcony with ${GRILL}, soft evening light, calm mood`, "slow pull-out"],
@@ -93,7 +94,7 @@ Reel: \`${id}\` · ${shots.length} clips · ${recording ? "voice: your own recor
 3. Dashboard → Reels → this reel → **Upload Flow clips** (or put them in \`factory/reels/${id}/clips/\`), then **Done**.
 4. Claude checks every clip (a bad face, hand or text gets cut), edits them to the voice and shows you the stills.
 
-Tips: if a take shows a face close up, text or a cage instead of thin cables, generate again. Each clip is 8 s; the
+Tips: if a take shows a face close up, text, a cage instead of thin cables, or a grill unlike the real one (factory/house/material), generate again. Each clip is 8 s; the
 editor uses the best 3–5 s.
 
 ## Shots
@@ -140,7 +141,20 @@ const RULES = "One unbroken 8-second take at a natural pace; the same clothes an
 /** only when people are in the shot: what makes a filmed person read as real */
 const PEOPLE_RULES = "Faces stay natural and steady, blinking and breathing normally, eyes on what they are doing, never on the lens. Natural hands with five fingers in a relaxed grip; arms and legs move with real weight, feet planted on every step.";
 const PHYSICS = "The cables are fixed, taut and perfectly straight and never move; every hand and object stays on the room side of them";
-const INVISIBLE = "The invisible grill: only thin, straight, vertical stainless-steel cables, each equally hair-thin, evenly 2 inches apart, running from the railing up to the ceiling in slim silver tracks, with open air between them, almost invisible against the sky";
+// 14 Dec 2026, owner: "there are different material showed in flow clips and we use different material in reality so
+// viewers could be confused". Flow drew a chunky open C-channel with round brass swivel fittings and golden cables, and
+// a deck railing (steel handrail, square posts, thick twisted chrome rope, chrome ferrules). The real grill, from the
+// owner's photos and videos (factory/house/material): many identical thin light silver-grey coated cables in one even
+// row, from ONE slim dark-grey track tight under the edge of the ceiling slab straight down into the top of the low
+// balcony wall, no rail, posts or visible hardware; from a few steps away it almost disappears. Written in positive
+// words only (naming brass or a handrail puts them into the video); checkPlan refuses those words instead.
+/** The real Top Grills material: the words every grill prompt uses. */
+export const MATERIAL = "many identical straight vertical stainless-steel cables, light silver-grey with a satin finish, each equally thin like a pencil lead, evenly 2 inches apart in one row, from one slim dark-grey track flush under the ceiling edge straight down into the top of the low balcony wall; the cables are the whole grill, their ends vanishing cleanly into the track and wall, open air between them, almost invisible against the sky";
+const INVISIBLE = `The invisible grill: ${MATERIAL}`;
+/** Said only when the real material photo (factory/house/material/material.jpg) is attached to the shot. */
+export const MATERIAL_REF = "The cables and their ceiling track look exactly like the real grill in the reference photo";
+/** Words that draw the wrong material (the 12 Dec 2026 clips): refused in a grill shot's text. */
+export const WRONG_MATERIAL = /\b(hand ?rails?|top ?rails?|(steel|metal|railing|square|round) (posts?|pillars?|frames?)|brass|copper|bronze|gold(en)? (cables?|wires?|fittings?|tracks?|parts?)|(tan|beige|black|white|chrome|shiny) (cables?|wires?|ropes?)|ferrules?|turnbuckles?|swage\w*|eye ?bolts?|swivels?|c-?channel|thick (cables?|wires?|ropes?)|twisted (wire )?ropes?|wire ropes?|deck railing|cable railing|aluminium|aluminum)\b/i;
 /** Locks for things Flow changes on its own: added only when the shot shows them. */
 const CURTAIN = "The curtain only sways gently on the room side, keeping its folds";
 const WALK = "Each step lands flat and firm, with the body's weight moving naturally from foot to foot";
@@ -212,6 +226,7 @@ export function buildPrompt(shot, plan) {
     plan.place ? `Setting: ${cap(plan.place)}.` : "",
     shot.grill && GRILL_TEXT[shot.grill] ? `${GRILL_TEXT[shot.grill]}.` : "",
     shot.grill === "invisible" ? `${PHYSICS}.` : "",
+    refs.includes("material") ? `${MATERIAL_REF}.` : "",
     (shot.avoid ?? []).length ? `Important: ${[].concat(shot.avoid).join("; ")}.` : "",
     `Camera: ${cap(shot.camera)}.`,
     shot.light ? `Light: ${cap(shot.light)}.` : "",
@@ -267,6 +282,7 @@ export function checkPlan(plan, banned = []) {
   if (!plan.concept || String(plan.concept).split(/\s+/).length < 12) errors.push("concept: write the story in 1–2 full sentences (who, where, what goes wrong, what changes)");
   if (!plan.place || String(plan.place).length < 40) errors.push("place: describe the one setting concretely (floor, balcony, railing, what is below, view, time of day)");
   if (!cast.length) warnings.push("cast: no people (fine for product-only reels, but a story needs its family)");
+  if (WRONG_MATERIAL.test(plan.place ?? "") && shots.some((s) => s.grill === "invisible")) errors.push(`place: "${String(plan.place).match(WRONG_MATERIAL)[0]}" draws a different grill into every invisible-grill shot. Describe a plain low balcony wall (parapet); the grill's look comes from the prompt and the real material photo`);
   for (const c of cast) if (!c.id || !c.look || c.look.split(/\s+/).length < 8) errors.push(`cast ${c.id ?? "?"}: the look needs age, hair, clothes and colours (8+ words)`);
   // faces are shown now: the same face in every clip needs a fixed, concrete face description (Veo guide)
   for (const c of cast.filter((x) => x.look && !isAnimal(x))) {
@@ -314,6 +330,8 @@ export function checkPlan(plan, banned = []) {
     if (LENS.test(txt)) errors.push(`${tag}: "${txt.match(LENS)[0]}": nobody looks into the lens; this is filmed like a real scene, not a vlog (FLOW.md)`);
     if (TEXTY.test(txt)) errors.push(`${tag}: no text, signs or logos in the picture (the reel adds its own text)`);
     if (s.grill === "invisible" && WRONG_GRILL.test(txt)) errors.push(`${tag}: the invisible grill is thin vertical steel cables: never a net, mesh, cage, glass or horizontal wires`);
+    // 14 Dec 2026: the real material only (factory/house/material); these words drew a different product
+    if (s.grill === "invisible" && WRONG_MATERIAL.test(`${txt} ${(s.must ?? []).join(" ")}`)) errors.push(`${tag}: "${`${txt} ${(s.must ?? []).join(" ")}`.match(WRONG_MATERIAL)[0]}" is not our material. The real grill is only thin light silver-grey cables from one slim dark-grey track under the ceiling into the low wall (factory/house/material); leave the grill's look to the prompt`);
     for (const b of banned) if (b && txt.toLowerCase().includes(String(b).toLowerCase())) errors.push(`${tag}: banned claim "${b}"`);
     // ---- 10 Dec 2026: the shot designs that failed in Flow are refused before a credit is spent
     const act = String(s.action ?? ""), ids = s.cast ?? [];
@@ -400,7 +418,7 @@ export function ingredients(plan) {
   if (plan.place) list.push({ id: "place", kind: "place", prompt: `Photorealistic empty scene, vertical 9:16: ${cap(plan.place)}. ${INVISIBLE}. Nobody in the picture.` });
   return list;
 }
-export function shotIngredients(shot, plan) {
+export function shotIngredients(shot, plan, max = 3) {
   // people first (identity matters most), then the prop, then the place; at most 3 images per clip
   const ids = [];
   for (const id of shot.cast ?? []) {
@@ -411,7 +429,9 @@ export function shotIngredients(shot, plan) {
   }
   ids.push(...(shot.props ?? []));
   if (plan.place && shot.grill === "invisible") ids.push("place");
-  return ids.slice(0, 3);
+  // 14 Dec 2026: the real material photo (factory/house/material/material.jpg) on every grill shot that has room
+  if (shot.grill === "invisible" && plan.material !== false) ids.push("material");
+  return ids.slice(0, max);
 }
 
 // When a clip fails the check, the same words would fail again, and pasting the failure into the prompt ("the ball
@@ -424,7 +444,7 @@ const FIX_TEXT = {
   props: "Every object keeps exactly the look described above in every frame",
   cast: "The people keep exactly the face, clothes and build described above in every frame",
   physics: "Everything stays still in front of the cables; the cables stay perfectly straight and never bend or open",
-  grill: "In the balcony opening there are only the thin vertical cables, evenly spaced, with open air between them",
+  grill: `In the balcony opening the grill is exactly the real one: ${MATERIAL}`,
   hands: "The hands move slowly in a simple relaxed grip, fully in the frame",
   text: "A clean picture without any writing, signs or logos",
 };
@@ -485,6 +505,10 @@ Reel: \`${id}\` · ${shots.length} clips · ${recording ? "voice: your own recor
    and jumps, Claude checks each one frame by frame (faces, bodies, hands, motion), and only the clean seconds go in.
 
 ## Ingredient images
+**material** (ready, nothing to make): \`factory/house/material/material.jpg\`, a real Top Grills installation photo. The
+robot attaches it to every grill shot that has room, so Flow draws our real cables and track. When you make the
+\`place\` picture below, add this photo as a reference too, so its cables match the real grill.
+
 ${ingredients(plan).map((g) => `### ${g.id} (${g.kind})
 ${fence}
 ${g.prompt}

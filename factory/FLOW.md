@@ -140,7 +140,8 @@ running, playing → `full` / `wide`; holding or fitting something → `hands`.
 - flow-check lists **ingredient images** in `ingredients/`: per person a front **face** reference (`mother-face.png`:
   head and shoulders, facing the camera, neutral, mouth closed) and a **full-body** reference (`mother.png`: head to
   feet, front, the story's clothes), both on a plain light-grey background in soft daylight; each prop on white; the
-  empty place when the grill is invisible. The robot attaches them (Flow *Ingredients to Video*, at most 3 per shot):
+  empty place when the grill is invisible (made with `factory/house/material/material.jpg` as a reference, so its
+  cables are the real ones), plus the ready **material** photo itself on every grill shot with room. The robot attaches them (Flow *Ingredients to Video*, at most 3 per shot):
   a `close` / `medium` / `full` shot of one person gets the face and the body reference, so the same face comes back
   in every clip; `hands` / `feet` shots skip the person.
 - **4 takes per shot**, every good-looking take uploaded as `03a.mp4`, `03b.mp4` …: if one take in three has a
@@ -172,10 +173,21 @@ running, playing → `full` / `wide`; holding or fitting something → `hands`.
   are copied, never moved. All shots in + 90 s quiet → clips-uploaded.
 - If Flow changes its page, the robot fails with a clear step name; remap with `node factory/flow-robot.mjs inspect`.
 
-## 4. Product truth (flow-check adds this; never contradict it)
-The invisible grill = thin (2.5 mm) vertical stainless-steel (SS 316) cables about 2 inches apart, floor to ceiling
-(or rail to ceiling), held in slim silver stainless-steel tracks, almost invisible against the sky. Never a net, mesh, cage,
-thick rope, horizontal wires or glass. Facts on screen only from factory/brand/facts.json.
+## 4. Product truth: the REAL material (flow-check adds this; never contradict it)
+Owner, 14 Dec 2026: Flow clips showed a different material than the real one, which confuses viewers. The real grill,
+from the owner's photos and videos in **`factory/house/material/`** (`material-board.jpg` = the real look,
+`wrong-looks.jpg` = what Flow drew instead):
+- many identical thin (2.5 mm) vertical stainless-steel (SS 316) cables, **light silver-grey with a satin coating**
+  (the strand twist only faintly visible), evenly 2 inches apart in one even row;
+- **one slim dark-grey track** flush under the edge of the ceiling slab; at the bottom the cables go straight into
+  the top of the low balcony wall (parapet): no rail, no posts, no visible hardware;
+- from a few steps away it almost disappears: the view stays open.
+Never: a net, mesh, cage, horizontal wires, glass, a handrail or posts on the cables, brass / gold / round swivel
+fittings, a chunky open C-channel, golden or coloured cables, thick twisted chrome wire rope, ferrules or turnbuckles.
+The prompt only describes the real look (positive words); flow-check refuses those wrong words in a grill shot's
+fields and in the place. Each grill shot also gets the real photo `material.jpg` as an ingredient when it has room
+(the robot takes it from `factory/house/material/`), and the clip check fails `grill` on any other material.
+Facts on screen only from factory/brand/facts.json.
 
 ## 5. What flow-check adds to every prompt
 "Vertical 9:16 video, 8 seconds. Real phone-camera footage …", the framing, the cast looks (word for word, tied to the
@@ -193,7 +205,9 @@ through closest. Claude looks at every sheet (`sheets/clip_NN.jpg`, a frame ever
 clip the shot it belongs to (go by what it shows), a verdict (`ok` · `partial` · `reject`), the clean seconds in `use`
 (never the first or last 0.3 s of a take: AI takes warp as they start and settle), every check as true/false and the
 `problems`. The checks:
-- must, topic, cut, props, physics, grill, text, child: as before;
+- must, topic, cut, props, physics, text, child: as before;
+- **grill**: thin cables AND our real material: compare with `factory/house/material/material-board.jpg` (§4); brass
+  fittings, golden cables, a handrail, posts or thick chrome rope fail it;
 - **face**: real people (skin texture, steady eyes and teeth, no warping or plastic skin), the same person as the
   references for the whole take, nobody looking into the lens, no talking lips;
 - **body**: whole and in proportion, no extra / merging limbs, joints bend right, feet planted (no sliding or

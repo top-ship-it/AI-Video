@@ -44,7 +44,7 @@ ok(/brow tightens/.test(p2) && /never on the lens/.test(p2) && /blinking/.test(p
 ok(/same person as in the reference images/.test(p2), "a face shot ties the person to the reference images");
 const p4 = buildPrompt(good.shots[3], good);
 ok(/feet planted on every step/.test(p4) && /flat and firm/.test(p4), "walking / running: planted feet");
-ok(/vertical stainless-steel cables/.test(p4) && /equally hair-thin/.test(p4) && /exact shape and size/.test(p4), "grill and shape locks");
+ok(/vertical stainless-steel cables/.test(p4) && /equally thin/.test(p4) && /exact shape and size/.test(p4), "grill and shape locks");
 const p1 = buildPrompt(good.shots[0], good);
 ok(!/Faces stay natural/.test(p1) && /exact shape and size/.test(p1), "people rules only when people are in the shot");
 ok(/only its low open railing/.test(p1), "worry shot: open railing");
@@ -54,7 +54,22 @@ for (const s of good.shots) ok(buildPrompt(s, good).length < 2000, `shot ${s.n} 
 const ing = ingredients(good);
 ok(ing.some((g) => g.id === "boy-face" && /facing the camera/.test(g.prompt)) && ing.some((g) => g.id === "boy" && /full-body/.test(g.prompt)), "face + full-body references from the front");
 ok(JSON.stringify(shotIngredients(good.shots[1], good)) === JSON.stringify(["father-face", "father"]), "a medium shot attaches the face and the body");
-ok(JSON.stringify(shotIngredients({ ...good.shots[3], framing: "wide" }, good)) === JSON.stringify(["boy", "place"]), "a wide shot attaches the body and the place");
+ok(JSON.stringify(shotIngredients({ ...good.shots[3], framing: "wide" }, good)) === JSON.stringify(["boy", "place", "material"]), "a wide shot attaches the body, the place and the real material photo");
+ok(!shotIngredients(good.shots[0], good).includes("material"), "no material photo on an open-balcony shot");
+
+// the real material (14 Dec 2026): every grill prompt describes our cables and track; wrong looks are refused
+ok(/light silver-grey/.test(p4) && /slim dark-grey track/.test(p4) && /2 inches apart/.test(p4), "grill prompt describes the real material");
+ok(!/brass|handrail|golden cable|ferrule/i.test(p4), "grill prompt names no wrong look (positive words only)");
+const pw = buildPrompt({ ...good.shots[3], framing: "wide" }, good);
+ok(/real grill in the reference photo/.test(pw), "material photo attached → the prompt ties the cables to it");
+for (const w of ["a steel handrail on top of the cables", "brass fittings at the ceiling", "thick twisted wire rope", "golden cables", "chrome ferrules at the bottom"]) {
+  const m = structuredClone(good); m.shots[3].details = w;
+  ok(checkPlan(m).errors.some((e) => /not our material/.test(e)), `wrong material refused: ${w}`);
+}
+const gh = structuredClone(good); gh.shots[3].light = "warm golden-hour sun"; gh.shots[3].details = "the pole of a lamp post far below";
+ok(!checkPlan(gh).errors.some((e) => /not our material/.test(e)), "golden-hour light is not a wrong material");
+const rp = regenPrompt(good.shots[3], good, ["grill"]);
+ok(/exactly the real one/.test(rp.prompt), "a failed grill check asks for the real material again");
 
 // what the checker must catch (the old rules that still hold)
 const bad = structuredClone(good);
