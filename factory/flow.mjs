@@ -158,7 +158,7 @@ const PHYSICS = "The cables are fixed, taut and perfectly straight and never mov
 // posts or big fittings. From a few steps away it almost disappears. Written in positive words only (naming brass or
 // a handrail puts them into the video); checkPlan refuses those words instead. plan.track "white" switches the colour.
 /** The real Top Grills material: the words every grill prompt uses. */
-export const MATERIAL = "many identical straight vertical stainless-steel cables, light grey under a clear coating, each equally thin like a pencil lead, evenly 2 inches apart, from one slim dark-grey track under the ceiling edge straight down to a matching slim track on top of the low balcony wall; the cables are the whole grill, open air between them, almost invisible against the sky";
+export const MATERIAL = "many identical straight vertical stainless-steel cables, light grey under a clear coating, each equally thin as a pencil lead, evenly 2 inches apart, from a slim dark-grey track under the ceiling edge down to a matching slim track on the low balcony wall, open air between them, almost invisible against the sky";
 const INVISIBLE = `The invisible grill: ${MATERIAL}`;
 /** Said only when the real material photo (factory/house/material/material.jpg) is attached to the shot. */
 export const MATERIAL_REF = "The cables and their ceiling track look exactly like the real grill in the reference photo";
