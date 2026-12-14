@@ -135,8 +135,14 @@ export function voiceLines(text, seconds) {
 //    laughs: teeth and faces break); natural blinking and breathing; nobody looks into the lens (it is not a vlog);
 //  - motion at a natural pace with weight: feet planted on every step, a gentle jog at most, filmed from the side;
 //  - every object, wall and building keeps its shape; hands in a simple relaxed grip; quiet ambience, no speech.
-const REAL = "Real phone-camera footage of a real family home: natural light from the windows and sky, true skin tones with visible skin texture.";
-const REAL_PLACE = "Real phone-camera footage of a real home: natural light from the windows and sky.";
+// 14 Dec 2026, owner: "all created characters look very desi village people; we have to make them modern and premium
+// as our customers are". Top Grills' buyers live in new high-rise flats: the home, the people and their clothes in
+// every prompt read as an affluent modern city family (FLOW.md §2, "Modern premium customers"); checkPlan refuses the
+// village cues (printed cotton kurtis, dupattas, bindi and bangles, frocks, barefoot children, faded clothes …).
+const REAL = "Real phone-camera footage in a stylish family's premium high-rise apartment: natural light from the windows and sky, true skin tones with visible skin texture.";
+const REAL_PLACE = "Real phone-camera footage in a premium modern high-rise apartment: natural light from the windows and sky.";
+/** only when people are in the shot: how the family carries itself */
+const PREMIUM_PEOPLE = "Everyone looks modern, well-groomed and well-dressed";
 const RULES = "One unbroken 8-second take at a natural pace; the same clothes and objects throughout, every object, wall, door and building keeping its exact shape and size. A clean picture without writing. Sound: quiet natural ambience, no speech or music.";
 /** only when people are in the shot: what makes a filmed person read as real */
 const PEOPLE_RULES = "Faces stay natural and steady, blinking and breathing normally, eyes on what they are doing, never on the lens. Natural hands with five fingers in a relaxed grip; arms and legs move with real weight, feet planted on every step.";
@@ -152,7 +158,7 @@ const PHYSICS = "The cables are fixed, taut and perfectly straight and never mov
 // posts or big fittings. From a few steps away it almost disappears. Written in positive words only (naming brass or
 // a handrail puts them into the video); checkPlan refuses those words instead. plan.track "white" switches the colour.
 /** The real Top Grills material: the words every grill prompt uses. */
-export const MATERIAL = "many identical straight vertical stainless-steel cables, light grey under a clear coating, each equally thin like a pencil lead, evenly 2 inches apart in one row, from one slim dark-grey track flush under the ceiling edge straight down to a matching slim track on top of the low balcony wall; the cables are the whole grill, their ends vanishing cleanly into the tracks, open air between them, almost invisible against the sky";
+export const MATERIAL = "many identical straight vertical stainless-steel cables, light grey under a clear coating, each equally thin like a pencil lead, evenly 2 inches apart, from one slim dark-grey track under the ceiling edge straight down to a matching slim track on top of the low balcony wall; the cables are the whole grill, open air between them, almost invisible against the sky";
 const INVISIBLE = `The invisible grill: ${MATERIAL}`;
 /** Said only when the real material photo (factory/house/material/material.jpg) is attached to the shot. */
 export const MATERIAL_REF = "The cables and their ceiling track look exactly like the real grill in the reference photo";
@@ -235,6 +241,7 @@ export function buildPrompt(shot, plan) {
     shot.light ? `Light: ${cap(shot.light)}.` : "",
     RULES,
     people.length ? PEOPLE_RULES : "",
+    people.length ? `${PREMIUM_PEOPLE}.` : "",
   ];
   const out = parts.filter(Boolean).join(" ");
   // the tracks come in dark grey (default) and white (owner's photos, 14 Dec 2026): plan "track": "white"
@@ -246,6 +253,12 @@ const BEATS = ["hook", "worry", "turn", "fix", "proof", "cta"];
 const LENS = /looks? (straight )?(in)?to (the )?(camera|lens)|smil(es|ing) (in)?to (the )?(camera|lens)|at the (camera|lens)\b|towards? the (camera|lens)\b|selfie|vlog/i;
 const TEXTY = /\b(text|caption|logo|sign(board)?|banner|subtitle|watermark|written)\b/i;
 const WRONG_GRILL = /\b(net|mesh|cage|glass|horizontal wires?)\b/i;
+// 14 Dec 2026, owner: the cast looked like "desi village people"; customers are modern and premium
+const VILLAGE = /\b(village\w*|rural|faded|worn[- ]out|torn|patched|ragged|shabby|old (saree|sari|kurta|shirt)|dhoti|lungi|gamcha|turban|pagdi|chappals?|hawai|rubber slippers|barefoot|bare feet|oiled hair|plait with (a )?(ribbon|flowers?)|gajra|nose ring|nath|mangalsutra|toe rings?|anklets?|payal|(gold |glass |thin |many )?bangles|bindi|sindoor|tilak|cotton frock|frock|vest|banian|baniyan|gold chain|thick moustache|handlebar moustache)\b/i;
+const TRADITIONAL = /\b(kurta|kurti|dupatta|saree|sari|salwar|churidar|ghagra|chaniya|lehenga|printed cotton)\b/i;
+const FESTIVE = /\b(diwali|navratri|garba|holi|uttarayan|kite festival|janmashtami|raksha ?bandhan|rakhi|wedding|puja|pooja|festival|festive)\b|દિવાળી|નવરાત્રી|ગરબા|હોળી|ઉત્તરાયણ/i;
+const VILLAGE_PLACE = /\b(village\w*|rural|chawl|slum|hut|tin roof|asbestos|old building|old society|crumbling|peeling paint|damp walls?|stained walls?|terracotta|red oxide|kota stone|mosaic (floor|tiles)|plastic chairs?|clothes ?lines?|drying clothes|washing line|charpai|khaat|steel almirah|tube ?light|cooler|cream (tower|building)s?|cream society)\b/i;
+const PREMIUM_HINT = "say a modern, well-off look, e.g. a crisp linen shirt or a fitted polo with tailored chinos and a smart watch for a man; a solid-colour knit top or a chic co-ord set with styled open hair and small stud earrings for a woman; neat branded casual wear with clean sneakers or soft home slippers for a child";
 // Flow refuses "harmful content related to minors" (owner's Holi shot, 5 Dec 2026): a child may never be shown in
 // danger (leaning over, climbing, on a stool at the railing, slipping, falling, at the edge)
 const CHILDISH = /\b(child|kid|boy|girl|baby|toddler|son|daughter|infant)\b|\b\d{1,2}-year-old\b/i;
@@ -283,6 +296,9 @@ const COLOURS = /\b(white|black|grey|gray|silver|red|maroon|pink|orange|yellow|g
 /** flow.json written by Claude → { errors, warnings } (FLOW.md rules). `banned` = words from facts.json. */
 export function checkPlan(plan, banned = []) {
   const errors = [], warnings = [];
+  const festive = FESTIVE.test(`${plan.concept ?? ""} ${plan.place ?? ""}`);
+  const vplace = String(plan.place ?? "").match(VILLAGE_PLACE);
+  if (vplace) errors.push(`place: "${vplace[0]}" makes the home look old or low-budget. Our customers live in new premium high-rise flats: large-format marble or porcelain tiles, a wooden-deck balcony, designer planters, lounge chairs, glass sliding doors, a skyline of modern towers (FLOW.md §2)`);
   const lines = plan.lines ?? [], shots = plan.shots ?? [], cast = plan.cast ?? [];
   if (!plan.concept || String(plan.concept).split(/\s+/).length < 12) errors.push("concept: write the story in 1–2 full sentences (who, where, what goes wrong, what changes)");
   if (!plan.place || String(plan.place).length < 40) errors.push("place: describe the one setting concretely (floor, balcony, railing, what is below, view, time of day)");
@@ -292,6 +308,9 @@ export function checkPlan(plan, banned = []) {
   for (const c of cast) if (!c.id || !c.look || c.look.split(/\s+/).length < 8) errors.push(`cast ${c.id ?? "?"}: the look needs age, hair, clothes and colours (8+ words)`);
   // faces are shown now: the same face in every clip needs a fixed, concrete face description (Veo guide)
   for (const c of cast.filter((x) => x.look && !isAnimal(x))) {
+    // 14 Dec 2026: modern premium customers, never village-looking people (festival concepts may wear designer festive wear)
+    const vil = !isAnimal(c) && String(c.look).match(festive ? VILLAGE : new RegExp(`${VILLAGE.source}|${TRADITIONAL.source}`, "i"));
+    if (vil) errors.push(`cast ${c.id}: "${vil[0]}" makes a village / small-town look. Our customers are modern, premium city families: ${PREMIUM_HINT} (FLOW.md §2)`);
     if (!/\b(skin|complexion|wheatish|fair|dusky)\b/i.test(c.look)) errors.push(`cast ${c.id}: say the skin tone (e.g. "wheatish-brown skin"): faces are shown, and the same face in every clip needs it`);
     if (!/\b(face|jaw|cheek\w*|eyes|eyebrows|nose|moustache|beard|stubble|clean-shaven|dimple\w*|freckle\w*|mole|glasses|bindi)\b/i.test(c.look)) errors.push(`cast ${c.id}: describe the face (shape, eyes, moustache / beard / clean-shaven, glasses, a mole or bindi): this exact text goes into every clip so the same person appears`);
     if (c.look.split(/\s+/).length < 16) warnings.push(`cast ${c.id}: the look has ${c.look.split(/\s+/).length} words; 16–35 concrete words (age, build, skin, face, hair, clothes with colours) keep the person the same in every clip`);

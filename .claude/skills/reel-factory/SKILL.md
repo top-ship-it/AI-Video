@@ -100,6 +100,10 @@ Look at `factory/templates/catalog.json` for every template's params and a worki
   2026: compare with `factory/house/material/material-board.jpg` + `material-details.jpg`: clear-coated grey cables,
   two slim dark-grey or white tracks, small silver T-clips; never brass fittings, golden cables, a handrail or posts,
   thick chrome rope).
+  **People and homes are modern and premium** (owner, 14 Dec 2026: "all created characters look very desi village
+  people"): stylish well-off city families in premium high-rise flats (FLOW.md §2); flow-check refuses village cues
+  (everyday printed kurtis / dupattas, bindi, bangles, frocks, barefoot, faded clothes; terracotta floors, plastic
+  chairs, clotheslines). Drop a clip whose people or home look village or low-budget.
   (Or the dashboard's **Generate clips** runs `flow-auto <reel>`: Gemini Omni Flash makes `clips/NN-omni.mp4` with the
   owner's GEMINI_API_KEY, paid, capped at settings.flowAuto.maxDollarsPerReel. Mute the clips' own AI sound.)
   **Writing Flow shots (`write-flow-prompts`, reel status needs-flow-prompts): follow factory/FLOW.md.** Concept first,

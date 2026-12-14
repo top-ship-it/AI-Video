@@ -26,9 +26,27 @@ low railing; after the invisible grill he plays the same game safely behind thin
   body and structure should be in there like face, body, hands, legs, fingers, walking, running, playing, enjoying,
   laughing, worrying". People are shown like a phone camera filmed a real family: faces, bodies, hands and feet, at
   every shot size. The old "no faces" rule is gone; §3b is what keeps them looking real. Never the red-kurta presenter.
+- **Modern premium customers (owner, 14 Dec 2026):** "all created characters look very desi village people; we have
+  to make them modern and premium as our customers are". Top Grills' buyers live in new high-rise flats, so every
+  person looks like an affluent, stylish city family:
+  - men: a neat modern haircut, clean-shaven or a short trimmed beard / moustache, a crisp linen or cotton shirt or a
+    fitted polo, tailored chinos or dark jeans, a smart watch or a slim steel watch, clean loafers or sneakers;
+  - women: styled open hair or a sleek ponytail / bun, minimal makeup, small studs, a solid-colour knit top, a
+    tailored shirt, a chic co-ord set or a simple modern dress in refined colours (white, beige, sage, navy, blush);
+  - children: neat branded casual wear (a polo or graphic t-shirt, shorts or joggers, a simple modern dress), clean
+    sneakers or soft home slippers;
+  - the Top Grills installer: a clean branded navy polo or work shirt, tidy trousers, safety gloves: professional.
+  flow-check refuses village cues in a look: printed cotton kurtis / dupattas / saris (allowed only in a festival
+  concept, and then as designer festive wear), bindi, sindoor, bangles, anklets, frocks, barefoot, chappals, faded or
+  worn clothes, a thick moustache, a gold chain. Every prompt with people also says they look modern, well-groomed and
+  confident, and the home is "a stylish family's premium high-rise apartment".
+- **The place is premium too:** large-format marble or porcelain tiles or a wooden-deck balcony, designer planters,
+  lounge chairs or a swing chair, glass sliding doors, warm cove lights, a skyline of modern glass towers. flow-check
+  refuses terracotta / kota / mosaic floors, plastic chairs, clotheslines, charpai, tube lights, coolers, "cream
+  towers", peeling or damp walls, old societies.
 - Each human's `look` is at least 16 words and names the skin tone and one face feature (flow-check refuses it
-  otherwise): "a Gujarati man about 40, medium-brown skin, short black hair, a trimmed moustache, rectangular glasses,
-  slim build, a navy-blue checked shirt with the sleeves rolled, beige trousers". It is copied word for word into every
+  otherwise): "a Gujarati man about 38, wheatish-brown skin, a neat short modern haircut, a short trimmed beard, slim
+  athletic build, a crisp white linen shirt with the sleeves rolled, navy tailored chinos, a slim steel watch". It is copied word for word into every
   prompt, the same way every time; Flow keeps a person only as well as the words and the reference images agree.
 
 ## 3. One shot per beat (4–10 shots, each an 8 s Flow clip; the editor uses its best 2–5 s)
@@ -124,7 +142,7 @@ running, playing → `full` / `wide`; holding or fitting something → `hands`.
   `slow push-in`: ONE move, never shaky or whip. Handheld at eye level reads most like a real phone.
 - A `light` for every shot from a real source (window daylight, late-afternoon sun, a warm ceiling bulb), the same
   time of day in every shot.
-- The prompt opens with "Real phone-camera footage of a real family home … true skin tones with visible skin texture",
+- The prompt opens with "Real phone-camera footage in a stylish family's premium high-rise apartment … true skin tones with visible skin texture",
   which keeps Veo away from the glossy "AI" look.
 
 **Still true from before:**

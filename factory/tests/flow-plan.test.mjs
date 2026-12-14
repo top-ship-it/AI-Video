@@ -75,6 +75,20 @@ ok(!checkPlan(gh).errors.some((e) => /not our material/.test(e)), "golden-hour l
 const rp = regenPrompt(good.shots[3], good, ["grill"]);
 ok(/exactly the real one/.test(rp.prompt), "a failed grill check asks for the real material again");
 
+// modern premium customers (owner, 14 Dec 2026): village cues are refused, festival concepts may wear festive clothes
+const vil = structuredClone(good); vil.concept = "A Gujarati family keeps their balcony open for the breeze until their daughter's toys start rolling towards the edge, then they fit the invisible grill.";
+vil.cast[1] = { ...father, look: "Indian man in his late 30s, wheatish-brown skin, oval face, short black hair, a gold chain, faded cotton shirt, grey trousers" };
+ok(checkPlan(vil).errors.some((e) => /cast father: .*village/.test(e)), "village look refused");
+const kurti = structuredClone(vil); kurti.cast[1] = { ...father, id: "father", look: "Indian woman in her mid 30s, wheatish-brown skin, oval face, black hair in a low bun, a mustard printed cotton kurti with a white dupatta" };
+ok(checkPlan(kurti).errors.some((e) => /village/.test(e)), "everyday kurti + dupatta refused outside a festival");
+ok(!checkPlan(good).errors.some((e) => /village/.test(e)), "festival concept (Holi): a kurta is allowed");
+const prem = structuredClone(vil); prem.cast[1] = { ...father, look: "a Gujarati man about 38, wheatish-brown skin, a neat short modern haircut, a short trimmed beard, slim athletic build, a crisp white linen shirt, navy tailored chinos, a slim steel watch" };
+ok(!checkPlan(prem).errors.some((e) => /cast father: .*village/.test(e)), "a premium look passes");
+ok(checkPlan(prem).errors.some((e) => /cast boy: .*kurta/.test(e)), "the boy's everyday kurta is refused outside the festival");
+const oldp = structuredClone(good); oldp.place = "the balcony of an old society flat with terracotta tiles, plastic chairs and a clothesline, a view of cream towers";
+ok(checkPlan(oldp).errors.some((e) => /^place: .*low-budget/.test(e)), "old / low-budget place refused");
+ok(/premium high-rise apartment/.test(buildPrompt(good.shots[1], good)) && /well-groomed/.test(buildPrompt(good.shots[1], good)), "every prompt says premium home and well-groomed people");
+
 // what the checker must catch (the old rules that still hold)
 const bad = structuredClone(good);
 bad.concept = "Holi";
