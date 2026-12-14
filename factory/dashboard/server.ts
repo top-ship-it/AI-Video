@@ -16,6 +16,7 @@ import { send as sendNotice } from '../notify.mjs';
 import { dbStatus, startDbSync, syncDb } from './db';
 import { agentId, agentKeyName, childEnv, agentLogout, agentStatus, allAgentStatus, cancelAgentLogin, cancelLogin, claudeStatus, claudeStatusNow, engineState, feed, installAgent, loginState, logout, pauseFactory, resumeFactory, startAgentLogin, startClaude, startLogin, startRender, stopRun, submitLoginCode } from './engine';
 import { AGENTS, AGENT_IDS, type AgentId } from './agents';
+import { reelListView } from './reel-lists';
 
 const ROOT = path.resolve(import.meta.dir, '..', '..'); // D:\AI Video
 const F = (...p: string[]) => path.join(ROOT, 'factory', ...p);
@@ -584,7 +585,7 @@ async function api(req: Request, url: URL): Promise<Response> {
   }
 
   // reels
-  if (p === '/reels' && m === 'GET') return json(listReels());
+  if (p === '/reels' && m === 'GET') return json(reelListView(listReels(), url.searchParams.get('view')));
   mm = p.match(/^\/reels\/([a-z0-9-]+)$/);
   if (mm && m === 'GET') { const r = safeId(mm[1]!) && reelInfo(mm[1]!); return r ? json(r) : bad('reel not found', 404); }
   // remove a reel: the folder moves to factory/reels/_removed (never deleted), its waiting jobs leave the queue; restore puts it back
