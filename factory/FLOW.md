@@ -162,6 +162,10 @@ running, playing → `full` / `wide`; holding or fitting something → `hands`.
   cables are the real ones), plus the ready **material** photo itself on every grill shot with room. The robot attaches them (Flow *Ingredients to Video*, at most 3 per shot):
   a `close` / `medium` / `full` shot of one person gets the face and the body reference, so the same face comes back
   in every clip; `hands` / `feet` shots skip the person.
+- **No reference pictures of children** (14 Dec 2026): Flow silently refuses an uploaded photo of a child (the upload
+  vanishes, "might violate our policies"). flow-check lists none for a child and the robot never attaches one; the
+  child's fixed look in every prompt is what keeps them the same. If Flow refuses any other picture, the robot sends
+  the shot without it. The adults' pictures can be made with the ChatGPT image tool (`codex exec`, image_gen).
 - **4 takes per shot**, every good-looking take uploaded as `03a.mp4`, `03b.mp4` …: if one take in three has a
   mistake, four takes leave about a 1 % chance that none is clean, and the clip check keeps only clean seconds.
 

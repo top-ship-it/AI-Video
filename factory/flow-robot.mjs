@@ -280,7 +280,7 @@ async function attachIngredient(page, file) {
   // may come first for a moment: "image x.png Image"). Found live on 14 Dec 2026, the first reel with ingredients.
   const esc = path.basename(file).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const opt = page.getByRole("listbox", { name: "Asset list" }).getByRole("option", { name: new RegExp(`^(image\\s+)?${esc}\\b`, "i") });
-  await opt.first().waitFor({ timeout: 90000 });
+  await opt.first().waitFor({ timeout: 60000 });
   await opt.first().click(); await sleep(600);
   await page.getByRole("button", { name: "Add to prompt" }).click(); await sleep(1000);
 }
@@ -380,7 +380,11 @@ export async function make(id, opts = {}) {
       for (const name of shotIngredients(s, flow, 4)) {
         if (attached.length >= 3) break;
         const f = ingredientFile(dir, name);
-        if (f) { await attachIngredient(page, f); attached.push(name); }
+        if (!f) continue;
+        // Flow drops a picture its policy refuses (a child's photo, 14 Dec 2026): the upload vanishes and the option
+        // never shows up. The shot goes on without that picture instead of the robot stopping.
+        try { await attachIngredient(page, f); attached.push(name); }
+        catch (e) { await page.keyboard.press("Escape").catch(() => {}); await sleep(800); save({ note: `shot ${s.n}: Flow did not take ${path.basename(f)} (${String(e.message).split("\n")[0].slice(0, 80)}); sent without it` }); }
       }
       const prompt = withoutMissingRefs(s.prompt, attached);
       // Failures are retried by the robot itself (owner, 10 Dec 2026: "if it failed it should automatically restart"):

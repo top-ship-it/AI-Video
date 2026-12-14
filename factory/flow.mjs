@@ -202,6 +202,12 @@ const framingText = (shot) => {
   if (ids.length === 1) t = t.replace(" are small", " is small").replace(" are between", " is between").replace(" read as", " reads as");
   return t;
 };
+/** A child in the cast (an age under 16, or child words in the id / look): Flow takes no reference photo of one. */
+export const isChild = (c) => {
+  if (!c) return false;
+  const t = `${c.id ?? ""} ${c.look ?? ""}`, m = t.match(/\b(\d{1,2})[- ]years?[- ]old\b/i);
+  return m ? Number(m[1]) < 16 : /\b(child|kid|boy|girl|baby|toddler|infant|son|daughter)\b/i.test(t);
+};
 const isAnimal = (c) => ANIMAL.test(`${c?.id ?? ""} ${c?.look ?? ""}`);
 
 /** One shot's Flow prompt: real-footage opening, framing, the shot's own fields, the cast looks word for word (the
@@ -435,6 +441,9 @@ const REF_LOOK = "plain light-grey studio background, soft even daylight, natura
 export function ingredients(plan) {
   const list = [];
   for (const c of plan.cast ?? []) {
+    // 14 Dec 2026: Google Flow silently refuses an uploaded photo of a child (policy), so children get no reference
+    // pictures; their fixed look in every prompt keeps them as close as Flow allows
+    if (isChild(c)) continue;
     if (isAnimal(c)) { list.push({ id: c.id, kind: "animal", prompt: `Photorealistic photo of ${withArticle(c.look)}, the whole body seen from the side, standing still on a ${REF_LOOK}.` }); continue; }
     list.push({ id: `${c.id}-face`, kind: "face", prompt: `Photorealistic head-and-shoulders portrait of ${withArticle(c.look)}, facing the camera straight on with a calm neutral expression, mouth closed, ${REF_LOOK}.` });
     list.push({ id: c.id, kind: "person", prompt: `Photorealistic full-body photo of ${withArticle(c.look)}, standing straight and facing the camera, arms relaxed at the sides, the same outfit from head to shoes, ${REF_LOOK}.` });
@@ -449,6 +458,7 @@ export function shotIngredients(shot, plan, max = 3) {
   for (const id of shot.cast ?? []) {
     const c = plan.cast?.find((x) => x.id === id);
     if (["hands", "feet"].includes(shot.framing)) continue; // only hands or legs in the frame: no person picture
+    if (isChild(c)) continue; // Flow refuses children's photos (see ingredients)
     if (c && !isAnimal(c) && FACE_FRAMINGS.includes(shot.framing) && (shot.cast ?? []).length === 1) ids.push(`${id}-face`);
     ids.push(id);
   }

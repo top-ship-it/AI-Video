@@ -52,9 +52,11 @@ for (const s of good.shots) ok(buildPrompt(s, good).length < 2000, `shot ${s.n} 
 
 // reference images: a face and a full-body picture from the front for every person
 const ing = ingredients(good);
-ok(ing.some((g) => g.id === "boy-face" && /facing the camera/.test(g.prompt)) && ing.some((g) => g.id === "boy" && /full-body/.test(g.prompt)), "face + full-body references from the front");
+ok(ing.some((g) => g.id === "father-face" && /facing the camera/.test(g.prompt)) && ing.some((g) => g.id === "father" && /full-body/.test(g.prompt)), "face + full-body references from the front");
 ok(JSON.stringify(shotIngredients(good.shots[1], good)) === JSON.stringify(["father-face", "father"]), "a medium shot attaches the face and the body");
-ok(JSON.stringify(shotIngredients({ ...good.shots[3], framing: "wide" }, good)) === JSON.stringify(["boy", "place", "material"]), "a wide shot attaches the body, the place and the real material photo");
+ok(!ingredients(good).some((g) => /^boy/.test(g.id)) && ingredients(good).some((g) => g.id === "father"), "no reference pictures of a child (Flow refuses them)");
+ok(!shotIngredients({ ...good.shots[3], framing: "wide" }, good).includes("boy"), "a child shot attaches no child picture");
+ok(JSON.stringify(shotIngredients({ ...good.shots[3], framing: "wide" }, good)) === JSON.stringify(["place", "material"]), "a wide child shot attaches the place and the real material photo");
 ok(!shotIngredients(good.shots[0], good).includes("material"), "no material photo on an open-balcony shot");
 
 // the real material (14 Dec 2026): every grill prompt describes our cables and track; wrong looks are refused
