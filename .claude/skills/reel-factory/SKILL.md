@@ -97,8 +97,9 @@ Look at `factory/templates/catalog.json` for every template's params and a worki
   `scripts/voice_check.mjs`) and stops the reel when it says a banned word or a warranty that is not 7 years. `flow-plan` writes Flow prompts per voice line; the owner makes the clips in Flow and
   uploads them; edit them like any clip reel, keep the recording's words exactly, drop any clip with a close-up face,
   broken hands, text, or a cage / net instead of thin cables, or a grill that is not our real material (owner, 14 Dec
-  2026: compare with `factory/house/material/material-board.jpg`; never brass fittings, golden cables, a handrail or
-  posts, thick chrome rope).
+  2026: compare with `factory/house/material/material-board.jpg` + `material-details.jpg`: clear-coated grey cables,
+  two slim dark-grey or white tracks, small silver T-clips; never brass fittings, golden cables, a handrail or posts,
+  thick chrome rope).
   (Or the dashboard's **Generate clips** runs `flow-auto <reel>`: Gemini Omni Flash makes `clips/NN-omni.mp4` with the
   owner's GEMINI_API_KEY, paid, capped at settings.flowAuto.maxDollarsPerReel. Mute the clips' own AI sound.)
   **Writing Flow shots (`write-flow-prompts`, reel status needs-flow-prompts): follow factory/FLOW.md.** Concept first,

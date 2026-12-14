@@ -176,14 +176,19 @@ running, playing → `full` / `wide`; holding or fitting something → `hands`.
 ## 4. Product truth: the REAL material (flow-check adds this; never contradict it)
 Owner, 14 Dec 2026: Flow clips showed a different material than the real one, which confuses viewers. The real grill,
 from the owner's photos and videos in **`factory/house/material/`** (`material-board.jpg` = the real look,
-`wrong-looks.jpg` = what Flow drew instead):
-- many identical thin (2.5 mm) vertical stainless-steel (SS 316) cables, **light silver-grey with a satin coating**
-  (the strand twist only faintly visible), evenly 2 inches apart in one even row;
-- **one slim dark-grey track** flush under the edge of the ceiling slab; at the bottom the cables go straight into
-  the top of the low balcony wall (parapet): no rail, no posts, no visible hardware;
-- from a few steps away it almost disappears: the view stays open.
+`material-details.jpg` = tracks, T-clips and the demo frame close up, `wrong-looks.jpg` = what Flow drew instead):
+- many identical thin (2.5 mm) vertical stainless-steel (SS 316) cables, **light grey under a clear coating** (the
+  twisted strands visible close up), evenly 2 inches apart in one even row;
+- **two slim angle tracks**, one flush under the edge of the ceiling slab and one on top of the low balcony wall
+  (parapet). They are **dark grey** (most installs, the default) or **white** (`"track": "white"` on the plan); close
+  up a track shows a row of bolt heads on black washers, one per cable, under a flat screwed-on cover strip
+  (`material-tracks.jpg`, `material-track-top.jpg`, `material-track-bottom.jpg`);
+- close up there may be **one** thin horizontal support cable joined to each vertical cable by a **small silver
+  T-clip**, and small crimped loops at the cable ends (`material-tclip.jpg`, `material-demo.jpg`);
+- no rail, no posts; from a few steps away it almost disappears: the view stays open.
 Never: a net, mesh, cage, horizontal wires, glass, a handrail or posts on the cables, brass / gold / round swivel
-fittings, a chunky open C-channel, golden or coloured cables, thick twisted chrome wire rope, ferrules or turnbuckles.
+fittings, a chunky open C-channel, golden or coloured cables, thick twisted chrome wire rope, big chrome deck-railing
+end fittings or turnbuckles, more than one horizontal cable.
 The prompt only describes the real look (positive words); flow-check refuses those wrong words in a grill shot's
 fields and in the place. Each grill shot also gets the real photo `material.jpg` as an ingredient when it has room
 (the robot takes it from `factory/house/material/`), and the clip check fails `grill` on any other material.
@@ -206,8 +211,9 @@ clip the shot it belongs to (go by what it shows), a verdict (`ok` · `partial` 
 (never the first or last 0.3 s of a take: AI takes warp as they start and settle), every check as true/false and the
 `problems`. The checks:
 - must, topic, cut, props, physics, text, child: as before;
-- **grill**: thin cables AND our real material: compare with `factory/house/material/material-board.jpg` (§4); brass
-  fittings, golden cables, a handrail, posts or thick chrome rope fail it;
+- **grill**: thin cables AND our real material: compare with `factory/house/material/material-board.jpg` and
+  `material-details.jpg` (§4); brass fittings, golden cables, a handrail, posts or thick chrome rope fail it (one
+  support cable with small silver T-clips is real and passes);
 - **face**: real people (skin texture, steady eyes and teeth, no warping or plastic skin), the same person as the
   references for the whole take, nobody looking into the lens, no talking lips;
 - **body**: whole and in proportion, no extra / merging limbs, joints bend right, feet planted (no sliding or

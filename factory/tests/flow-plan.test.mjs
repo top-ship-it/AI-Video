@@ -58,7 +58,11 @@ ok(JSON.stringify(shotIngredients({ ...good.shots[3], framing: "wide" }, good)) 
 ok(!shotIngredients(good.shots[0], good).includes("material"), "no material photo on an open-balcony shot");
 
 // the real material (14 Dec 2026): every grill prompt describes our cables and track; wrong looks are refused
-ok(/light silver-grey/.test(p4) && /slim dark-grey track/.test(p4) && /2 inches apart/.test(p4), "grill prompt describes the real material");
+ok(/clear coating/.test(p4) && /slim dark-grey track/.test(p4) && /matching slim track/.test(p4) && /2 inches apart/.test(p4), "grill prompt describes the real material (cables + top and bottom tracks)");
+ok(/white track/.test(buildPrompt(good.shots[3], { ...good, track: "white" })) && !/dark-grey/.test(buildPrompt(good.shots[3], { ...good, track: "white" })), "a white-track plan gets white tracks");
+ok(checkPlan({ ...good, track: "gold" }).errors.some((e) => /real tracks/.test(e)), "only dark-grey or white tracks");
+const tc = structuredClone(good); tc.shots[3].details = "small silver T-clips join a thin support cable";
+ok(!checkPlan(tc).errors.some((e) => /not our material/.test(e)), "the real T-clips are not refused");
 ok(!/brass|handrail|golden cable|ferrule/i.test(p4), "grill prompt names no wrong look (positive words only)");
 const pw = buildPrompt({ ...good.shots[3], framing: "wide" }, good);
 ok(/real grill in the reference photo/.test(pw), "material photo attached → the prompt ties the cables to it");

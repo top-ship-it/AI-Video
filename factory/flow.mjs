@@ -6,7 +6,7 @@
 
 /** What the product looks like, so Veo draws an invisible grill and not a cage or a net. Since 14 Dec 2026 it is
  *  written from the owner's real installation photos (factory/house/material, MATERIAL below). */
-export const GRILL = "an invisible grill: many thin light silver-grey stainless-steel cables, straight and vertical, evenly 2 inches apart across the balcony opening, from one slim dark-grey track under the edge of the ceiling down to the low balcony wall, almost invisible against the sky";
+export const GRILL = "an invisible grill: many thin light silver-grey stainless-steel cables, straight and vertical, evenly 2 inches apart across the balcony opening, from one slim dark-grey track under the edge of the ceiling down to a matching slim track on the low balcony wall, almost invisible against the sky";
 
 const STYLE = "Photorealistic, natural light, shallow depth of field. Setting: a modern apartment in Gujarat, India. No text, no captions, no logos, no watermark. No close-up faces: people only from behind, far away, or as hands.";
 
@@ -35,7 +35,7 @@ const THEMES = [
   ["tea", /(^|\s)ચા(\s|,|\.|$)|chai|\btea\b/i, `a cup of masala chai steaming on a balcony ledge with ${GRILL} behind it, soft morning light`, "macro slow push-in"],
   ["night", /રાત|પવન|night|breeze/i, `night city lights seen through ${GRILL} from inside a flat, sheer curtains moving in the breeze`, "slow push-in"],
   ["height", /માળ|ઊંચ|ટાવર|floor|high-rise|tower/i, "looking straight down from a very high apartment balcony, the street and cars tiny far below, a feeling of height", "slow tilt down"],
-  ["cable", /કેબલ|સ્ટીલ|મજબૂત|વજન|cable|steel|strong|kgf|વોરંટી|warranty/i, "extreme macro close-up of one thin light silver-grey coated stainless-steel cable with a smooth satin finish, the fine strand twist faintly visible under the coating, catching soft sunlight", "slow macro slide along the cable"],
+  ["cable", /કેબલ|સ્ટીલ|મજબૂત|વજન|cable|steel|strong|kgf|વોરંટી|warranty/i, "extreme macro close-up of one thin light-grey stainless-steel cable under a clear coating, the twisted strands clearly visible inside it, catching soft sunlight", "slow macro slide along the cable"],
   ["view", /વ્યૂ|શહેર|નજારો|view|skyline|city/i, `a wide open city skyline seen through ${GRILL} from a high balcony, no bars blocking the view`, "slow sideways dolly"],
   ["sunset", /સાંજ|sunset|evening/i, `golden-hour sunset over the city seen through ${GRILL}, warm light glinting on the cables`, "slow push-in"],
   ["safe", /સેફ્ટી|સુરક્ષ|શાંત|ચિંતા|નિશ્ચિંત|safe|peace/i, `a family seen from behind relaxing on a balcony with ${GRILL}, soft evening light, calm mood`, "slow pull-out"],
@@ -144,17 +144,20 @@ const PHYSICS = "The cables are fixed, taut and perfectly straight and never mov
 // 14 Dec 2026, owner: "there are different material showed in flow clips and we use different material in reality so
 // viewers could be confused". Flow drew a chunky open C-channel with round brass swivel fittings and golden cables, and
 // a deck railing (steel handrail, square posts, thick twisted chrome rope, chrome ferrules). The real grill, from the
-// owner's photos and videos (factory/house/material): many identical thin light silver-grey coated cables in one even
-// row, from ONE slim dark-grey track tight under the edge of the ceiling slab straight down into the top of the low
-// balcony wall, no rail, posts or visible hardware; from a few steps away it almost disappears. Written in positive
-// words only (naming brass or a handrail puts them into the video); checkPlan refuses those words instead.
+// owner's photos and videos (factory/house/material): many identical thin light-grey cables under a clear coating
+// (the twist visible close up) in one even row, between two slim angle tracks, one tight under the edge of the ceiling
+// slab and one on top of the low balcony wall. The tracks are dark grey (most installs) or white, with a row of bolt
+// heads on black washers (one per cable) under a flat cover strip. Close up there may be ONE thin horizontal support
+// cable joined to each vertical cable by a small silver T-clip, and small crimped loops at the cable ends; no rail,
+// posts or big fittings. From a few steps away it almost disappears. Written in positive words only (naming brass or
+// a handrail puts them into the video); checkPlan refuses those words instead. plan.track "white" switches the colour.
 /** The real Top Grills material: the words every grill prompt uses. */
-export const MATERIAL = "many identical straight vertical stainless-steel cables, light silver-grey with a satin finish, each equally thin like a pencil lead, evenly 2 inches apart in one row, from one slim dark-grey track flush under the ceiling edge straight down into the top of the low balcony wall; the cables are the whole grill, their ends vanishing cleanly into the track and wall, open air between them, almost invisible against the sky";
+export const MATERIAL = "many identical straight vertical stainless-steel cables, light grey under a clear coating, each equally thin like a pencil lead, evenly 2 inches apart in one row, from one slim dark-grey track flush under the ceiling edge straight down to a matching slim track on top of the low balcony wall; the cables are the whole grill, their ends vanishing cleanly into the tracks, open air between them, almost invisible against the sky";
 const INVISIBLE = `The invisible grill: ${MATERIAL}`;
 /** Said only when the real material photo (factory/house/material/material.jpg) is attached to the shot. */
 export const MATERIAL_REF = "The cables and their ceiling track look exactly like the real grill in the reference photo";
 /** Words that draw the wrong material (the 12 Dec 2026 clips): refused in a grill shot's text. */
-export const WRONG_MATERIAL = /\b(hand ?rails?|top ?rails?|(steel|metal|railing|square|round) (posts?|pillars?|frames?)|brass|copper|bronze|gold(en)? (cables?|wires?|fittings?|tracks?|parts?)|(tan|beige|black|white|chrome|shiny) (cables?|wires?|ropes?)|ferrules?|turnbuckles?|swage\w*|eye ?bolts?|swivels?|c-?channel|thick (cables?|wires?|ropes?)|twisted (wire )?ropes?|wire ropes?|deck railing|cable railing|aluminium|aluminum)\b/i;
+export const WRONG_MATERIAL = /\b(hand ?rails?|top ?rails?|(steel|metal|railing|square|round) (posts?|pillars?|frames?)|brass|copper|bronze|gold(en)? (cables?|wires?|fittings?|tracks?|parts?)|(tan|beige|black|white|chrome|shiny) (cables?|wires?|ropes?)|(chrome|big|large) ferrules?|turnbuckles?|swage\w*|eye ?bolts?|swivels?|c-?channel|thick (cables?|wires?|ropes?)|twisted (wire )?ropes?|wire ropes?|deck railing|cable railing|aluminium|aluminum)\b/i;
 /** Locks for things Flow changes on its own: added only when the shot shows them. */
 const CURTAIN = "The curtain only sways gently on the room side, keeping its folds";
 const WALK = "Each step lands flat and firm, with the body's weight moving naturally from foot to foot";
@@ -233,7 +236,9 @@ export function buildPrompt(shot, plan) {
     RULES,
     people.length ? PEOPLE_RULES : "",
   ];
-  return parts.filter(Boolean).join(" ");
+  const out = parts.filter(Boolean).join(" ");
+  // the tracks come in dark grey (default) and white (owner's photos, 14 Dec 2026): plan "track": "white"
+  return plan.track === "white" ? out.replace(/dark-grey track/g, "white track") : out;
 }
 
 const BEATS = ["hook", "worry", "turn", "fix", "proof", "cta"];
@@ -282,6 +287,7 @@ export function checkPlan(plan, banned = []) {
   if (!plan.concept || String(plan.concept).split(/\s+/).length < 12) errors.push("concept: write the story in 1–2 full sentences (who, where, what goes wrong, what changes)");
   if (!plan.place || String(plan.place).length < 40) errors.push("place: describe the one setting concretely (floor, balcony, railing, what is below, view, time of day)");
   if (!cast.length) warnings.push("cast: no people (fine for product-only reels, but a story needs its family)");
+  if (plan.track != null && !["dark-grey", "white"].includes(plan.track)) errors.push(`track: "${plan.track}" — the real tracks are "dark-grey" (default) or "white"`);
   if (WRONG_MATERIAL.test(plan.place ?? "") && shots.some((s) => s.grill === "invisible")) errors.push(`place: "${String(plan.place).match(WRONG_MATERIAL)[0]}" draws a different grill into every invisible-grill shot. Describe a plain low balcony wall (parapet); the grill's look comes from the prompt and the real material photo`);
   for (const c of cast) if (!c.id || !c.look || c.look.split(/\s+/).length < 8) errors.push(`cast ${c.id ?? "?"}: the look needs age, hair, clothes and colours (8+ words)`);
   // faces are shown now: the same face in every clip needs a fixed, concrete face description (Veo guide)

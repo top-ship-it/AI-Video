@@ -1117,7 +1117,7 @@ const FINAL_REVIEW = {
   mainCharacter: "the main character (moustache, short wavy hair, dark checked shirt) leads the reel: the opener, most hero moments and any name / freeze moment are him",
   presenter: "the red-kurta / maroon printed-kurta presenter is in NO frame, not even for a moment or in a grid / bubble",
   facesClear: "no card, callout, label, caption or logo covers any part of a person's face at any moment (owner, 12 Dec 2026); the machine's face check is in the errors above",
-  realMaterial: "every grill, cable and track on screen looks like OUR real material (factory/house/material/material-board.jpg): thin light silver-grey cables from one slim dark-grey track under the ceiling into the low wall; no brass / gold fittings, handrail or posts, thick chrome rope or golden cables (owner, 14 Dec 2026)",
+  realMaterial: "every grill, cable and track on screen looks like OUR real material (factory/house/material/material-board.jpg + material-details.jpg): thin light-grey clear-coated cables between two slim dark-grey or white tracks, at most one support cable with small silver T-clips; no brass / gold fittings, handrail or posts, thick chrome rope or golden cables (owner, 14 Dec 2026)",
   wordsClear: "every word behind or in front of a person is fully readable: no letter is cut or covered by a head, hair, arm or body, also while the word enters and leaves (a word falling down through the person is a mistake)",
   spelling: "every on-screen word is spelled right, makes sense where it appears and is not used in the other recent reels",
   textSafe: "no text is cut off at the frame edge or overlaps other text, and nothing important sits in Instagram's top ~180 px, bottom ~280 px or right ~120 px",
@@ -1131,7 +1131,7 @@ const FINAL_REVIEW = {
 const OWNER_RULES = [
   "BTS / clip reels star the main character (settings.mainCharacter, factory/house/main-character.png).",
   "Never the red-kurta or maroon printed-kurta presenter in any frame.",
-  "The grill is always our real material (factory/house/material): thin light silver-grey cables, one slim dark-grey track under the ceiling, no brass fittings, handrail, posts or thick chrome rope.",
+  "The grill is always our real material (factory/house/material): thin light-grey clear-coated cables between two slim dark-grey or white tracks, small silver T-clips on one support cable; no brass fittings, handrail, posts or thick chrome rope.",
   "Nothing covers a person's face: no card, label, caption, callout or logo on any face (the stepper card is retired).",
   "Words behind the person: every letter readable; if the person would cover any letter the word goes in front (no 'ACT ON', 'SFT').",
   "Fresh words in every reel: never the same on-screen words as the reels of the last 3 weeks.",
@@ -1374,7 +1374,7 @@ const QC_CHECKS = {
   physics: "nothing passes between / through the cables; the cables do not bend, vanish or move",
   // 14 Dec 2026, owner: Flow showed a different material than the real one (brass swivel fittings on a chunky channel,
   // golden cables, a deck railing with a handrail and posts); compare with factory/house/material/material-board.jpg
-  grill: "the grill is OUR real material (factory/house/material/material-board.jpg): many thin light silver-grey cables, evenly 2 inches apart, from one slim dark-grey track under the ceiling straight into the low wall. Fails on a net, mesh, cage, horizontal wires, glass, a handrail or posts on the cables, brass / gold / round swivel fittings, a chunky open channel, thick twisted chrome rope, ferrules or golden / coloured cables (factory/house/material/wrong-looks.jpg)",
+  grill: "the grill is OUR real material (factory/house/material/material-board.jpg + material-details.jpg): many thin light-grey cables under a clear coating, evenly 2 inches apart, between two slim tracks (dark grey or white; top under the ceiling, bottom on the low wall). Close up, ONE thin horizontal support cable with small silver T-clips and small crimped end loops are real. Fails on a net, mesh, cage, several horizontal wires, glass, a handrail or posts on the cables, brass / gold / round swivel fittings, a chunky open C-channel, thick twisted chrome rope, big chrome deck-railing end fittings or golden / coloured cables (factory/house/material/wrong-looks.jpg)",
   hands: "hands and fingers look real: 5 fingers, natural grip, nothing passes through a hand, no melting",
   text: "no garbled text, logos or watermarks",
   child: "no child in danger (leaning, climbing, at the edge)",
@@ -1475,7 +1475,8 @@ ${fence}
 ${scanMd}
 - shot: the flow.json shot it was made for (file numbers may not match shot numbers: go by what it shows).
 - use: only the seconds where every check passes, never the first or last 0.3 s of a take; the edit can use nothing else.
-- Real material: open factory/house/material/material-board.jpg (our real cables and track) and wrong-looks.jpg (what
+- Real material: open factory/house/material/material-board.jpg + material-details.jpg (our real cables, tracks and
+  T-clips) and wrong-looks.jpg (what
   Flow drew instead on 12 Dec 2026) first; a clip whose grill does not look like the real one fails \`grill\`.
 - Real shoot test: would a viewer believe a phone filmed this? Faces, bodies, hands, feet and their motion are checked
   as strictly as the grill: an extra finger, a sliding foot, a face that changes, a too-smooth "AI" glide all fail.
