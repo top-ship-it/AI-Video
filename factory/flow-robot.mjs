@@ -192,8 +192,17 @@ export function needsOwner(url, text) {
 
 class OwnerNeeded extends Error {}
 
+/** Leave the agent settings sub-pages. A "Back" button can show while its panel still slides and not take a click
+ *  (14 Dec 2026: the robot waited 30 s and stopped): a short click, else Escape. */
+async function backOut(page) {
+  for (let i = 0; i < 3 && await page.getByRole("button", { name: "Back" }).first().isVisible().catch(() => false); i++) {
+    await page.getByRole("button", { name: "Back" }).first().click({ timeout: 5000 }).catch(() => page.keyboard.press("Escape").catch(() => {}));
+    await sleep(600);
+  }
+}
+
 async function setDefaults(page, takes, model) {
-  for (let i = 0; i < 3 && await page.getByRole("button", { name: "Back" }).isVisible().catch(() => false); i++) { await page.getByRole("button", { name: "Back" }).click(); await sleep(500); }
+  await backOut(page);
   // a new Flow account starts with the agent panel closed (TriKnot, 11 Dec 2026): open it with the "Flow Agent" button
   if (!(await page.getByRole("button", { name: "Agent settings" }).isVisible().catch(() => false))) {
     await page.getByRole("button", { name: "Flow Agent", exact: true }).click().catch(() => {});
@@ -211,7 +220,7 @@ async function setDefaults(page, takes, model) {
     }
     if (!ok) throw new Error(`could not set Flow's video default "${n}"`);
   }
-  for (let i = 0; i < 3 && await page.getByRole("button", { name: "Back" }).isVisible().catch(() => false); i++) { await page.getByRole("button", { name: "Back" }).click(); await sleep(500); }
+  await backOut(page);
 }
 
 const closeMenus = async (page) => { for (let i = 0; i < 3; i++) { await page.keyboard.press("Escape"); await sleep(250); } };
