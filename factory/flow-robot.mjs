@@ -276,8 +276,11 @@ async function attachIngredient(page, file) {
   const fc = page.waitForEvent("filechooser", { timeout: 15000 });
   await page.getByRole("button", { name: "Upload media" }).click();
   await (await fc).setFiles(file);
-  const opt = page.getByRole("listbox", { name: "Asset list" }).getByRole("option", { name: new RegExp(`^image ${path.basename(file).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) });
-  await opt.first().waitFor({ timeout: 90000 }); // "Uploading x.png" becomes "image x.png" when it is in
+  // the uploaded picture's option: "Uploading x.png Image" while it goes up, then "x.png Image" (an "image" icon word
+  // may come first for a moment: "image x.png Image"). Found live on 14 Dec 2026, the first reel with ingredients.
+  const esc = path.basename(file).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const opt = page.getByRole("listbox", { name: "Asset list" }).getByRole("option", { name: new RegExp(`^(image\\s+)?${esc}\\b`, "i") });
+  await opt.first().waitFor({ timeout: 90000 });
   await opt.first().click(); await sleep(600);
   await page.getByRole("button", { name: "Add to prompt" }).click(); await sleep(1000);
 }
