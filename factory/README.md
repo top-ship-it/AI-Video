@@ -359,4 +359,6 @@ Dashboard → **AI engine** (was "Claude engine"): pick which AI makes the reels
   website / spoken closing line, product facts, missing facts, rules, banned words on voice and screen, Gujarat allowed,
   reel length, language and tone, lists, ticker, last-screen contact, post.md). Uses a copy of the facts and a hidden
   test reel; never changes real files. --render also renders stills + exports (a few minutes).
+- `bun factory/tests/dashboard-ui.test.ts`: the dashboard's phone pass (slim reel lists for the badges and Reels page,
+  the phone bottom bar and menu, 44 px taps, 16 px inputs, palette, relative links). Starts no server.
 - 2026-11-27: ElevenLabs upgraded to Creator: voice mode switched to automatic (API, Raju, ~900 credits per reel). Nightly reels now go to "Ready for review" without a manual voice step.
