@@ -36,6 +36,12 @@ export function claimProblems(text, { banned = [], warrantyYears = 7 } = {}) {
   return [...new Set(out)];
 }
 
+/** Did speech-to-text hear the brand name? ("Top Grills" in any script; 14 Dec 2026: an AI voice said it so softly
+ *  that it was heard as "Top Grace … Invisible Rail".) */
+export function brandHeard(text) {
+  return /top\s*-?\s*grill|ટોપ\s*ગ્ર[ીિ]લ|टॉप\s*ग्रिल|टॉप\s*ग्रील/i.test(String(text ?? ""));
+}
+
 /** Transcribe a voice file (cached in <dir>/voice-transcript.json). Returns { text, words, cached }. */
 export async function transcribe(file, { language = "gujarati", cache = path.join(path.dirname(file), "voice-transcript.json") } = {}) {
   const st = fs.statSync(file), key = `${path.basename(file)}:${st.size}:${Math.round(st.mtimeMs)}`;

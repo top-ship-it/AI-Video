@@ -24,6 +24,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+import { isSceneHook, PROOF_BY_S } from "./hooks.mjs";
 const HOOK_S = 3;            // viewers decide to stay or scroll in the first ~3 s
 const LONG_SCENE_S = 7;      // a scene that holds longer than this drags
 const VOICE_GAP_S = 1.5;     // a pause longer than this in the middle loses people
@@ -58,7 +59,13 @@ function laterNumber(W, hookEnd) {
   return w ? { text: String(w.text).replace(/\*/g, ""), t: w.start } : null;
 }
 // Gujarati / Hindi number words only as whole words ("વિચારો" holds "ચાર" but is not a number)
-const NUMBER = /[0-9૦-૯०-९]|\b(ek|do|teen|chaar|char|paanch|panch|chhe|saat|aath|nau|das|bees|tees|chaalis|pachaas|sau|hazaar|hazar|lakh|crore|point|percent|guna|one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand)\b|(?<![\p{L}\p{M}])(એક|બે|ત્રણ|ચાર|પાંચ|છ|સાત|આઠ|નવ|દસ|વીસ|ત્રીસ|ચાલીસ|પચાસ|સો|હજાર|લાખ|કરોડ|ટકા|ચારસો|ત્રણસો|પાંચસો|एक|दो|तीन|चार|पांच|सौ|हजार|लाख)(?![\p{L}\p{M}])/iu;
+const NUMBER = /[0-9૦-૯०-९]|\b(ek|do|teen|chaar|char|paanch|panch|chhe|saat|aath|nau|das|bees|tees|chaalis|pachaas|sau|hazaar|hazar|lakh|crore|point|percent|guna|dhai|dedh|one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand)\b|(?<![\p{L}\p{M}])(એક|બે|ત્રણ|ચાર|પાંચ|છ|સાત|આઠ|નવ|દસ|વીસ|ત્રીસ|ચાલીસ|પચાસ|સો|હજાર|લાખ|કરોડ|ટકા|ચારસો|ત્રણસો|પાંચસો|અઢી|દોઢ|સવા|एक|दो|तीन|चार|पांच|सौ|हजार|लाख)(?![\p{L}\p{M}])/iu;
+
+/** The reel's hook type when it is a scene hook (bet, quiz, dialogue, child-line), else null. */
+function hookOf(dir, meta = {}) {
+  const h = readJson(path.join(dir, "recipe.json"), {}).hook ?? meta.recipe?.hook;
+  return isSceneHook(h) ? h : null;
+}
 
 /** Voice lines of script.md (raw: [tags] removed, *stars* kept). */
 export function voiceLines(scriptMd) {
@@ -68,16 +75,22 @@ export function voiceLines(scriptMd) {
 }
 
 /** Before the voice and render: what the words alone already tell about the hook and the close. → [warning] */
-export function scriptHints(scriptMd, { wps = 2.2 } = {}) {
+export function scriptHints(scriptMd, { wps = 2.2, hook: hookType } = {}) {
   const lines = voiceLines(scriptMd), out = [];
   if (!lines.length) return out;
   const plain = (s) => s.replace(/\*/g, "").trim();
   const words = lines.join(" ").split(" ").filter(Boolean);
   const hookWords = words.slice(0, Math.max(5, Math.round(HOOK_S * wps)));
+  const scene = hookType;
   const hook = plain(hookWords.join(" "));
   const specific = (l) => NUMBER.test(plain(l)) || l.includes("*"); // "Kya aapki balcony *chaar sau tees* kgf …?" is fine
   if (GENERIC_OPENER.test(plain(lines[0])) && !specific(lines[0]))
     out.push(`hook: the first line opens with a generic opener ("${plain(lines[0]).slice(0, 50)}"): open with the payoff instead, a number, price or result (e.g. "Do point paanch mm steel, hazaar meter rolls")`);
+  else if (isSceneHook(scene)) {
+    // a scene hook (bet, quiz, dialogue, child's line) may open without a number: its proof comes by PROOF_BY_S
+    if (!NUMBER.test(plain(words.slice(0, Math.round(PROOF_BY_S * wps)).join(" "))))
+      out.push(`hook: a ${scene} hook may open without a number, but a confirmed number must be said in the first ~${PROOF_BY_S} s (about ${Math.round(PROOF_BY_S * wps)} words): none is`);
+  }
   else if (!NUMBER.test(hook) && !hookWords.some((w) => w.includes("*")))
     out.push(`hook: the first ~${HOOK_S} s ("${hook.slice(0, 60)}") have no number and no *key word*: say the payoff in the first sentence`);
   const last = plain(lines.at(-1));
@@ -178,6 +191,7 @@ export function scoreReel(dir, opts = {}) {
   // the owner's own recording is never changed: what only a new voice could fix is listed apart (the self-check
   // can't fix it, the owner sees it)
   const ownerRec = !!readJson(path.join(dir, "recipe.json"), {}).voiceover?.audio, voiceOnly = new Set();
+  const sceneHook = hookOf(dir, meta);
   const vo = (why) => { if (ownerRec) voiceOnly.add(why); return why; };
   const scenes = (meta.scenes ?? []).filter((s) => Number.isFinite(s.start) && Number.isFinite(s.end));
   const hookEnd = Math.min(HOOK_S, D / 3);
@@ -200,10 +214,15 @@ export function scoreReel(dir, opts = {}) {
       const hookTxt = W.filter((w) => w.start < hookEnd).map((w) => plain(w.text)).join(" ");
       const first = lines[0] ? plain(lines[0]) : hookTxt;
       if (GENERIC_OPENER.test(first) && !NUMBER.test(first) && !(lines[0] ?? "").includes("*")) { s -= 1.5; why.push(vo(`the first line is a generic opener ("${first.slice(0, 50)}")`)); act.push("open with the payoff: a number, price or result"); }
+      else if (sceneHook) {
+        // a scene hook (bet, quiz, dialogue, child's line) opens on people, not a number: the proof must come by PROOF_BY_S
+        const proof = shownProof || NUMBER.test(hookTxt) || (laterNumber(W, hookEnd)?.t ?? Infinity) <= PROOF_BY_S;
+        if (!proof) { s -= 1; why.push(`a ${sceneHook} hook with no proof by ${PROOF_BY_S} s`); act.push(`say a confirmed number (or show it on screen) within the first ${PROOF_BY_S} s`); }
+      }
       else if (!shownProof && !NUMBER.test(hookTxt) && !(lines[0] ?? "").includes("*")) { s -= 0.5; why.push(`no number or key word in the first ${fmt(hookEnd)} ("${hookTxt.slice(0, 50)}")`); act.push("put a concrete number or result in the first sentence"); }
       // Creedom: an opening question without proof is a 4 ("highlights the dilemma"); its better hooks lead with the
       // reel's biggest proof ("These thin wires can actually hold 430 kg")
-      if (!shownProof && !NUMBER.test(hookTxt)) {
+      if (!sceneHook && !shownProof && !NUMBER.test(hookTxt)) {
         const later = laterNumber(W, hookEnd);
         if (/[?？]/.test(first) || later) { s -= 1; why.push(`${/[?？]/.test(first) ? "the hook is a question with no proof in it" : "no number in the hook"}${later ? `; the first proof ("${later.text}") only comes at ${fmt(later.t)}` : ""}`); act.push(later ? `open with the proof: say "${later.text}" (the reel's strongest number) in the first 3 s${edit ? ", or show it as the hook text on the first shot" : ""}` : "open with a proof (a number, a test, a result) instead of a question"); }
       }
@@ -336,6 +355,7 @@ export function predictReel(dir, { scenes = [], spec = {}, duration } = {}) {
   const W = words(dir) ?? [];
   const script = fs.existsSync(path.join(dir, "script.md")) ? fs.readFileSync(path.join(dir, "script.md"), "utf8") : "";
   const lines = voiceLines(script), plain = (s) => String(s).replace(/\*/g, "").trim();
+  const sceneHook = hookOf(dir, readJson(path.join(dir, "meta.json"), {}));
   const D = duration || (W.length ? W.at(-1).end + 1.2 : 0);
   // no word timings and no length yet: nothing to predict (an empty plan must not fail the gate with made-up issues)
   if (!(D > 0)) return { overall: 5, label: "Not scored yet", sections: [], issues: [], note: "no timings yet" };
@@ -365,12 +385,17 @@ export function predictReel(dir, { scenes = [], spec = {}, duration } = {}) {
   const first = lines[0] ? plain(lines[0]) : "";
   if (first && GENERIC_OPENER.test(first) && !NUMBER.test(first) && !lines[0].includes("*"))
     issue("Hook", `the first line is a generic opener ("${first.slice(0, 50)}")`, "rewrite line 1 as the payoff: a number, price or result with a *key word*", true);
+  else if (sceneHook) {
+    const hookTxt = W.filter((w) => w.start < hookEnd).map((w) => plain(w.text)).join(" ");
+    if (W.length && !NUMBER.test(hookTxt) && !((laterNumber(W, hookEnd)?.t ?? Infinity) <= PROOF_BY_S))
+      issue("Hook", `a ${sceneHook} hook with no proof by ${PROOF_BY_S} s`, `say a confirmed number within the first ${PROOF_BY_S} s (a bet / quiz may open without one, not go on without one)`, true);
+  }
   else {
     const hookTxt = W.filter((w) => w.start < hookEnd).map((w) => plain(w.text)).join(" ");
     if (W.length && !NUMBER.test(hookTxt) && !(lines[0] ?? "").includes("*"))
       issue("Hook", `no number or *key word* in the first ${hookEnd.toFixed(0)} s ("${hookTxt.slice(0, 50)}")`, "move the number / result into the first sentence and star its key word", true);
   }
-  { const hookTxt = W.filter((w) => w.start < hookEnd).map((w) => plain(w.text)).join(" "), later = laterNumber(W, hookEnd);
+  if (!sceneHook) { const hookTxt = W.filter((w) => w.start < hookEnd).map((w) => plain(w.text)).join(" "), later = laterNumber(W, hookEnd);
     if (W.length && !NUMBER.test(hookTxt) && (/[?？]/.test(first) || later))
       issue("Hook", `${/[?？]/.test(first) ? "the hook is a question with no proof in it" : "no number in the hook"}${later ? `; the first proof ("${later.text}") comes at ${fmt(later.t)}` : ""}`,
         later ? `rewrite line 1 to open with the proof ("${later.text}"): the reel's biggest number or test goes first` : "rewrite line 1 to open with a proof (number, test, result) instead of a question", true); }

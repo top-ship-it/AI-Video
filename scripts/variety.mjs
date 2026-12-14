@@ -134,7 +134,9 @@ export function stylePacks() {
   const ready = (x) => { try { return JSON.parse(fs.readFileSync(path.join(d, x, "meta.json"), "utf8")).status === "ready"; } catch { return false; } }; // a pack without meta.json is not ready
   return fs.existsSync(d) ? fs.readdirSync(d).filter((x) => fs.existsSync(path.join(d, x, "style.json")) && ready(x)) : [];
 }
-const HOOK_FOR_TOPIC = { question: "hook", number: "stats", myth: "myth", "stop-scroll": "statement", story: "statement", list: "checklist" };
+// the first scene for each hook type; the scene hooks (factory/hooks.mjs): a bet / quiz opens on two choices (compare),
+// a dialogue / child's line on the spoken line in big type (statement)
+export const HOOK_FOR_TOPIC = { question: "hook", number: "stats", myth: "myth", "stop-scroll": "statement", story: "statement", list: "checklist", bet: "compare", quiz: "compare", dialogue: "statement", "child-line": "statement" };
 
 const readJ = (f, d) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return d; } };
 function recentSpecs() {

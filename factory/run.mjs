@@ -19,7 +19,7 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
-import { CAPTIONS, FONT_PAIRS, LOOKS, TRANSITIONS, musicFor, musicUse, musicFamily, recentMusicFamilies, MUSIC_FAMILIES, inSeason, topicGroup, recentGroups, nextGroupRule } from "../scripts/variety.mjs";
+import { CAPTIONS, FONT_PAIRS, LOOKS, TRANSITIONS, HOOK_FOR_TOPIC, musicFor, musicUse, musicFamily, recentMusicFamilies, MUSIC_FAMILIES, inSeason, topicGroup, recentGroups, nextGroupRule } from "../scripts/variety.mjs";
 import { flowShots, voiceLines, buildPrompt, checkPlan, conceptMarkdown, regenPrompt, shotIngredients } from "./flow.mjs";
 import { makeClip, omniCost, OMNI_DEFAULTS } from "./omni.mjs";
 import { notify } from "./notify.mjs";
@@ -28,7 +28,8 @@ import { scanInbox, inboxDir, missingShots } from "./flow-inbox.mjs";
 import * as CLIP from "../scripts/clip_spec.mjs";
 import { soundProfile } from "../scripts/audio_profile.mjs";
 import { logUsage } from "../scripts/usage_log.mjs";
-import { checkVoice, claimProblems } from "../scripts/voice_check.mjs";
+import { checkVoice, claimProblems, brandHeard } from "../scripts/voice_check.mjs";
+import { HOOK_TYPES, isSceneHook, hookBriefBlock, speakers } from "./hooks.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 process.chdir(ROOT);
@@ -342,22 +343,27 @@ function validate(id) {
   // retention: a generic opener loses viewers in the first 3 s, a close without a question gets no comments
   // (what Creedom flagged on our posted reels; factory/scorecard.mjs). Not for the owner's own recording.
   // With settings scorecard.enforce (default) they are errors: fixing words now costs nothing, after the voice it costs credits.
-  if (!ownerVoice(id)) (scoreCfg().enforce ? errors : warnings).push(...scriptHints(sp.raw, { wps: B.wps }));
+  if (!ownerVoice(id)) (scoreCfg().enforce ? errors : warnings).push(...scriptHints(sp.raw, { wps: B.wps, hook: reelHook(id) }));
   // ---- delivery: emotion tags, questions, pauses (eleven_v3 / v4 perform the [tags]; without them it reads flat)
   // (not for a real recording: tags only steer an AI voice, and a recording is used exactly as it is)
   if (!ownerVoice(id) && /^eleven_v[34]/.test(voiceModel(id)) && sp.voice) {
     const vLines = sp.voice.split(/\r?\n/).filter((l) => l.trim() && !l.startsWith("#"));
     const tags = [...sp.voice.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1].trim().toLowerCase());
-    const emo = tags.filter((t) => !/pause|breath|inhale|exhale/.test(t));
+    const emo = tags.filter((t) => !/pause|breath|inhale|exhale|^voice\b/.test(t));
+    // two voices (scene hooks): every extra speaker needs spec.json "voice2"; at most two people talk
+    const who = [...new Set(speakers(vLines).map((x) => x.speaker))];
+    if (who.length > 2) errors.push(`${who.length} speakers in the voice (${who.join(", ")}): at most two people talk ([voice A] and one [voice B] / [voice child])`);
+    else if (who.length === 2 && !readJson(path.join(reelDir(id), "spec.json"), {}).voice2) errors.push(`the voice has a second speaker ([voice ${who.find((x) => x !== "a")}]) but spec.json has no "voice2": pick a library voice that fits that person`);
     if (emo.length < 4) errors.push(`only ${emo.length} emotion tag(s) in the voice: a real person changes feeling as they talk. Use 5–9 tags like [curious] [surprised] [serious] [confident] [excited] [warmly] [chuckles] [sighs], at each change of feeling`);
     else if (new Set(emo).size < 3) errors.push(`the voice uses only ${new Set(emo).size} different emotion tag(s) (${[...new Set(emo)].join(", ")}): use at least 3 different feelings (hook → tension → proof → warm close)`);
     let run = 1;
     for (let i = 1; i < vLines.length; i++) {
-      const a = vLines[i - 1].match(/^\s*\[([^\]]+)\]/)?.[1], b = vLines[i].match(/^\s*\[([^\]]+)\]/)?.[1];
+      const feel = (l) => l.replace(/^\s*\[voice\s+[^\]]*\]\s*/i, "").match(/^\s*\[([^\]]+)\]/)?.[1]; // the speaker tag is not a feeling
+      const a = feel(vLines[i - 1]), b = feel(vLines[i]);
       run = a && b && a.toLowerCase() === b.toLowerCase() ? run + 1 : 1;
       if (run >= 3) { warnings.push(`three lines in a row start with [${b}]: a person doesn't hold one feeling that long`); break; }
     }
-    if (tags.length > vLines.length + 2) warnings.push(`${tags.length} tags for ${vLines.length} lines: too many tags make the read jumpy, keep about one per change of feeling`);
+    if (emo.length > vLines.length + 2) warnings.push(`${emo.length} tags for ${vLines.length} lines: too many tags make the read jumpy, keep about one per change of feeling`);
     if (!/\?/.test(sp.voice)) warnings.push("no question in the voice: one real question (to the viewer) makes it sound like talking, not reading");
     if (!/\.\.\.|…|\[(short |long )?pause\]/.test(sp.voice)) warnings.push('no pause in the voice: add "..." or [short pause] before the key reveal');
     const lens = vLines.map((l) => l.replace(/\[[^\]]*\]|\*/g, "").trim().split(/\s+/).length);
@@ -713,7 +719,7 @@ const STAGE_FN = {
       setMeta(id, { status: "needs-voice", stage: "voice" }, `not enough ElevenLabs credits (${el.left} left, need ~${chars})`);
       return { stop: "needs-voice", note: `only ${el.left} credits left` };
     }
-    const r = await run(id, "node", ["scripts/voice.mjs", path.join("factory", "reels", id, "script.md"), `--voice=${vc.id}`, ...(keyEnv ? [`--key-env=${keyEnv}`] : []), ...((vc.model ?? s.voice.model) ? [`--model=${vc.model ?? s.voice.model}`] : []), `--stability=${s.voice.stability ?? "natural"}`]);
+    const r = await run(id, "node", ["scripts/voice.mjs", path.join("factory", "reels", id, "script.md"), `--voice=${vc.id}`, ...(keyEnv ? [`--key-env=${keyEnv}`] : []), ...((vc.model ?? s.voice.model) ? [`--model=${vc.model ?? s.voice.model}`] : []), `--stability=${s.voice.stability ?? "natural"}`, ...(readJson(path.join(dir, "spec.json"), {}).voice2 ? [`--voice2=${readJson(path.join(dir, "spec.json"), {}).voice2}`] : [])]);
     if (r.code !== 0) throw new Error(`ElevenLabs voice failed: ${r.out.trim().split("\n").pop()}`);
     setMeta(id, { voice: { id: vc.id, name: vc.name, textHash } });
     return { note: `${chars} characters, voice ${vc.name}` };
@@ -2197,6 +2203,9 @@ function chooseVoice(seed, lang) {
   return best[[...seed].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7) % best.length];
 }
 /** The voice a reel is spoken in: spec.voice (Claude's pick, must be in the library), else the recipe's, else the default. */
+/** The reel's hook type (recipe.json, else meta.recipe). */
+function reelHook(id) { return readJson(path.join(reelDir(id), "recipe.json"), {}).hook ?? readJson(path.join(reelDir(id), "meta.json"), {}).recipe?.hook; }
+
 function reelVoice(id) {
   const lib = voiceLibrary(), spec = readJson(path.join(reelDir(id), "spec.json"), {}), meta = readJson(path.join(reelDir(id), "meta.json"), {});
   const want = spec.voice ?? meta.recipe?.voice?.id ?? readJson(path.join(reelDir(id), "recipe.json"), {}).voice?.id;
@@ -2209,7 +2218,10 @@ async function voiceCheckStep(id, vo) {
   let r;
   try { r = await checkVoice(vo, { language: reelLang(id), banned: brand().banned, warrantyYears: brandFacts().product?.warrantyYears ?? 7 }); }
   catch (e) { log(id, `warning: voice check could not run: ${e.message}`); return {}; }
-  setMeta(id, { voiceCheck: { ok: r.ok, problems: r.problems, at: now() } });
+  // the brand name must be heard (14 Dec 2026: Astra's AI voice said it so softly that speech-to-text heard "Top Grace")
+  const heard = brandHeard(r.text ?? "");
+  if (!heard) log(id, `warning: speech-to-text did not hear the brand name in the voice ("${String(r.text ?? "").slice(0, 80)}…"): a viewer may not either; say "Top Grills" clearly once`);
+  setMeta(id, { voiceCheck: { ok: r.ok, problems: r.problems, brandHeard: heard, at: now() } });
   if (r.ok) { log(id, `voice check: the voice says nothing wrong${r.cached ? " (cached)" : ""}`); return {}; }
   const fix = ownerVoice(id) ? `run: node factory/run.mjs revoice ${id} (the corrected script is voiced by a library voice)` : "fix the claims in script.md ## Voice (the voice is made again)";
   const note = `the voice ${r.problems.join("; ")}: ${fix}`;
@@ -2258,6 +2270,14 @@ function cmdNew() {
   if (sug.status !== 0) throw new Error(sug.stderr.trim() || "suggest failed");
   const recipe = JSON.parse(sug.stdout);
   if (wantTopic) Object.assign(recipe, { topic: wantTopic.id, topicTitle: wantTopic.title, angle: wantTopic.angle, category: wantTopic.category, hook: wantTopic.hook });
+  // --hook bet | quiz | dialogue | child-line (or a narrator hook): this reel's hook type, whatever the topic says
+  const wantHook = opt("hook");
+  if (wantHook) {
+    if (!HOOK_TYPES.includes(wantHook)) throw new Error(`--hook must be one of: ${HOOK_TYPES.join(" | ")}`);
+    recipe.hook = wantHook;
+    const opener = HOOK_FOR_TOPIC[wantHook]; // the hook's own first scene
+    if (opener && Array.isArray(recipe.scenes) && recipe.scenes[0] !== opener) { const at = recipe.scenes.indexOf(opener); if (at > 0) recipe.scenes.splice(at, 1); recipe.scenes[0] = opener; }
+  }
   const style = opt("style");
   if (style) {
     const o = JSON.parse(style);
@@ -2360,6 +2380,20 @@ function gujaratiBriefBlock(r) {
 }
 
 /** The voice part of the brief: who speaks, and how to write a human, emotional read for eleven_v3. */
+/** The library voices a scene hook can use as "voice2", and what to do when none fits (14 Dec 2026: all men). */
+function secondVoices(r) {
+  const lib = voiceLibrary(r.language ?? "hinglish").filter((x) => x.id !== r.voice?.id);
+  const list = lib.map((x) => `- \`${x.id}\`: ${x.name}${x.gender ? ` · ${x.gender}` : ""}${x.tone ? ` · ${x.tone}` : ""}`).join("\n");
+  const woman = lib.some((x) => /female|woman/i.test(x.gender ?? "")), child = lib.some((x) => /child|kid/i.test(`${x.gender ?? ""} ${x.name}`));
+  return `
+Second voices in the library (${r.language ?? "hinglish"}):
+${list || "- none: the library has only this reel's voice"}
+${!woman || !child ? `The library has ${[!woman && "no woman's", !child && "no child's"].filter(Boolean).join(" and ")} voice yet: write the scene for the people the voices can play (two friends,
+two neighbours, father and grown-up son), never a man's voice for a woman or a child. The owner adds voices in the
+dashboard (Voices).
+` : ""}`;
+}
+
 function voiceBriefBlock(r) {
   const recorded = r.voiceover ? `**The voice is already recorded** (the owner's own finalised voiceover, copied to \`voice.mp3\`). Do NOT write a new voice, and never cut, shorten or change
 the recording or its words (owner, 5 Dec 2026), even where it says something the brand rules ban: those rules apply only
@@ -2371,7 +2405,8 @@ The reel's comment keyword is **${r.voiceover.commentKeyword}**: show it big on 
 Its numbers come from the recording: on screen, show what the voice says.
 
 ` : "";
-  if ((r.language ?? "hinglish") === "gujarati") return `${recorded}${r.voice ? `Voice for this reel: **${r.voice.name}** (Gujarati, model ${r.voice.model ?? settings().voice?.model ?? "eleven_v3"}).\n\n` : ""}${gujaratiBriefBlock(r)}`;
+  const sceneHook = !r.voiceover && isSceneHook(r.hook) ? hookBriefBlock(r.hook, r.language ?? "hinglish") + secondVoices(r) : "";
+  if ((r.language ?? "hinglish") === "gujarati") return `${recorded}${sceneHook}${r.voice ? `Voice for this reel: **${r.voice.name}** (Gujarati, model ${r.voice.model ?? settings().voice?.model ?? "eleven_v3"}).\n\n` : ""}${gujaratiBriefBlock(r)}`;
   const v = settings().voice ?? {}, lib = voiceLibrary("hinglish"), pickMode = v.pick ?? "rotate";
   const who = r.voice ? `Voice for this reel: **${r.voice.name}**${r.voice.tone ? ` (${r.voice.tone}${r.voice.gender ? `, ${r.voice.gender}` : ""})` : r.voice.gender ? ` (${r.voice.gender})` : ""}. Write for this person's way of speaking.` : "";
   const choose = pickMode === "match" && lib.length > 1
@@ -2390,7 +2425,7 @@ The model is ElevenLabs **eleven_v3**: it *performs* the text. Flat text = flat,
   where a person would stop to think or before a reveal; one word in CAPITALS (max 3 per reel) for real stress.
 - **React to your own facts** instead of listing them: "...baarah kilonewton se zyada. [surprised] Haan, BAARAH!"
 - A tiny human moment helps: a [chuckles], a [sighs] at the problem, a [whispers] secret. One or two, not more.
-- Read it out loud in your head: if it sounds like a brochure, rewrite it.`;
+- Read it out loud in your head: if it sounds like a brochure, rewrite it.${sceneHook}`;
 }
 
 // ------------------------------------------------------------------ story reels (owner, 5 Dec 2026)
@@ -2907,7 +2942,7 @@ function cmdResearchAdd(folder) {
   if (!Array.isArray(list)) throw new Error(`factory/research/${folder}/topics.json must be a list of topics (or { "topics": [...] })`);
   const tp = F("topics", "topics.json"), doc = readJson(tp, { topics: [] }), facts = brandFacts();
   const pick = (k) => facts.product?.[k] ?? facts.pricing?.[k] ?? facts.company?.[k] ?? facts[k];
-  const cats = new Set(doc.topics.map((t) => t.category)), hooks = new Set(doc.topics.map((t) => t.hook));
+  const cats = new Set(doc.topics.map((t) => t.category)), hooks = new Set([...doc.topics.map((t) => t.hook), ...HOOK_TYPES]);
   const banned = (facts.bannedWords ?? []).map((w) => String(w).toLowerCase());
   const seen = new Set(doc.topics.map((t) => bare(t.title)));
   const added = [], rejected = [];
@@ -2998,7 +3033,7 @@ try {
     const sug = JSON.parse(spawnSync("node", ["scripts/variety.mjs", "suggest", "--seed", String(opt("seed", "1"))], { cwd: ROOT, encoding: "utf8" }).stdout);
     const language = t.language ?? opt("language", "hinglish"), vo = t.voiceover?.audio && t.voiceover.useAudio !== false ? t.voiceover : null;
     const vc = vo ? null : chooseVoice(`preview:${t.id}`, language);
-    console.log(brief("preview", { ...sug, topic: t.id, topicTitle: t.title, angle: t.angle, category: t.category, hook: t.hook, language, ...(vo ? { voiceover: vo } : {}), ...(vc ? { voice: { id: vc.id, name: vc.name, model: vc.model } } : {}) }, t)); process.exit(0);
+    console.log(brief("preview", { ...sug, topic: t.id, topicTitle: t.title, angle: t.angle, category: t.category, hook: opt("hook") ?? t.hook, language, ...(vo ? { voiceover: vo } : {}), ...(vc ? { voice: { id: vc.id, name: vc.name, model: vc.model } } : {}) }, t)); process.exit(0);
   }
   else if (cmd === "clip-brief") { if (!id || !fs.existsSync(reelDir(id))) throw new Error("usage: clip-brief <reel id>"); fs.writeFileSync(path.join(reelDir(id ?? ""), "brief.md"), clipBrief(id)); out = { reel: id, brief: `factory/reels/${id}/brief.md` }; }
   else if (cmd === "style-sound") out = cmdStyleSound(id);

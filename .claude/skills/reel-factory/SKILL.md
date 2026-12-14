@@ -63,6 +63,14 @@ Look at `factory/templates/catalog.json` for every template's params and a worki
   Check it for dead air first: `ffmpeg -i voice.mp3 -af silencedetect=noise=-38dB:d=1.0 -f null -` (look at the
   `silence_duration` lines). Never cut the owner's audio yourself: list every gap over 1 s (with its time) in the
   report so the owner can re-record or approve a trim; short "..." pauses are wanted and stay.
+- **Scene hooks** (owner, 14 Dec 2026, learned from the reels ChatGPT Astra made; `factory/hooks.mjs`): besides the
+  narrator hooks, a reel can open on a small moment between people: **bet** ("Shart lagayein? Jo haare woh chai
+  banayega."), **quiz** ("Grill kaunsi balcony mein hai? A ya B?" → "Dono mein!"), **dialogue** (two voices
+  mid-conversation) or **child-line** (a child's excited line, the parent tells the rest). `new --hook <type>` picks
+  one; the brief then has a "Hook type" part. They may open without a number, but a confirmed number must be said
+  within the first 10 s (the score checks it). Two voices: `[voice B]` / `[voice child]` at the start of a line,
+  spec.json `"voice2"`; never a man's voice for a woman or a child (the library has only men's voices so far). The
+  brand name is said clearly once by the main voice (the voice check warns when speech-to-text does not hear it).
 - **Retention (scored after export, `factory/scorecard.mjs`; `validate` warns early)**. What Creedom marked down on
   our posted reels (11 Dec 2026: hook 3/5, close 2/5):
   - **Hook = the payoff in the first ~3 s**: a number, price or result, and a *key word*
@@ -300,7 +308,7 @@ New topic ideas from what real buyers said online in the last 30 days. The `last
    brief, **buyer topics first** (price, rust, monsoon, kids, pigeons, rented flats, society rules, nets vs grills):
    ```json
    [{ "title": "Rent ke flat mein grill lag sakti hai?", "angle": "One sentence: what the viewer learns",
-      "category": "<an existing topic bank category>", "hook": "question|myth|number|stop-scroll|list|story",
+      "category": "<an existing topic bank category>", "hook": "question|myth|number|stop-scroll|list|story|bet|quiz|dialogue|child-line",
       "group": "buyer", "facts": ["warrantyYears"],
       "evidence": [{ "url": "https://...", "said": "the real person's words, short" }] }]
    ```
