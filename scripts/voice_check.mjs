@@ -24,7 +24,11 @@ export function claimProblems(text, { banned = [], warrantyYears = 7 } = {}) {
   const flat = t.replace(/-/g, " ");
   const out = [];
   if (banned.length) {
-    const re = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(${banned.map((w) => reEsc(String(w).toLowerCase())).join("|")})(?![\\p{L}\\p{M}\\p{N}])`, "giu");
+    // Gujarati / Hindi glue case endings onto the word ("ચારસો કિલોની" = "of 400 kilo"): words in those scripts match
+    // with any ending (14 Dec 2026: recording 14 said ચારસો કિલોની and passed as clean); Latin words keep both edges
+    const indic = (w) => /[\u0900-\u0AFF]$/.test(w);
+    const alt = banned.map((w) => String(w).toLowerCase()).map((w) => `${reEsc(w)}${indic(w) ? "" : "(?![\\p{L}\\p{M}\\p{N}])"}`);
+    const re = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(${alt.join("|")})`, "giu");
     for (const s of [t, flat]) for (const m of s.toLowerCase().matchAll(re)) out.push(`says "${m[1]}" (banned)`);
   }
   const ok = new Set((YEAR_WORDS[warrantyYears] ?? [String(warrantyYears)]).map((x) => x.toLowerCase()));
