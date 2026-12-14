@@ -2260,6 +2260,9 @@ function cmdRevoice(id) {
 }
 
 function cmdNew() {
+  // owner, 14 Dec 2026: "i don't want that reel or that type of only templet reel any in the future": drawn
+  // template / story reels are off; new reels are clip reels (Flow, or Astra pictures animated by code: clips-new)
+  if (!flag("template")) throw new Error("Template reels are switched off (owner, 14 Dec 2026: no drawn template-only reels). Make a clip reel instead: flow-plan for a Flow reel, or clips-new with Astra pictures. --template only when the owner asks for a template reel by name.");
   const topics = readJson(F("topics", "topics.json"), { topics: [] }).topics;
   const want = opt("topic");
   const wantTopic = want ? topics.find((x) => x.id === want) : null;
@@ -2755,7 +2758,7 @@ async function cmdPlan() {
   out.mainRun = mainRun;
   if (!openR.length && !queuedResearch && rc.enabled && mainRun && (Date.now() - lastR) / 864e5 >= rc.everyDays) T.push({ do: "research-topics", how: "node factory/run.mjs research → reel-factory skill section 8" });
   if (queuedReel && !pending) T.push({ do: "new-reel-from-queue", job: queuedReel.file, how: "node factory/run.mjs queue → write script + spec → continue (stops at needs-voice)" });
-  else if (!pending && mainRun && daysSince >= freqDays - 0.25) T.push({ do: "new-reel", how: "node factory/run.mjs new → write script + spec → continue (stops at needs-voice)" });
+  else if (!pending && mainRun && daysSince >= freqDays - 0.25) T.push({ do: "new-reel", how: "a clip reel, never a drawn template reel (owner, 14 Dec 2026): flow-plan (ask before spending Flow credits) or clips-new with Astra pictures animated by code" });
   if (s.voice?.mode === "api") { const el = await elevenCredits(); out.elevenCreditsLeft = el?.left ?? null; }
   if (!T.length) out.note = pending ? `Waiting for you: record the voice for ${by("needs-voice").join(", ") || "the reel being written"}.` : `Nothing due. The next new reel is made at the ${a.runTime ?? "01:00"} run on ${nextMainRun(a, freqDays, state)}.`;
   return out;

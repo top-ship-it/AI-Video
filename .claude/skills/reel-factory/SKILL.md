@@ -44,7 +44,9 @@ node factory/run.mjs queue             # takes the next queued job and prints JS
 ```
 - `status: "needs-script"` + `reel` → a new reel was created; go to step 2.
 - `type: "fix"` → the user asked for changes (note in the JSON / meta.json statusHistory); go to step 5.
-- `status: "empty"` and you were asked for a daily reel → `node factory/run.mjs new` (or `new --topic <id>`).
+- `status: "empty"` and you were asked for a daily reel → a **clip reel**: `flow-plan` (Flow; ask before spending
+  credits) or `clips-new` with ChatGPT Astra pictures animated by code. **No drawn template reels** (owner, 14 Dec 2026):
+  `new` refuses without `--template`, which is only for a template reel the owner asks for by name.
 - A reel in `needs-voice` waits for the user to record the voice (voice mode "manual-website"): nothing to do.
 
 ## 2. Write script.md + spec.json (in factory/reels/<id>/)
