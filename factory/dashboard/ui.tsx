@@ -278,3 +278,12 @@ export const I = {
   menu: ico(<path d="M4 7h16M4 12h16M4 17h16" />),
   logout: ico(<><path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3" /><path d="M10 16l-4-4 4-4M6 12h10" /></>),
 };
+
+// ------------------------------------------------------------------ which AI runs the factory (owner, 15 Dec 2026:
+// "if Antigravity is checking the reel, the page should say Antigravity, not Claude"). App keeps it current.
+let chosenAI = { id: 'claude', name: 'Claude', draws: 'Antigravity' };
+/** The short name of the AI that runs the factory now ("Claude", "Codex", "Antigravity", …). */
+export const ai = () => chosenAI.name;
+/** The AI that draws pictures for picture clips (the chosen AI when it can draw, else Antigravity). */
+export const aiDraws = () => chosenAI.draws;
+export function setAI(a: { id?: string; name?: string; draws?: string } | null | undefined) { if (a?.name) chosenAI = { id: a.id ?? chosenAI.id, name: a.name, draws: a.draws ?? chosenAI.draws }; }

@@ -14,7 +14,7 @@ import { musicUse, musicFamily } from '../../scripts/variety.mjs';
 import { omniCost, OMNI_DEFAULTS } from '../omni.mjs';
 import { send as sendNotice } from '../notify.mjs';
 import { dbStatus, startDbSync, syncDb } from './db';
-import { wantsPictures, pickPictures } from '../picture-clips.mjs';
+import { wantsPictures, pickPictures, pictureDrawer, DRAWERS } from '../picture-clips.mjs';
 import { agentId, agentKeyName, childEnv, agentLogout, agentStatus, allAgentStatus, cancelAgentLogin, cancelLogin, claudeStatus, claudeStatusNow, engineState, feed, installAgent, loginState, logout, pauseFactory, resumeFactory, startAgentLogin, startClaude, startLogin, startRender, stopRun, submitLoginCode } from './engine';
 import { AGENTS, AGENT_IDS, geminiProjectError, type AgentId } from './agents';
 import { reelListView } from './reel-lists';
@@ -404,14 +404,14 @@ async function todoList(reels: any[]) {
   const s = readJson<any>(F('settings.json'), {}), t: { kind: 'act' | 'warn' | 'info'; text: string; go?: string }[] = [];
   for (const r of reels.filter((r) => r.status === 'needs-voice')) t.push({ kind: 'act', text: `Record the voice for “${r.title}”`, go: `reel/${r.id}` });
   for (const r of reels.filter((r) => r.status === 'ready')) t.push({ kind: 'act', text: `Review “${r.title}”: approve, request changes or reject`, go: `reel/${r.id}` });
-  for (const r of reels.filter((r) => ['failed', 'invalid'].includes(r.status))) t.push({ kind: 'info', text: `“${r.title}” hit a problem; Claude repairs it in the next run`, go: `reel/${r.id}` });
+  for (const r of reels.filter((r) => ['failed', 'invalid'].includes(r.status))) t.push({ kind: 'info', text: `“${r.title}” hit a problem; ${AGENTS[agentId()].short} repairs it in the next run`, go: `reel/${r.id}` });
   const c = await claudeStatusNow();
-  if (s.automation?.runner === 'dashboard' && s.engine?.auth !== 'api-key') {
+  if (s.automation?.runner === 'dashboard' && s.engine?.auth !== 'api-key' && agentId() === 'claude') { // another AI's sign-in shows on its own card
     if (c.loggedIn === false) t.push({ kind: 'warn', text: 'Claude Code is not logged in: scheduled runs can\'t start', go: 'engine' });
     else if (c.loginExpiresAt && Date.parse(c.loginExpiresAt) - Date.now() < 5 * 864e5) t.push({ kind: 'warn', text: `Your Claude login ends on ${new Date(c.loginExpiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}: log in again on the Claude engine page`, go: 'engine' });
   }
   const last = engineState().history[0];
-  if (last && last.status === 'failed' && Date.now() - Date.parse(last.startedAt) < 2 * 864e5) t.push({ kind: 'warn', text: `Last ${last.kind === 'claude' ? 'Claude run' : 'render'} failed: ${last.error ?? 'see details'}`, go: 'engine' });
+  if (last && last.status === 'failed' && Date.now() - Date.parse(last.startedAt) < 2 * 864e5) t.push({ kind: 'warn', text: `Last ${last.kind === 'claude' ? `${AGENTS[(last.agent ?? 'claude') as AgentId]?.short ?? 'AI'} run` : 'render'} failed: ${last.error ?? 'see details'}`, go: 'engine' });
   try { const st = fs.statfsSync(ROOT), free = (st.bavail * st.bsize) / 1e9; if (free < 15) t.push({ kind: 'warn', text: `Only ${free.toFixed(1)} GB free on the disk`, go: 'overview' }); } catch {}
   return t;
 }
@@ -929,6 +929,11 @@ async function api(req: Request, url: URL): Promise<Response> {
     return json(await testKey(mm[1]!));
   }
   // engine: Claude Code on the owner's own login + renders + built-in scheduler (engine.ts)
+  // which AI runs the factory (every page names it) and which AI draws picture clips
+  if (p === '/engine/agent' && m === 'GET') {
+    const id = agentId(), draws = pictureDrawer(readJson<any>(F('settings.json'), {}));
+    return json({ id, name: AGENTS[id].short, label: AGENTS[id].label, draws: (DRAWERS as Record<string, string>)[draws] ?? 'Antigravity' });
+  }
   if (p === '/engine' && m === 'GET') {
     const refresh = url.searchParams.has('refresh'), eng = readJson<any>(F('settings.json'), {}).engine ?? {};
     // last known sign-in state at once (sign-in files are watched; a stale check refreshes in the background)

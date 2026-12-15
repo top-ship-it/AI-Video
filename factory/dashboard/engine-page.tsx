@@ -82,7 +82,7 @@ export function Engine() {
   const shownRun = cur?.id === shown ? cur : data.history?.find((h: any) => h.id === shown);
   const act = async (fn: () => Promise<any>, ok: string) => { setBusy(true); try { await fn(); toast(ok); setView(null); await reload(); } catch (e) { toast((e as Error).message, 'err'); } setBusy(false); };
   const runNow = () => act(() => api('/engine/run', { body: {} }), `${agent.short} started`);
-  const stop = async () => { if (await confirm({ title: 'Stop this run?', text: 'Claude (or the render) stops now. Finished work is kept; the rest runs next time.', ok: 'Stop', danger: true })) act(() => api('/engine/stop', { body: {} }), 'Stopped'); };
+  const stop = async () => { if (await confirm({ title: 'Stop this run?', text: `${agent.short} (or the render) stops now. Finished work is kept; the rest runs next time.`, ok: 'Stop', danger: true })) act(() => api('/engine/stop', { body: {} }), 'Stopped'); };
   const render = (reel: string) => act(() => api('/engine/render', { body: { reel } }), `Rendering ${reel}`);
   const setRunner = async (runner: string) => {
     try { await api('/settings', { method: 'PUT', body: { automation: { runner } } }); toast(runner === 'dashboard' ? 'The dashboard now runs the schedule' : 'The Claude app runs the schedule'); rs(); reload(); } catch (e) { toast((e as Error).message, 'err'); }

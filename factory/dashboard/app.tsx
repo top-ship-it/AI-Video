@@ -1,7 +1,7 @@
 // Top Grills Reel Factory dashboard: shell + hash routing.
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ConfirmHost, foldAll, I, Modal, ToastHost, useApi, useFoldCards } from './ui';
+import { ConfirmHost, foldAll, I, Modal, setAI, ToastHost, useApi, useFoldCards } from './ui';
 import './liquid';
 import { startGlass } from './glass';
 startGlass(); // real refractive glass (falls back to the CSS glass without WebGL2)
@@ -29,6 +29,8 @@ function App() {
   const [route, go] = useRoute();
   const [more, setMore] = useState(false);
   const { data: reels } = useApi<any[]>('/reels?view=ids', 30000); // only id + status: the badges need nothing more
+  const { data: chosen } = useApi<any>('/engine/agent', 30000); // which AI runs the factory: every page names it
+  setAI(chosen);
   const waiting = reels?.filter((r) => r.status === 'ready' || r.status === 'needs-voice').length ?? 0;
   const approved = reels?.filter((r) => r.status === 'approved').length ?? 0;
   const [section, arg] = route.split('/') as [string, string | undefined];

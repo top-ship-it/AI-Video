@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { animate, cameraMove, moveFilter, pickPictures, pictureRequest, pictureSize, wantsPictures } from "../picture-clips.mjs";
+import { animate, cameraMove, moveFilter, pickPictures, pictureDrawer, pictureRequest, pictureSize, wantsPictures } from "../picture-clips.mjs";
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log(`ok    ${m}`); } else { fail++; console.log(`FAIL  ${m}`); } };
@@ -32,6 +32,15 @@ ok(/image-generator/.test(req) && /VERTICAL 9:16/.test(req), "asks the image-gen
 ok(req.includes("D:/x/pictures/shot-01.png") && req.includes("A bungalow balcony at golden hour."), "carries the shot prompt and where to save");
 ok(req.includes("D:/house/material/material.jpg") && /reference photos/.test(req), "passes the reference photos");
 ok(!/reference photos/.test(pictureRequest("x", "y.png", [])), "no reference line without photos");
+// the chosen AI draws when it can (owner, 15 Dec 2026: "everything done by that AI, not another")
+ok(pictureDrawer({ engine: { agent: "codex" } }) === "codex", "Codex chosen: Codex draws");
+ok(pictureDrawer({ engine: { agent: "antigravity" } }) === "antigravity", "Antigravity chosen: Antigravity draws");
+ok(pictureDrawer({ engine: { agent: "claude" } }) === "antigravity", "Claude cannot draw: Antigravity draws");
+ok(pictureDrawer({ engine: { agent: "gemini" } }) === "antigravity", "Gemini CLI cannot draw: Antigravity draws");
+ok(pictureDrawer({ engine: { agent: "codex" }, pictureClips: { drawer: "antigravity" } }) === "antigravity", "settings.pictureClips.drawer pins the drawer");
+const creq = pictureRequest("A bungalow balcony.", "D:/x/pictures/shot-01.png", ["D:/house/material/material.jpg"], "codex");
+ok(/image generation tool/.test(creq) && !/Nano Banana/.test(creq), "Codex is asked for its own image tool");
+ok(/attached to this message/.test(creq), "Codex gets the reference photos attached");
 ok(/No text, captions, logos/.test(req), "no text in the picture");
 
 // when Antigravity draws instead of Flow

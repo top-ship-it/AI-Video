@@ -8,8 +8,9 @@
 // exactly where the Flow robot puts its takes. When every shot has a clip the reel becomes clips-uploaded and the
 // normal clip reel goes on (clip check → edit → render → self-check).
 //
-// Free: no Flow credits, no API key, no paid service. Antigravity has no video tool (asked 15 Dec 2026) and the Gemini
-// CLI has no picture tool, so pictures are drawn by Antigravity whichever AI runs the factory. People in the pictures
+// Free: no Flow credits, no API key, no paid service. The AI that runs the factory draws the pictures when it can
+// (owner, 15 Dec 2026: "everything done by that AI, not another"): Antigravity (Nano Banana) or ChatGPT/Codex (its
+// image tool). Claude, the Gemini CLI, OpenCode and Copilot cannot draw, so with them Antigravity draws. People in the pictures
 // stand still (a picture, not a video): Flow stays first choice when it has credits (owner, 14 Dec 2026).
 //
 //   node factory/picture-clips.mjs make <reel> [--shots 1,2] [--seconds 8] [--redraw]
@@ -110,15 +111,26 @@ export function pictureSize(file) {
   return w && h ? { w, h } : null;
 }
 
-/** What Antigravity is asked: one picture from the shot's Flow prompt, saved at `out`, with the reference photos. */
-export function pictureRequest(prompt, out, refs = []) {
+/** Which AI draws the pictures: the chosen AI when it can draw, else Antigravity. settings.pictureClips.drawer pins one. */
+export const DRAWERS = { antigravity: "Antigravity", codex: "Codex" };
+export function pictureDrawer(s) {
+  const pin = s?.pictureClips?.drawer, a = s?.engine?.agent;
+  if (DRAWERS[pin]) return pin;
+  return DRAWERS[a] ? a : "antigravity";
+}
+
+/** What the AI is asked: one picture from the shot's Flow prompt, saved at `out`, with the reference photos. */
+export function pictureRequest(prompt, out, refs = [], drawer = "antigravity") {
   return [
-    "Make ONE picture with your image-generator subagent (Nano Banana). Do nothing else: no code, no other files.",
+    drawer === "codex"
+      ? "Make ONE picture with your built-in image generation tool (the imagegen skill), one generation. Do nothing else: no code, no other files."
+      : "Make ONE picture with your image-generator subagent (Nano Banana). Do nothing else: no code, no other files.",
     "It must be a photorealistic VERTICAL 9:16 picture (portrait, taller than wide), like one sharp frame of a real phone video: natural light, true colours, real skin texture, nothing glossy or painted.",
     "No text, captions, logos, signs or watermark anywhere in the picture.",
-    refs.length ? `Give the image-generator these reference photos as image inputs and keep what they show exactly (the same person's face and clothes; the real grill: thin light-grey stainless cables in a slim track): ${refs.join(" ; ")}` : "",
+    refs.length && drawer === "codex" ? `The reference photos are attached to this message (also on disk: ${refs.join(" ; ")}). Keep what they show exactly (the same person's face and clothes; the real grill: thin light-grey stainless cables in a slim track).` : "",
+    refs.length && drawer !== "codex" ? `Give the image-generator these reference photos as image inputs and keep what they show exactly (the same person's face and clothes; the real grill: thin light-grey stainless cables in a slim track): ${refs.join(" ; ")}` : "",
     "", "The shot (written for a video: draw its single best moment):", prompt, "",
-    `Save the finished picture exactly at: ${out}  (copy it there if the subagent saves it somewhere else).`,
+    `Save the finished picture exactly at: ${out}  (copy it there if the ${drawer === "codex" ? "tool" : "subagent"} saves it somewhere else).`,
     "Then reply with one line only: SAVED <path> <width>x<height>, or FAILED <reason>.",
   ].filter((l) => l !== null).join("\n");
 }
@@ -151,13 +163,57 @@ export function askAntigravity(bin, message, { cwd, timeoutMs, effort = "low", m
   });
 }
 
-/** Asks Antigravity for one picture; returns the picture's path (throws with the reason when there is none). */
+/** Runs `codex exec` once (headless, signed in with the owner's ChatGPT plan) and returns { ok, text, error }. */
+export function askCodex(message, { cwd, timeoutMs, model, refs = [], bin = "codex" } = {}) {
+  return new Promise((resolve) => {
+    const last = path.join(os.tmpdir(), `codex-picture-${process.pid}-${Date.now()}.txt`);
+    // the prompt (stdin, "-") comes before -i: -i takes every value after it
+    const args = ["exec", "--skip-git-repo-check", "-s", "workspace-write", "-c", "approval_policy=never", "-C", cwd, "-o", last,
+      ...(model ? ["-m", model] : []), "-", ...(refs.length ? ["-i", ...refs] : [])];
+    const win = process.platform === "win32", q = (a) => (win && /[\s&()^]/.test(a) ? `"${a}"` : a);
+    const p = spawn(bin, win ? args.map(q) : args, { cwd, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, shell: win });
+    let out = "", err = "";
+    const timer = setTimeout(() => { try { p.kill(); } catch {} }, timeoutMs);
+    p.stdout.on("data", (c) => { out += c; });
+    p.stderr.on("data", (c) => { err += c; });
+    p.on("error", (e) => { clearTimeout(timer); resolve({ ok: false, error: e.message }); });
+    p.on("close", (code) => {
+      clearTimeout(timer);
+      let text = ""; try { text = fs.readFileSync(last, "utf8").trim(); fs.rmSync(last, { force: true }); } catch {}
+      const lines = `${err}\n${out}`.trim().split("\n").filter(Boolean);
+      const tail = lines.find((l) => /^ERROR:/.test(l.trim())) ?? lines.slice(-3).join(" ");
+      resolve({ ok: code === 0, text, error: code === 0 ? null : (text || tail || `codex exited ${code}`) });
+    });
+    p.stdin.end(message);
+  });
+}
+/** The newest picture Codex's image tool saved since `since` (it keeps them in ~/.codex/generated_images). */
+function newestCodexPicture(since) {
+  const root = path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "generated_images");
+  let best = null;
+  const walk = (d) => { for (const e of fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }) : []) {
+    const f = path.join(d, e.name);
+    if (e.isDirectory()) walk(f); else if (PIC_EXT.test(e.name)) { const t = fs.statSync(f).mtimeMs; if (t >= since && (!best || t > best.t)) best = { f, t }; }
+  } };
+  walk(root);
+  return best?.f ?? null;
+}
+
+/** Asks the drawing AI (Antigravity, or Codex) for one picture; returns the picture's path (throws with the reason when there is none). */
 export async function drawPicture(prompt, out, refs = [], o = {}) {
-  const bin = o.bin ?? agyBin(o.settings);
-  if (!bin) throw new Error("Google Antigravity (agy) is not installed: dashboard → Engine → Antigravity → Install, then sign in");
+  const drawer = o.drawer ?? "antigravity", who = DRAWERS[drawer] ?? drawer;
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.rmSync(out, { force: true });
-  const r = await askAntigravity(bin, pictureRequest(prompt, out, refs), { cwd: path.dirname(out), timeoutMs: (o.timeoutMinutes ?? PICTURE_DEFAULTS.timeoutMinutes) * 60000, effort: o.effort, model: o.model });
+  const timeoutMs = (o.timeoutMinutes ?? PICTURE_DEFAULTS.timeoutMinutes) * 60000, started = Date.now();
+  let r;
+  if (drawer === "codex") {
+    r = await askCodex(pictureRequest(prompt, out, refs, "codex"), { cwd: path.dirname(out), timeoutMs, model: o.codexModel, refs, bin: o.codexBin });
+    if (!fs.existsSync(out)) { const made = newestCodexPicture(started); if (made) fs.copyFileSync(made, out); }
+  } else {
+    const bin = o.bin ?? agyBin(o.settings);
+    if (!bin) throw new Error("Google Antigravity (agy) is not installed: dashboard → Engine → Antigravity → Install, then sign in");
+    r = await askAntigravity(bin, pictureRequest(prompt, out, refs), { cwd: path.dirname(out), timeoutMs, effort: o.effort, model: o.model });
+  }
   // the picture may have been saved under another extension or name next to `out`: take the newest one
   if (!fs.existsSync(out)) {
     const d = path.dirname(out), stem = path.parse(out).name;
@@ -166,10 +222,10 @@ export async function drawPicture(prompt, out, refs = [], o = {}) {
   }
   if (!fs.existsSync(out) || fs.statSync(out).size < 20000) {
     const why = r.error || (/FAILED/i.test(r.text) ? r.text : "no picture was saved");
-    if (/sign.?in|log.?in|auth|unauthori[sz]ed|credential/i.test(why)) throw new Error(`Antigravity is not signed in: ${why}`);
+    if (/sign.?in|log.?in|auth|unauthori[sz]ed|credential/i.test(why)) throw new Error(`${who} is not signed in: ${why}`);
     if (BUSY.test(why)) throw new Error(`Google's picture model is busy right now: ${String(why).slice(0, 200)}`);
-    if (/quota|rate.?limit|limit reached|too many/i.test(why)) throw new Error(`Antigravity's picture limit is used up for now: ${why}`);
-    throw new Error(`Antigravity made no picture: ${String(why).slice(0, 300)}`);
+    if (/quota|rate.?limit|limit reached|usage limit|too many/i.test(why)) throw new Error(`${who}'s picture limit is used up for now: ${why}`);
+    throw new Error(`${who} made no picture: ${String(why).slice(0, 300)}`);
   }
   return out;
 }
@@ -184,7 +240,9 @@ export async function make(id, opts = {}) {
   const meta = readJson(mp, {}), flow = readJson(fp, null);
   if (!flow || !meta.flow || meta.status !== "uploading") throw new Error(`reel "${id}" is not a Flow reel waiting for clips (status ${meta.status})`);
   const settings = readJson(path.join(ROOT, "factory", "settings.json"), {});
-  const cfg = { ...PICTURE_DEFAULTS, model: settings.engine?.agents?.antigravity?.model || undefined, ...(settings.pictureClips ?? {}), ...opts };
+  const drawer = opts.drawer ?? pictureDrawer(settings), who = DRAWERS[drawer];
+  const cfg = { ...PICTURE_DEFAULTS, model: settings.engine?.agents?.antigravity?.model || undefined, codexModel: settings.engine?.agents?.codex?.model || undefined,
+    codexBin: settings.engine?.agents?.codex?.bin || undefined, ...(settings.pictureClips ?? {}), ...opts, drawer };
   const { takeName, missingShots } = await import("./flow-inbox.mjs");
   const { ingredientFile, withoutMissingRefs } = await import("./flow-robot.mjs");
   const { shotIngredients } = await import("./flow.mjs");
@@ -192,13 +250,13 @@ export async function make(id, opts = {}) {
   fs.mkdirSync(cdir, { recursive: true }); fs.mkdirSync(pdir, { recursive: true });
   const p = { ...(flow.pictures ?? {}) };
   const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
-  if (p.state === "running" && p.pid && p.pid !== process.pid && alive(p.pid)) throw new Error(`Antigravity is already drawing this reel's pictures (pid ${p.pid})`);
+  if (p.state === "running" && p.pid && p.pid !== process.pid && alive(p.pid)) throw new Error(`${DRAWERS[p.engine] ?? "Antigravity"} is already drawing this reel's pictures (pid ${p.pid})`);
   const save = (patch) => { Object.assign(p, patch, { at: nowIso() }); const f = readJson(fp, flow); f.pictures = p; writeJson(fp, f); };
   const note = (text, status) => { const m = readJson(mp, {}); if (status) m.status = status; m.statusHistory = [...(m.statusHistory ?? []), { at: nowIso(), status: status ?? m.status, note: text }]; writeJson(mp, m); };
   const todo = flow.shots.filter((s) => missingShots(cdir, [s]).length).filter((s) => !opts.shots || opts.shots.includes(s.n));
   if (!todo.length) { save({ state: "done" }); return { reel: id, done: 0, note: "every shot already has a clip" }; }
-  save({ state: "running", pid: process.pid, engine: "antigravity", error: null, total: todo.length, done: 0 });
-  note(`Flow has no credits: Antigravity draws ${todo.length} pictures and the factory moves a camera over them`);
+  save({ state: "running", pid: process.pid, engine: drawer, error: null, total: todo.length, done: 0 });
+  note(`Flow has no credits: ${who} draws ${todo.length} pictures and the factory moves a camera over them`);
   let done = 0;
   try {
     for (const s of todo) {
@@ -208,7 +266,7 @@ export async function make(id, opts = {}) {
       if (cfg.redraw || !fs.existsSync(pic)) {
         let last;
         for (let a = 1; a <= cfg.attempts; a++) {
-          save({ shot: s.n, note: `shot ${s.n}: Antigravity is drawing the picture${a > 1 ? ` (try ${a})` : ""}` });
+          save({ shot: s.n, note: `shot ${s.n}: ${who} is drawing the picture${a > 1 ? ` (try ${a})` : ""}` });
           try { await drawPicture(withoutMissingRefs(s.prompt, names), pic, refs, { ...cfg, settings }); last = null; break; }
           catch (e) {
             last = e;
@@ -225,7 +283,7 @@ export async function make(id, opts = {}) {
       const size = pictureSize(pic);
       const move = cameraMove(s.camera);
       save({ note: `shot ${s.n}: moving the camera (${move}) over the ${size ? `${size.w}×${size.h}` : ""} picture` });
-      const out = path.join(cdir, takeName(cdir, s.n, "antigravity.mp4"));
+      const out = path.join(cdir, takeName(cdir, s.n, `${drawer}.mp4`));
       animate(pic, out, { move, seconds: cfg.seconds });
       done++;
       save({ done, note: `shot ${s.n}: ${path.basename(out)}${size && size.h < size.w * 1.5 ? " (the picture was not 9:16: cropped to fit)" : ""}` });
@@ -233,15 +291,15 @@ export async function make(id, opts = {}) {
     const missing = missingShots(cdir, flow.shots);
     if (!missing.length) {
       save({ state: "done", note: `all ${flow.shots.length} shots have a clip` });
-      const m = readJson(mp, {}); m.clipSource = "antigravity-pictures"; writeJson(mp, m);
-      note(`Antigravity drew every shot (${done} pictures, animated by code; no Flow credits)`, "clips-uploaded");
+      const m = readJson(mp, {}); m.clipSource = `${drawer}-pictures`; writeJson(mp, m);
+      note(`${who} drew every shot (${done} pictures, animated by code; no Flow credits)`, "clips-uploaded");
     } else save({ state: "partial", stoppedAt: nowIso(), note: `shots ${missing.join(", ")} still have no clip` });
     return { reel: id, done, missing, status: missing.length ? "uploading" : "clips-uploaded" };
   } catch (e) {
     const retryable = !/not signed in|not installed|not a Flow reel|already drawing/.test(e.message);
     save({ state: "stopped", stoppedAt: nowIso(), error: e.message, retryable, done });
-    note(`Antigravity pictures stopped: ${e.message}`);
-    try { const { notify } = await import("./notify.mjs"); notify("flow", `Antigravity stopped drawing reel ${id}: ${e.message}`, { reel: id, key: `pictures:${id}:${e.message.slice(0, 40)}` }); } catch {}
+    note(`${who} pictures stopped: ${e.message}`);
+    try { const { notify } = await import("./notify.mjs"); notify("flow", `${who} stopped drawing reel ${id}: ${e.message}`, { reel: id, key: `pictures:${id}:${e.message.slice(0, 40)}` }); } catch {}
     throw e;
   }
 }

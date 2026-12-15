@@ -39,7 +39,7 @@ const APP = path.join(ROOT, "motion-as-code", "app");
 const BUN = process.env.BUN_EXE ?? (process.platform !== "win32" ? "bun" : "C:\\Users\\Manthan\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Oven-sh.Bun_Microsoft.Winget.Source_8wekyb3d8bbwe\\bun-windows-x64\\bun.exe");
 const PORT = Number(process.env.FACTORY_RENDER_PORT ?? 5195);
 const STAGES = ["script", "validate", "images", "voice", "align", "data", "mix", "stills", "render", "export", "done"];
-const LABEL = { analyze: "Look at the clips", qc: "Clip check (Claude)", edit: "Edit plan (Claude)", script: "Script + spec", validate: "Check facts & spec", images: "AI images", voice: "Voice", align: "Word timing", data: "Timing data", mix: "Music + SFX", stills: "QA stills", render: "Render", check: "Final check (factory)", export: "Exports + caption", done: "Ready for review" };
+const LABEL = { analyze: "Look at the clips", qc: "Clip check (AI)", edit: "Edit plan (AI)", script: "Script + spec", validate: "Check facts & spec", images: "AI images", voice: "Voice", align: "Word timing", data: "Timing data", mix: "Music + SFX", stills: "QA stills", render: "Render", check: "Final check (factory)", export: "Exports + caption", done: "Ready for review" };
 
 // ------------------------------------------------------------------ small helpers
 const readJson = (p, fb) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return fb; } };
@@ -59,6 +59,9 @@ const flag = (n) => args.includes(`--${n}`);
 let APPROVED_RERUN = false; // set by continue: an approved reel's data is rebuilt before its render (no score gate then)
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
 const settings = () => readJson(F("settings.json"), {});
+/** The AI that runs the factory (dashboard → AI engine), named in the notes the owner reads (owner, 15 Dec 2026). */
+const AI_NAMES = { claude: "Claude", codex: "Codex", gemini: "Gemini", antigravity: "Antigravity", opencode: "OpenCode", copilot: "Copilot" };
+const ai = () => AI_NAMES[settings().engine?.agent] ?? "Claude";
 /** Reel score rules (settings.json "scorecard"): target 5 = every hook / body / close rule met before the render. */
 // REEL_SCORECARD_ENFORCE=0: tests that use a sample reel turn the gate off (real runs never set it)
 const scoreCfg = () => ({ enforce: true, target: 5, maxRounds: 3, improveRounds: 1, creedom: false, ...(settings().scorecard ?? {}), ...(process.env.REEL_SCORECARD_ENFORCE === "0" ? { enforce: false } : {}) });
@@ -641,8 +644,8 @@ const STAGE_FN = {
   async script(id) {
     const dir = reelDir(id);
     if (!fs.existsSync(path.join(dir, "script.md")) || !fs.existsSync(path.join(dir, "spec.json"))) {
-      setMeta(id, { status: "needs-script", stage: "script" }, "waiting for Claude to write script.md + spec.json");
-      return { stop: "needs-script", note: "Claude writes script.md + spec.json from brief.md" };
+      setMeta(id, { status: "needs-script", stage: "script" }, `waiting for ${ai()} to write script.md + spec.json`);
+      return { stop: "needs-script", note: `${ai()} writes script.md + spec.json from brief.md` };
     }
   },
   async validate(id) {
@@ -1060,14 +1063,14 @@ const CLIP_FN = {
       clipScan(id);
       fs.writeFileSync(path.join(dir, "qc-request.md"), qcRequest(id));
       setMeta(id, { status: "needs-qc", stage: "qc" }, q.why);
-      return { stop: "needs-qc", note: `Claude checks every clip: factory/reels/${id}/qc-request.md` };
+      return { stop: "needs-qc", note: `${ai()} checks every clip: factory/reels/${id}/qc-request.md` };
     }
     return { note: q.note };
   },
   async edit(id) {
     if (!clipEdit(id)) {
-      setMeta(id, { status: "needs-edit", stage: "edit" }, "clips analysed: waiting for Claude to write the edit");
-      return { stop: "needs-edit", note: "Claude writes edit.json + script.md from brief.md" };
+      setMeta(id, { status: "needs-edit", stage: "edit" }, `clips analysed: waiting for ${ai()} to write the edit`);
+      return { stop: "needs-edit", note: `${ai()} writes edit.json + script.md from brief.md` };
     }
     return { note: "edit.json present" };
   },
@@ -1296,7 +1299,7 @@ function finalGate(id) {
   const dir = reelDir(id), master = path.join(dir, "master.mp4"), fc = readJson(path.join(dir, "final-check.json"), {});
   const rf = path.join(dir, "final-review.json"), rv = readJson(rf, null), problems = [];
   const machine = fc.machine ?? { errors: [], warnings: [] };
-  if (!rv) return { ok: false, why: `waiting for Claude's final review (factory/reels/${id}/final-check.md)` };
+  if (!rv) return { ok: false, why: `waiting for ${ai()}'s final review (factory/reels/${id}/final-check.md)` };
   if (mtime(rf) < mtime(master)) return { ok: false, why: "final-review.json is older than the new render: review the new render" };
   const malformed = [];
   if (!["pass", "fix"].includes(rv.verdict)) malformed.push('final-review.json: "verdict" must be "pass" or "fix"');
@@ -1416,7 +1419,7 @@ const isDrawn = (f) => /^drawn-/i.test(path.basename(String(f)));
 /** Is qc.json complete and newer than every clip? → { ok, why | note, errors } */
 function flowQc(id) {
   const dir = reelDir(id), f = qcFile(id), clips = clipList(id).filter((c) => !isDrawn(c));
-  if (!fs.existsSync(f)) return { ok: false, why: "clips uploaded: waiting for Claude to check every clip (qc.json)" };
+  if (!fs.existsSync(f)) return { ok: false, why: `clips uploaded: waiting for ${ai()} to check every clip (qc.json)` };
   const newest = Math.max(0, ...clips.map((c) => fs.statSync(path.join(dir, "clips", c)).mtimeMs));
   if (fs.statSync(f).mtimeMs < newest) return { ok: false, why: "new clips since the last check: checking them again" };
   const r = checkQc(id);
@@ -2047,7 +2050,7 @@ function cmdFlowPlan() {
     "Show each line's own clip while it is spoken. Brand rules and confirmed facts apply to every text on screen."].filter(Boolean).join(" ");
   setMeta(id, { id, kind: "clips", flow: true, topic: topic.id, title, createdAt: now(), stage: "flow-prompts", status: "needs-flow-prompts",
     request: { note, mode: rec ? "voice+music" : "music", length: rec ? [Math.max(8, Math.floor(seconds) - 1), Math.ceil(seconds) + 3] : [45, 60], captions: "pop", house: true, topic: topic.id, flow: true } }, `Flow reel: ${lines.length} voice lines; Claude writes the shots (FLOW.md)`);
-  return { reel: id, status: "needs-flow-prompts", topic: topic.id, recording: rec?.audio ?? null, seconds: +seconds.toFixed(1), lines: lines.length, next: `Claude writes flow.json shots (factory/FLOW.md), then flow-check ${id}` };
+  return { reel: id, status: "needs-flow-prompts", topic: topic.id, recording: rec?.audio ?? null, seconds: +seconds.toFixed(1), lines: lines.length, next: `${ai()} writes flow.json shots (factory/FLOW.md), then flow-check ${id}` };
 }
 
 /** Claude's Flow shots (FLOW.md) → checked, prompts built, flow-prompts.md written, reel waits for clips. */
@@ -2730,7 +2733,7 @@ async function cmdPlan() {
   if (!a.enabled) { out.tasks = clipTasks; out.note = clipTasks.length ? "Automation is paused: only the clip edits the owner uploaded." : "Automation is paused in the dashboard: do nothing."; return out; }
   // only one scheduler may run the factory: the Claude app task, or the dashboard's own timer (never both)
   if (a.runner === "dashboard" && process.env.REEL_FACTORY_ENGINE !== "dashboard") {
-    out.enabled = false; out.note = "The dashboard runs the schedule now (Claude engine page): this run does nothing."; return out;
+    out.enabled = false; out.note = "The dashboard runs the schedule now (AI engine page): this run does nothing."; return out;
   }
   const rec = recover(); // crash / power cut leftovers (reels stuck in "rendering" go back to "stills ready")
   if (rec.recovered.length) { out.recovered = rec.recovered; for (const r of reels) if (rec.recovered.includes(r.id)) r.status = "stills-ready"; }
@@ -2798,7 +2801,7 @@ async function cmdStyleAnalyze(sid) {
   if (r.status !== 0) { setStyleMeta(sid, { status: "failed", error: r.stderr.trim().split("\n").pop() }); return { style: sid, status: "failed", error: r.stderr.trim().split("\n").pop() }; }
   const a = readJson(path.join(sdir, "analysis.json"), {});
   setStyleMeta(sid, { status: "needs-claude", sound: soundSummary(a.sound), palette: a.color?.palette?.slice(0, 6).map((p) => p.hex), pacing: a.pacing?.feel, motion: a.motion?.feel, sheets: a.sheets?.map((s) => `factory/styles/${sid}/${s}`) });
-  return { style: sid, status: "needs-claude", note: "Claude: read analysis.json + sheets/ + shots/, write style.json, then run style-preview", analysis: `factory/styles/${sid}/analysis.json` };
+  return { style: sid, status: "needs-claude", note: `${ai()}: read analysis.json + sheets/ + shots/, write style.json, then run style-preview`, analysis: `factory/styles/${sid}/analysis.json` };
 }
 /** One line for the dashboard: what the reference sounds like. */
 function soundSummary(s) {

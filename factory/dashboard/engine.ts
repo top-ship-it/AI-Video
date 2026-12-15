@@ -799,9 +799,9 @@ export function startRender(reel: string, trigger = 'worker'): Run {
       : `"${title}" is rendered and **ready for your review** (dashboard → Reels).`);
     else if (run.status === 'done' && res.status === 'needs-final-check') report(`"${title}" is rendered. The factory now checks it itself (round ${sc?.rounds ?? 1}) and fixes what it finds before it comes to you.`);
     else if (run.status === 'failed') {
-      report(`The render of "${title}" failed: ${run.error}. Claude looks at it in the next run.`);
+      report(`The render of "${title}" failed: ${run.error}. ${AGENTS[agentId()].short} looks at it in the next run.`);
       // the worker retries a failed render once; the owner hears about the second failure
-      if ((renderFails.get(reel) ?? []).filter((t) => Date.now() - t < 6 * 3600e3).length >= 2) notify('failed', `The render of "${title}" failed twice: ${String(run.error ?? '').slice(0, 300)}. Claude looks at it in the next run.`, { reel, key: `render-failed:${reel}` });
+      if ((renderFails.get(reel) ?? []).filter((t) => Date.now() - t < 6 * 3600e3).length >= 2) notify('failed', `The render of "${title}" failed twice: ${String(run.error ?? '').slice(0, 300)}. ${AGENTS[agentId()].short} looks at it in the next run.`, { reel, key: `render-failed:${reel}` });
     }
     save(run); current = null;
     if (run.status === 'done' && res.status === 'needs-final-check') setTimeout(() => selfCheck(reel), 5_000);

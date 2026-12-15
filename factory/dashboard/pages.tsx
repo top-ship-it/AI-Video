@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ControlBar } from './engine-page';
 import { uploadMusic } from './music-page';
-import { api, copy, Empty, Field, fmtDate, FoldGroup, I, media, Modal, refreshAll, RenderProgress, setReelStatus, Spinner, Status, statusLabel, Toggle, useApi, useConfirm, useToast } from './ui';
+import { ai, aiDraws, api, copy, Empty, Field, fmtDate, FoldGroup, I, media, Modal, refreshAll, RenderProgress, setReelStatus, Spinner, Status, statusLabel, Toggle, useApi, useConfirm, useToast } from './ui';
 
 export type Go = (route: string) => void;
 
@@ -214,7 +214,7 @@ function ReelVideo({ r, autoPlay }: { r: any; autoPlay?: boolean }) {
   if (r.draft) return <div><video key={r.draft} className="phone reel-video" src={media(r.draft)} controls playsInline autoPlay={autoPlay} /><p className="dim" style={{ fontSize: 12, textAlign: 'center', margin: '6px 0 0' }}>Draft (half size, fast) · the final render follows</p></div>;
   if (r.files?.poster) return <div className="phone reel-video"><img src={media(r.files.poster)} alt="" /></div>;
   if (r.stills?.length) return <div><div className="phone reel-video"><img src={media(r.stills[0])} alt="" /></div><p className="dim" style={{ fontSize: 12, textAlign: 'center', margin: '6px 0 0' }}>Preview still · no video yet</p></div>;
-  if (r.kind === 'clips') return <Empty title={r.status === 'uploading' ? 'Uploading clips…' : `${r.clipCount ?? 0} clips uploaded`} text={['clips-uploaded', 'needs-edit'].includes(r.status) ? 'Claude is looking at the clips and writing the edit.' : ''} />;
+  if (r.kind === 'clips') return <Empty title={r.status === 'uploading' ? 'Uploading clips…' : `${r.clipCount ?? 0} clips uploaded`} text={['clips-uploaded', 'needs-edit'].includes(r.status) ? `${ai()} is looking at the clips and writing the edit.` : ''} />;
   return <Empty title="No video yet" />;
 }
 const reelCaption = (r: any) => (String(r.post ?? '').split(/^## Instagram caption\s*$/m)[1] ?? '').split(/^## /m)[0]?.trim() ?? '';
@@ -306,7 +306,7 @@ export function ReelPage({ id, go }: { id: string; go: Go }) {
         </div>
         <div className="stack" style={{ gap: 18, minWidth: 0 }}>
           {/* things that need the owner (or show the factory working) come first */}
-          {r.flow && r.status === 'needs-flow-prompts' && <div className="card"><h3><I.film /> Claude is writing the Flow shots</h3><p className="dim" style={{ fontSize: 13, margin: 0 }}>One concept, one family, one shot per line of your voice, so Flow shows exactly the story ({(r.flow?.lines ?? []).length} voice lines). The prompts appear here when they are ready.</p></div>}
+          {r.flow && r.status === 'needs-flow-prompts' && <div className="card"><h3><I.film /> {ai()} is writing the Flow shots</h3><p className="dim" style={{ fontSize: 13, margin: 0 }}>One concept, one family, one shot per line of your voice, so Flow shows exactly the story ({(r.flow?.lines ?? []).length} voice lines). The prompts appear here when they are ready.</p></div>}
           {r.flow && r.status === 'uploading' && <FlowStep r={r} onDone={() => { reload(); refreshAll(); }} />}
           {r.status === 'needs-voice' && <VoiceStep r={r} onDone={() => { reload(); refreshAll(); }} />}
           {['rendering', 'render-queued'].includes(r.status) && <ReelRender id={id} r={r} />}
@@ -314,11 +314,11 @@ export function ReelPage({ id, go }: { id: string; go: Go }) {
             <h3><I.x /> {r.status === 'failed' ? `Failed at “${r.stage ?? '?'}”` : 'Needs fixing'}</h3>
             {r.error && <div className="note warn" style={{ marginBottom: 8 }}>{r.error}</div>}
             {r.problems?.length > 0 && <ul className="muted" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>{r.problems.map((p: string, i: number) => <li key={i}>{p}</li>)}</ul>}
-            <p className="dim" style={{ margin: '10px 0 0', fontSize: 12.5 }}>Claude repairs this in the next run. Full log: <span className="mono">factory/reels/{r.id}/run.log</span></p>
+            <p className="dim" style={{ margin: '10px 0 0', fontSize: 12.5 }}>{ai()} repairs this in the next run. Full log: <span className="mono">factory/reels/{r.id}/run.log</span></p>
           </div>}
           {r.status === 'stills-ready' && !r.styleWaived && (r.styleCheck?.ok === false || r.problems?.length > 0) && <StyleStop r={r} onDone={() => { reload(); refreshAll(); }} />}
           {r.status === 'needs-final-check' && <div className="card"><h3><I.check /> The factory is checking the final video itself</h3>
-            <p className="dim" style={{ fontSize: 13, margin: 0 }}>Round {r.selfCheck?.rounds ?? 1}. Claude watches the real render like you would, fixes every mistake it finds, renders again and checks again. It comes to you only when it passes.</p>
+            <p className="dim" style={{ fontSize: 13, margin: 0 }}>Round {r.selfCheck?.rounds ?? 1}. {ai()} watches the real render like you would, fixes every mistake it finds, renders again and checks again. It comes to you only when it passes.</p>
             {r.problems?.length > 0 && <ul className="muted" style={{ margin: '8px 0 0', paddingLeft: 18, lineHeight: 1.6 }}>{r.problems.map((p: string, i: number) => <li key={i}>{p}</li>)}</ul>}
           </div>}
           <div className="card">
@@ -441,7 +441,7 @@ export const LIB_TABS: { id: string; label: string; hint: string; match: (s: str
   { id: 'approved', label: 'Approved', hint: 'Approved and ready to post', match: (s) => s === 'approved' },
   { id: 'posted', label: 'Posted', hint: 'Already on Instagram', match: (s) => s === 'posted' },
   { id: 'working', label: 'In progress', hint: 'The factory is still making or changing these', match: (s) => !WAITING.includes(s) && !NEEDS_FIX.includes(s) && !['approved', 'posted', 'rejected'].includes(s) },
-  { id: 'fix', label: 'Needs fixing', hint: 'Stopped with a problem: Claude repairs these in the next run', match: (s) => NEEDS_FIX.includes(s) },
+  { id: 'fix', label: 'Needs fixing', get hint() { return `Stopped with a problem: ${ai()} repairs these in the next run`; }, match: (s) => NEEDS_FIX.includes(s) },
   { id: 'rejected', label: 'Rejected', hint: 'Not posted', match: (s) => s === 'rejected' },
 ];
 /** Reels moved to factory/reels/_removed: shown with Restore. */
@@ -589,11 +589,11 @@ export function Topics() {
     catch (e) { toast(`Queued “${t.title}”. It is made on the next run: ${(e as Error).message}`, 'info'); }
     refreshAll();
   };
-  const research = () => attempt(toast, () => api('/research', { body: {} }), 'Topic research queued: Claude searches what buyers said in the last 30 days at the next factory run. New topics arrive switched off.');
+  const research = () => attempt(toast, () => api('/research', { body: {} }), `Topic research queued: ${ai()} searches what buyers said in the last 30 days at the next factory run. New topics arrive switched off.`);
   return (
     <>
       <Head title="Topic bank" sub={`${data.topics.length} topics · ${data.topics.filter((t: any) => t.status === 'new' || t.status === 'pinned').length} still fresh. The factory never repeats a topic within ${settings?.variety?.topicCooldownDays ?? 30} days.`}
-        right={<div className="row"><button className="btn" title="Claude researches what buyers said online in the last 30 days and drafts new topics (switched off until you switch them on)" onClick={research}><I.wand /> Find new topics</button><button className="btn primary" onClick={() => setEdit({ title: '', category: CATS[0], angle: '', hook: 'question', facts: [], status: 'new' })}><I.plus /> Add topic</button></div>} />
+        right={<div className="row"><button className="btn" title={`${ai()} researches what buyers said online in the last 30 days and drafts new topics (switched off until you switch them on)`} onClick={research}><I.wand /> Find new topics</button><button className="btn primary" onClick={() => setEdit({ title: '', category: CATS[0], angle: '', hook: 'question', facts: [], status: 'new' })}><I.plus /> Add topic</button></div>} />
       <div className="tabs lib-tabs" role="tablist">{TT.map(([k, l]) => <button key={k} role="tab" aria-selected={st === k} className={`tab ${st === k ? 'on' : ''}`} onClick={() => setSt2(k)}>{l} <span className="count">{data.topics.filter((t: any) => k === 'all' || (k === 'fresh' ? t.status === 'new' || t.status === 'pinned' : t.status === k)).length}</span></button>)}</div>
       <div className="card">
         <div className="row" style={{ marginBottom: 12 }}>
@@ -757,7 +757,7 @@ export function StyleClone() {
         </div>
         <div className="card span2">
           <h3><I.wand /> Style packs <small>{data?.length ?? 0}</small></h3>
-          <div className="note" style={{ marginBottom: 14 }}>How it works: the factory measures the reel (cuts, pacing, colours, motion, tempo), Claude studies its frames (fonts, captions, effects) and writes a style pack, then renders preview stills of the style on one of your reels.</div>
+          <div className="note" style={{ marginBottom: 14 }}>How it works: the factory measures the reel (cuts, pacing, colours, motion, tempo), {ai()} studies its frames (fonts, captions, effects) and writes a style pack, then renders preview stills of the style on one of your reels.</div>
           {data?.length ? <div className="stack" style={{ gap: 16 }}>{data.map((s) => <StyleCard key={s.id} s={s} onDelete={() => del(s)} />)}</div>
             : <Empty icon={<I.wand />} title="No style packs yet" text="Drop a reel you love on the left." />}
         </div>
@@ -769,7 +769,7 @@ export function StyleClone() {
 const STYLE_STEP: Record<string, string> = {
   queued: 'Waiting in the queue: the factory will measure it on its next run.',
   analysing: 'Measuring cuts, colours, motion and tempo…',
-  'needs-claude': 'Measured. Claude is studying the frames and writing the style pack.',
+  get 'needs-claude'() { return `Measured. ${ai()} is studying the frames and writing the style pack.`; },
   ready: '',
   failed: 'Something went wrong: see the error below.',
 };
@@ -785,7 +785,7 @@ function StyleCard({ s, onDelete }: { s: any; onDelete: () => void }) {
     <div className="card" style={{ padding: 16, background: 'rgba(0,0,0,0.18)' }}>
       <div className="row between">
         <div className="style-head" role="button" tabIndex={0} aria-expanded={open} onClick={flip} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } }}><span className={`fold-chev${open ? ' open' : ''}`} aria-hidden /><div style={{ minWidth: 0 }}><b style={{ fontSize: 17 }}>{s.name}</b><div className="muted" style={{ fontSize: 13 }}>{fmtDate(s.createdAt)}{s.pacing && ` · ${s.pacing}`}{s.motion && ` · ${s.motion} motion`}</div></div></div>
-        <div className="row">{s.status === 'ready' && !open && <button className="btn primary sm" onClick={use} title="The next reel uses this style"><I.bolt /> Use</button>}{s.status === 'ready' ? <span className="chip ok">Ready</span> : s.status === 'needs-claude' ? <span className="chip info">Claude is studying it</span> : <Status s={s.status} />}
+        <div className="row">{s.status === 'ready' && !open && <button className="btn primary sm" onClick={use} title="The next reel uses this style"><I.bolt /> Use</button>}{s.status === 'ready' ? <span className="chip ok">Ready</span> : s.status === 'needs-claude' ? <span className="chip info">{ai()} is studying it</span> : <Status s={s.status} />}
           {s.file && <a className="btn sm" href={media(s.file)} target="_blank" rel="noreferrer" title="Watch the reference" aria-label={`Watch the reference reel of ${s.name}`}><I.play /></a>}
           <button className="btn sm danger" onClick={onDelete} title="Remove" aria-label={`Remove the style ${s.name}`}><I.trash /></button></div>
       </div>
@@ -847,7 +847,7 @@ export function Facts() {
 function Reports() {
   const { data } = useApi<any[]>('/reports', 60000);
   const [open, setOpen] = useState(0);
-  if (!data?.length) return <div className="card" style={{ marginBottom: 18 }}><h3><I.inbox /> Run reports</h3><p className="muted" style={{ margin: 0 }}>No automatic runs yet. After each run Claude writes a short report here: what it made, what waits for you.</p></div>;
+  if (!data?.length) return <div className="card" style={{ marginBottom: 18 }}><h3><I.inbox /> Run reports</h3><p className="muted" style={{ margin: 0 }}>No automatic runs yet. After each run {ai()} writes a short report here: what it made, what waits for you.</p></div>;
   return (
     <div className="card" style={{ marginBottom: 18 }}>
       <h3><I.inbox /> Run reports <small>{data.length}</small></h3>
@@ -903,8 +903,8 @@ export function Automation() {
                 const on: string[] = s.languages?.enabled ?? ['hinglish'];
                 return <label key={l} className="row" style={{ gap: 8 }}><Toggle on={on.includes(l)} label={`Make ${l} reels`} onChange={(v) => { const next = v ? [...new Set([...on, l])] : on.filter((x) => x !== l); set('languages', { ...(s.languages ?? {}), enabled: next.length ? next : ['hinglish'] }); }} />{l === 'hinglish' ? 'Hinglish' : 'Gujarati'}</label>;
               })}</div></Field>
-            <Field label="Which voice each reel uses" hint="Rotate: a different voice from your library each time. Claude picks: Claude chooses the voice that suits the topic. Always the default: one voice."><select className="select" value={s.voice.pick ?? 'rotate'} onChange={(e) => set('voice.pick', e.target.value)}>
-              <option value="rotate">Rotate through my voices</option><option value="match">Claude picks the best voice per topic</option><option value="fixed">Always the default voice</option></select></Field>
+            <Field label="Which voice each reel uses" hint="Rotate: a different voice from your library each time. AI picks: the AI that runs the factory chooses the voice that suits the topic. Always the default: one voice."><select className="select" value={s.voice.pick ?? 'rotate'} onChange={(e) => set('voice.pick', e.target.value)}>
+              <option value="rotate">Rotate through my voices</option><option value="match">{ai()} picks the best voice per topic</option><option value="fixed">Always the default voice</option></select></Field>
             <Field label="Expressiveness" hint="Expressive = most emotion and reaction to the tags (sometimes surprising). Natural = human and balanced. Steady = calm, very consistent."><select className="select" value={s.voice.stability ?? 'natural'} onChange={(e) => set('voice.stability', e.target.value)}>
               <option value="creative">Expressive (most emotion)</option><option value="natural">Natural (recommended)</option><option value="robust">Steady</option></select></Field>
             <Field label="Skip a run when credits are below"><input className="input" type="number" min={0} value={s.voice.minCreditsToRun} onChange={(e) => set('voice.minCreditsToRun', Number(e.target.value))} /></Field>
@@ -948,7 +948,7 @@ export function Automation() {
         </div>
         <div className="card">
           <h3><I.refresh /> Reel steps history <small>per reel</small></h3>
-          <p className="dim" style={{ margin: '0 0 10px', fontSize: 12.5 }}>Each time a reel moved through its steps. Claude's own runs (with live activity) are on the <a href="#/engine">AI engine</a> page.</p>
+          <p className="dim" style={{ margin: '0 0 10px', fontSize: 12.5 }}>Each time a reel moved through its steps. The AI's own runs (with live activity) are on the <a href="#/engine">AI engine</a> page.</p>
           {runs?.length ? <div className="stack">{runs.slice(0, 12).map((r) => <div key={r.file} className="row between"><span>{r.reel ?? r.file} <span className="dim" style={{ fontSize: 12 }}>{fmtDate(r.startedAt)}</span></span><Status s={r.status} /></div>)}</div> : <p className="muted" style={{ margin: 0 }}>No runs yet.</p>}
         </div>
       </div>
@@ -996,7 +996,7 @@ function VoiceLibrary({ s, set }: { s: any; set: (p: string, v: any) => void }) 
   return (
     <div className="card span3">
       <h3><I.mic /> Voice library <small>{voices.filter((x) => x.enabled !== false).length} on · the factory uses them in turn</small></h3>
-      <p className="dim" style={{ margin: '0 0 12px', fontSize: 12.5 }}>A voice must be in <b>My Voices</b> of your ElevenLabs account (Voice Library → Add to my voices). Tone tells Claude how to write for it. Checking and previewing voices is free. Press <b>Save settings</b> after changes.</p>
+      <p className="dim" style={{ margin: '0 0 12px', fontSize: 12.5 }}>A voice must be in <b>My Voices</b> of your ElevenLabs account (Voice Library → Add to my voices). Tone tells the AI how to write for it. Checking and previewing voices is free. Press <b>Save settings</b> after changes.</p>
       <div style={{ overflowX: 'auto' }}>
         <table className="table">
           <thead><tr><th></th><th>Name</th><th>Language</th><th>Tone</th><th>Gender</th><th>Voice ID</th><th>Default</th><th>On</th><th></th></tr></thead>
@@ -1240,10 +1240,10 @@ export function FlowReelButton({ go }: { go: Go }) {
   const toast = useToast(); const [busy, setBusy] = useState(false);
   const start = async () => {
     setBusy(true);
-    try { const r = await api<any>('/flow/new', { body: {} }); toast(`Flow reel made: ${r.lines} voice lines${r.recording ? ' (your own recording)' : ''}. ${r.started ? 'Claude is writing the shots now.' : `Claude writes the shots on the next run${r.note ? ` (${r.note})` : ''}.`}`); go(`reel/${r.reel}`); }
+    try { const r = await api<any>('/flow/new', { body: {} }); toast(`Flow reel made: ${r.lines} voice lines${r.recording ? ' (your own recording)' : ''}. ${r.started ? `${ai()} is writing the shots now.` : `${ai()} writes the shots on the next run${r.note ? ` (${r.note})` : ''}.`}`); go(`reel/${r.reel}`); }
     catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(false); }
   };
-  return <button className="btn" disabled={busy} onClick={start} title="Claude writes the prompts, you make the clips in Google Flow with your Flow credits">{busy ? <Spinner /> : <I.film />} Flow reel</button>;
+  return <button className="btn" disabled={busy} onClick={start} title={`${ai()} writes the prompts, you make the clips in Google Flow with your Flow credits`}>{busy ? <Spinner /> : <I.film />} Flow reel</button>;
 }
 /** On a Flow reel waiting for clips: the prompts to paste into Flow, then the upload. */
 function FlowStep({ r, onDone }: { r: any; onDone: () => void }) {
@@ -1256,7 +1256,7 @@ function FlowStep({ r, onDone }: { r: any; onDone: () => void }) {
   const generate = async () => {
     if (!(await confirm({ title: `Make ${plan.left} clips with Gemini?`, text: `Gemini Omni Flash, ${plan.resolution}, ${plan.seconds} s each. This costs about US$${plan.estimate}, billed to your Google key.`, ok: `Make clips (≈ US$${plan.estimate})`, danger: true }))) return;
     setBusy(true);
-    try { await api(`/reels/${r.id}/flow/auto`, { method: 'POST' }); toast('Making the clips with Gemini. Claude starts editing when they are done.'); onDone(); }
+    try { await api(`/reels/${r.id}/flow/auto`, { method: 'POST' }); toast(`Making the clips with Gemini. ${ai()} starts editing when they are done.`); onDone(); }
     catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(false); }
   };
   const upload = async (list: FileList | null) => {
@@ -1283,7 +1283,7 @@ function FlowStep({ r, onDone }: { r: any; onDone: () => void }) {
   };
   const done = async () => {
     setBusy(true);
-    try { const d = await api<any>(`/reels/${r.id}/clips/done`, { method: 'POST' }); toast(d.started ? 'Claude is editing your Flow clips now.' : `Claude edits them on the next run${d.note ? ` (${d.note})` : ''}.`); onDone(); }
+    try { const d = await api<any>(`/reels/${r.id}/clips/done`, { method: 'POST' }); toast(d.started ? `${ai()} is editing your Flow clips now.` : `${ai()} edits them on the next run${d.note ? ` (${d.note})` : ''}.`); onDone(); }
     catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(false); }
   };
   return (
@@ -1310,7 +1310,7 @@ function FlowStep({ r, onDone }: { r: any; onDone: () => void }) {
       <ol className="dim" style={{ fontSize: 13, margin: '0 0 12px', paddingLeft: 18 }}>
         <li>By hand instead: open <a href="https://flow.google.com" target="_blank" rel="noreferrer">flow.google.com</a>, new project, video defaults <b>Veo 3.1 Lite, 9:16, x4</b>.</li>
         <li>Copy each prompt, generate, and download the takes. Downloads are picked up by themselves (matched to the shot by Flow's file name).</li>
-        <li>Or upload them below and press <b>Done</b>. Claude checks every take and edits them to the voice.</li>
+        <li>Or upload them below and press <b>Done</b>. {ai()} checks every take and edits them to the voice.</li>
       </ol>
       {plan && <div className="card" style={{ padding: 12, marginBottom: 12 }}>
         <div className="row between" style={{ gap: 8 }}>
@@ -1389,7 +1389,7 @@ function ClipEditModal({ go, onClose }: { go: Go; onClose: () => void }) {
       made = r.reel;
       for (let i = 0; i < files.length; i++) await upload(r.reel, files[i]!, i);
       const d = await api<any>(`/reels/${r.reel}/clips/done`, { method: 'POST' });
-      toast(d.started ? 'Clips uploaded. Claude is editing them now.' : `Clips uploaded. Claude edits them on the next run${d.note ? ` (${d.note})` : ''}.`);
+      toast(d.started ? `Clips uploaded. ${ai()} is editing them now.` : `Clips uploaded. ${ai()} edits them on the next run${d.note ? ` (${d.note})` : ''}.`);
       made = ''; onClose(); go(`reel/${r.reel}`);
     } catch (e) {
       if (made) await api(`/reels/${made}`, { method: 'DELETE' }).catch(() => {});
@@ -1414,18 +1414,18 @@ function ClipEditModal({ go, onClose }: { go: Go; onClose: () => void }) {
           <Field label="Name"><input className="input" placeholder="e.g. Balcony install, 3BHK flat" value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
           <Field label="Length"><select className="select" value={len} onChange={(e) => setLen(e.target.value)}><option value="8-15">8–15 s (punchy)</option><option value="15-30">15–30 s</option><option value="30-45">30–45 s</option><option value="45-60">45–60 s (recommended)</option></select></Field>
           <Field label="Style"><select className="select" value={mode} onChange={(e) => setMode(e.target.value)}>
-            <option value="music">Music only, cut on the beat (trending)</option><option value="text">Music + text on screen that tells the story</option><option value="voice+music">Voice-over + music (Claude writes it, ElevenLabs speaks it)</option></select></Field>
+            <option value="music">Music only, cut on the beat (trending)</option><option value="text">Music + text on screen that tells the story</option><option value="voice+music">Voice-over + music ({ai()} writes it, ElevenLabs speaks it)</option></select></Field>
           <Field label="Music"><select className="select" value={ownMusic ? '__own' : music} onChange={(e) => { if (e.target.value === '__own') { musicRef.current?.click(); return; } setOwnMusic(null); setMusic(e.target.value); }}>
-            <option value="">Claude picks the best track</option>{(looks?.music ?? []).filter((t: any) => t.enabled !== false).map((t: any) => <option key={t.file} value={t.file}>{t.title}{t.sound?.bpm ? ` · ${Math.round(t.sound.bpm)} bpm` : ''}{t.own ? ' · yours' : ''}</option>)}
+            <option value="">{ai()} picks the best track</option>{(looks?.music ?? []).filter((t: any) => t.enabled !== false).map((t: any) => <option key={t.file} value={t.file}>{t.title}{t.sound?.bpm ? ` · ${Math.round(t.sound.bpm)} bpm` : ''}{t.own ? ' · yours' : ''}</option>)}
             <option value="__own">{ownMusic ? `My music: ${ownMusic.name}` : '＋ Upload my own music…'}</option></select>
             <input ref={musicRef} type="file" accept=".mp3,.wav,.m4a,.aac,audio/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) { setOwnMusic(f); setMusic(''); } e.target.value = ''; }} />
             {ownMusic && <label className="row dim" style={{ gap: 6, fontSize: 12, marginTop: 6 }}><input type="checkbox" checked={ownRights} onChange={(e) => setOwnRights(e.target.checked)} /> I have the right to use this music</label>}
           </Field>
           {/voice/.test(mode) && <Field label="Captions"><select className="select" value={captions} onChange={(e) => setCaptions(e.target.value)}><option value="pop">Pop karaoke with glow (trending, default)</option><option value="bold-stroke">Bold with outline</option><option value="clean">Clean</option><option value="boxed">In a box</option><option value="giant">One big word at a time</option><option value="word">One small word at chest height (pro, with word groups)</option><option value="none">No captions</option></select></Field>}
         </div>
-        <Field label="What should the reel show? (Claude reads this)" hint="E.g. 'Installation day: start with the finished balcony, then the drilling and cable work, end with the happy family. Energetic.'"><textarea className="input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <Field label={`What should the reel show? (${ai()} reads this)`} hint="E.g. 'Installation day: start with the finished balcony, then the drilling and cable work, end with the happy family. Energetic.'"><textarea className="input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <div className="row between modal-actions">
-          <span className="dim" style={{ fontSize: 12.5 }}>{files.length < 2 && !busy ? <b style={{ color: 'var(--warn)' }}>{files.length ? 'Add at least one more clip. ' : 'Add at least 2 clips first. '}</b> : null}Claude looks at every clip, picks the best moments, cuts on the beat, adds moves, colour, transitions, text, sound effects and your outro. You review the stills before the final render.</span>
+          <span className="dim" style={{ fontSize: 12.5 }}>{files.length < 2 && !busy ? <b style={{ color: 'var(--warn)' }}>{files.length ? 'Add at least one more clip. ' : 'Add at least 2 clips first. '}</b> : null}{ai()} looks at every clip, picks the best moments, cuts on the beat, adds moves, colour, transitions, text, sound effects and your outro. You review the stills before the final render.</span>
           <button className="btn primary" disabled={busy || files.length < 2} onClick={start}>{busy ? <><Spinner /> Uploading {prog ? `${prog.i + 1}/${files.length}` : '…'}</> : <><I.upload /> Upload and edit</>}</button>
         </div>
       </div>
