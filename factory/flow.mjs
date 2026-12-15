@@ -139,8 +139,12 @@ export function voiceLines(text, seconds) {
 // as our customers are". Top Grills' buyers live in new high-rise flats: the home, the people and their clothes in
 // every prompt read as an affluent modern city family (FLOW.md §2, "Modern premium customers"); checkPlan refuses the
 // village cues (printed cotton kurtis, dupattas, bindi and bangles, frocks, barefoot children, faded clothes …).
-const REAL = "Real phone-camera footage in a stylish family's premium high-rise apartment: natural light from the windows and sky, true skin tones with visible skin texture.";
-const REAL_PLACE = "Real phone-camera footage in a premium modern high-rise apartment: natural light from the windows and sky.";
+// the opening names the reel's own kind of home: a bungalow reel opened with "high-rise apartment" and told Flow
+// two different places in one prompt (15 Dec 2026). A flat stays the default.
+const HOME_KIND = /\b(twin bungalow|bungalow|villa|row ?house|duplex|penthouse|farmhouse)\b/i;
+const homeOf = (place) => { const m = HOME_KIND.exec(place ?? ""); return m ? `premium modern ${m[1].toLowerCase()}` : "premium high-rise apartment"; };
+const REAL = (place) => `Real phone-camera footage in a stylish family's ${homeOf(place)}: natural light from the windows and sky, true skin tones with visible skin texture.`;
+const REAL_PLACE = (place) => `Real phone-camera footage in a ${homeOf(place).replace("premium high-rise", "premium modern high-rise")}: natural light from the windows and sky.`;
 /** only when people are in the shot: how the family carries itself */
 const PREMIUM_PEOPLE = "Everyone looks modern, well-groomed and well-dressed";
 const RULES = "One unbroken 8-second take at a natural pace; the same clothes and objects throughout, every object, wall, door and building keeping its exact shape and size. A clean picture without writing. Sound: quiet natural ambience, no speech or music.";
@@ -220,7 +224,7 @@ export function buildPrompt(shot, plan) {
   const look = (c) => String(c.look ?? "").replace(/[.\s]+$/, "");
   const parts = [
     "Vertical 9:16 video, 8 seconds.",
-    people.length ? REAL : REAL_PLACE,
+    people.length ? REAL(plan.place) : REAL_PLACE(plan.place),
     framingText(shot) ? `${framingText(shot)}.` : "",
     `${cap(shot.subject)}. ${cap(shot.action)}.`,
     // emotion: a small physical action of the face and body, not a label ("worried")

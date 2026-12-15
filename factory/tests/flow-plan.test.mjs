@@ -90,6 +90,10 @@ ok(checkPlan(prem).errors.some((e) => /cast boy: .*kurta/.test(e)), "the boy's e
 const oldp = structuredClone(good); oldp.place = "the balcony of an old society flat with terracotta tiles, plastic chairs and a clothesline, a view of cream towers";
 ok(checkPlan(oldp).errors.some((e) => /^place: .*low-budget/.test(e)), "old / low-budget place refused");
 ok(/premium high-rise apartment/.test(buildPrompt(good.shots[1], good)) && /well-groomed/.test(buildPrompt(good.shots[1], good)), "every prompt says premium home and well-groomed people");
+// the opening follows the reel's home: a bungalow reel is not told "high-rise apartment" (15 Dec 2026)
+const bung = { ...good, place: "a modern Ahmedabad bungalow balcony with stone walls and a garden below" };
+ok(good.shots.every((sh) => { const p = buildPrompt(sh, bung); return /premium modern bungalow/.test(p) && !/high-rise apartment/.test(p); }), "a bungalow reel opens every prompt with a bungalow, not a high-rise flat");
+ok(/premium modern villa/.test(buildPrompt(good.shots[1], { ...good, place: "a premium Villa terrace" })), "a villa reel opens with a villa");
 
 // what the checker must catch (the old rules that still hold)
 const bad = structuredClone(good);
