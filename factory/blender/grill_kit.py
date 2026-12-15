@@ -164,14 +164,17 @@ def _ink():
     mask = np.zeros((h, w), dtype=np.float32)
     rng = random.Random(316)
     for x, y in dots:
-        cx = w / 2 + (x - (pen - 2.5) / 2 + rng.uniform(-0.04, 0.04)) * pitch * px
-        cy = h / 2 + (y + rng.uniform(-0.035, 0.035)) * pitch * py
-        radius = pitch * rng.uniform(0.433, 0.473)
+        # Slight feed drift plus nozzle scatter. Keep every dot, including the point.
+        drift = 0.105 * math.sin(x * 0.19) + 0.052 * math.sin(x * 0.57)
+        cx = w / 2 + (x - (pen - 2.5) / 2 + rng.uniform(-0.084, 0.084)) * pitch * px
+        cy = h / 2 + (y + drift + rng.uniform(-0.082, 0.082)) * pitch * py
+        radius = pitch * rng.uniform(0.399, 0.506)
         j, i = int(cx) - 6, int(cy) - 6
         yy, xx = np.mgrid[i:i+13, j:j+13]
-        dist = np.hypot((xx + 0.5 - cx) / px, (yy + 0.5 - cy) / py)
+        dist = np.hypot((xx + 0.5 - cx) * rng.uniform(0.93, 1.08) / px, (yy + 0.5 - cy) / py)
         tile = mask[i:i+13, j:j+13]
-        np.maximum(tile, np.clip((radius - dist) * px + 0.5, 0, 1), out=tile)
+        coverage = np.clip((radius - dist) * px + 0.5, 0, 1)
+        np.maximum(tile, coverage * rng.uniform(0.85, 1.0), out=tile)
     rgba = np.ones((h, w, 4), dtype=np.float32)
     rgba[:, :, :3] = mask[:, :, None]
     return _image(LEGEND, rgba)
@@ -186,11 +189,14 @@ def _strand_map():
     h, w = 1536, 768
     v = np.arange(h, dtype=np.float32)[:, None] / h
     u = np.arange(w, dtype=np.float32)[None, :] / w
-    helix = 8 * (u - v) + 0.018 * np.sin(TAU * (5 * u + 2 * v))
+    helix = (8 * (u - v) + 0.041 * np.sin(TAU * (5 * u + 2 * v))
+             + 0.064 * np.cos(TAU * (2 * u - 3 * v))
+             + 0.023 * np.sin(TAU * (9 * u - 5 * v)))
     across = (helix + 0.5) % 1 - 0.5
     crown = np.sqrt(1 - 3.88 * across ** 2)
     # Bend each filament over the convex surface of a larger bundle.
-    wire = 1.23 * np.arcsin(1.96 * across) + 6 * v + 0.05 * np.sin(TAU * 3 * u)
+    wire = (1.23 * np.arcsin(1.96 * across) + 6 * v + 0.09 * np.sin(TAU * 3 * u)
+            + 0.055 * np.cos(TAU * (12 * u + 5 * v)))
     fine = np.sqrt(1 - 3.79 * ((wire + 0.5) % 1 - 0.5) ** 2)
     grain = np.random.default_rng(304).normal(0, 1, (h, w)).astype(np.float32)
     # Fine drawing marks change direction with the individual wires. Their
@@ -208,12 +214,12 @@ def _strand_map():
 
 def _rope_material(strands, ink=None):
     m = _material("Printed | " + LEGEND if ink else "Cable | jacketed steel",
-                  (0.59, 0.63, 0.69), 0.48, 0.32)
+                  (0.38, 0.425, 0.46), 0.39, 0.37)
     t = m.node_tree
     p = t.nodes['Principled BSDF']
     p.location = (70, 300)
     p.inputs['Coat Weight'].default_value = 1
-    p.inputs['Coat Roughness'].default_value = 0.086
+    p.inputs['Coat Roughness'].default_value = 0.117
     p.inputs['Coat IOR'].default_value = 1.48
     geom = _node(t, 'NewGeometry', -1240, -160, "Smooth outer jacket")
     t.links.new(geom.outputs['Normal'], p.inputs['Coat Normal'])
@@ -237,7 +243,7 @@ def _rope_material(strands, ink=None):
     rim.color_ramp.interpolation = 'EASE'
     t.links.new(angle.outputs['Value'], rim.inputs[0])
     t.links.new(rim.outputs[0], p.inputs['Emission Color'])
-    p.inputs['Emission Strength'].default_value = 1
+    p.inputs['Emission Strength'].default_value = 0.58
     uv = _node(t, 'UVMap', -1080, 350)
     uv.uv_map = 'Lay'
     tex = _node(t, 'TexImage', -865, 350)
@@ -249,8 +255,8 @@ def _rope_material(strands, ink=None):
     t.links.new(tex.outputs[0], normal.inputs['Color'])
     t.links.new(normal.outputs[0], p.inputs['Normal'])
     steel = _node(t, 'MixRGB', -485, 345, "Light grey stainless")
-    steel.inputs[1].default_value = (0.07, 0.08, 0.09, 1)
-    steel.inputs[2].default_value = (0.62, 0.655, 0.68, 1)
+    steel.inputs[1].default_value = (0.048, 0.056, 0.063, 1)
+    steel.inputs[2].default_value = (0.355, 0.407, 0.442, 1)
     t.links.new(tex.outputs['Alpha'], steel.inputs[0])
     t.links.new(steel.outputs[0], p.inputs['Base Color'])
     out = t.nodes['Material Output']
@@ -278,7 +284,21 @@ def _rope_material(strands, ink=None):
         pigment.inputs['Roughness'].default_value = 0.48
         pigment.inputs['Specular IOR Level'].default_value = 0.20
         mix = _node(t, 'MixShader', 560, 360)
-        t.links.new(stamp.outputs[0], mix.inputs[0])
+        # Compensate for the contrast lost as individual ink dots fall below
+        # one pixel. Preserve the actual dot coverage at macro distance.
+        camera = _node(t, 'CameraData', -755, 1080)
+        gain = _node(t, 'MapRange', -505, 1050)
+        gain.inputs[1].default_value = 0.48
+        gain.inputs[2].default_value = 1.60
+        gain.inputs[3].default_value = 1.0
+        gain.inputs[4].default_value = 3.8
+        t.links.new(camera.outputs['View Distance'], gain.inputs[0])
+        density = _node(t, 'Math', -245, 935)
+        density.operation = 'MULTIPLY'
+        density.use_clamp = True
+        t.links.new(stamp.outputs[0], density.inputs[0])
+        t.links.new(gain.outputs[0], density.inputs[1])
+        t.links.new(density.outputs[0], mix.inputs[0])
         t.links.new(p.outputs[0], mix.inputs[1])
         t.links.new(pigment.outputs[0], mix.inputs[2])
         t.links.new(mix.outputs[0], out.inputs[0])
@@ -304,6 +324,9 @@ def _rope(length, mat, stamp_center=None):
     uv[:, :, :, 1] = (np.arange(steps)[:, None, None] + (0, 0, 1, 1)) * (length / steps)
     lay_uv = uv.copy()
     lay_uv[..., 1] /= LAY
+    # Vary the pitch over several turns without disturbing the ink repeat.
+    lay_uv[..., 1] += (0.029 * np.sin(uv[..., 1] * 91)
+                       + 0.018 * np.sin(uv[..., 1] * 147))
     lay.data.foreach_set('uv', lay_uv.ravel())
     if stamp_center is not None:
         stamp = data.uv_layers.new(name="Stamp")
@@ -331,29 +354,37 @@ def _tracks(parent, width, heights, xs, finish, silver, rubber):
     washer = _pin("Black washer", 0.0074, 0.0024, rubber)
     head = _pin("Stainless hex", 0.0048, 0.004, silver, 6)
     screw = _pin("Cover screw", 0.0032, 0.0015, silver)
+    tracks = []
     for side, z, s in (("Sill", heights[0], 1), ("Soffit", heights[1], -1)):
         c = _collection(side + " | covered angle", parent)
-        _extrude(c, "L section", width,
+        base = _extrude(c, "L section", width,
                  [(-14, 0), (10, 0), (10, 21), (8, 21), (8, 2), (-14, 2)], finish, z, s)
-        _extrude(c, "Flat cover | folded lip", width,
+        cover = _extrude(c, "Flat cover | folded lip", width,
                  [(-14, 2), (-14, 19), (-10, 23), (-2.7, 23), (-2.7, 21.6),
                   (-9.4, 21.6), (-12.6, 18.4), (-12.6, 2)], finish, z, s)
-        _extrude(c, "Rear lip", width, [(2.7, 19.6), (8.1, 19.6), (8.1, 21), (2.7, 21)], finish, z, s)
+        lip = _extrude(c, "Rear lip", width, [(2.7, 19.6), (8.1, 19.6), (8.1, 21), (2.7, 21)], finish, z, s)
+        bolts = []
         for x in xs:
             for data, y in ((washer, 0.0068), (head, 0.0036)):
                 part = _object(c, data.name, data, (x, y, z + s * 0.011))
                 part.rotation_euler.x = math.pi / 2
+                bolts.append(part)
         count = max(2, math.ceil(width / 0.38))
+        strip = [cover]
         for i in range(count):
             x = width * ((i + 0.5) / count - 0.5)
             part = _object(c, "Cover fixing", screw, (x, -0.01455, z + s * 0.010))
             part.rotation_euler.x = math.pi / 2
+            strip.append(part)
             for dx, dz in ((0.0035, 0.00068), (0.00068, 0.0035)):
-                _box(c, "Phillips recess", (x, -0.01530, z + s * 0.010),
-                     (dx, 0.00005, dz), rubber)
+                strip.append(_box(c, "Phillips recess", (x, -0.01530, z + s * 0.010),
+                     (dx, 0.00005, dz), rubber))
+        rail = [base, lip]
         for sign in (-1, 1):
-            _box(c, "End cap", (sign * (width/2 - 0.0007), -0.002, z+s*0.0105),
-                 (0.0014, 0.0238, 0.0208), finish, 0.00045)
+            rail.append(_box(c, "End cap", (sign * (width/2 - 0.0007), -0.002, z+s*0.0105),
+                 (0.0014, 0.0238, 0.0208), finish, 0.00045))
+        tracks.append(SimpleNamespace(rail=rail, cover=strip, bolts=bolts))
+    return tracks
 
 
 def _loop(c, pts, mat):
@@ -381,15 +412,20 @@ def _support(parent, width, heights, xs, z, cable, silver, rubber):
                       (-2, 2.47), (-1, 3.4), (1, 3.4), (2, 2.47),
                       (3, 2.02), (4.4, 1.89), (10.8, 1.89), (11, 1.68))], silver)
     y = -DIAMETER
+    clips = []
     for x in xs:
-        _object(c, arm.name, arm, (x, y, z)).rotation_euler.y = math.pi/2
-        _object(c, stem.name, stem, (x, 0, z))
+        sleeve = _object(c, arm.name, arm, (x, y, z))
+        sleeve.rotation_euler.y = math.pi/2
+        clips.append((sleeve, _object(c, stem.name, stem, (x, 0, z))))
     run = width/2 - 0.023
-    _object(c, "Support | 2.5 mm", _rope(2 * run, cable), (-run, y, z)).rotation_euler.y = math.pi/2
+    line = _object(c, "Support | 2.5 mm", _rope(2 * run, cable), (-run, y, z))
+    line.rotation_euler.y = math.pi/2
     pin = _pin("Shoulder bolt", 0.0042, 0.011, silver)
     washer = _pin("Anchor washer", 0.008, 0.002, rubber)
     nut = _pin("Anchor | hex", 0.006, 0.0045, silver, 6)
+    ends = []
     for s in (-1, 1):
+        start = len(c.objects)
         x = s * (width/2 - 0.011)
         for data, dy in ((washer, 0.005), (pin, 0), (nut, -0.006)):
             _object(c, data.name, data, (x, y+dy, z+0.0057)).rotation_euler.x = math.pi/2
@@ -399,12 +435,18 @@ def _support(parent, width, heights, xs, z, cable, silver, rubber):
         _loop(c, [(x+s*a/1000, y, z+b/1000) for a, b in pts], silver)
         _box(c, "Swaged ferrule", (x - s*0.017, y, z+0.00142),
              (0.009, 0.004, 0.0066), silver, 0.00135)
+        ends.append(list(c.objects)[start:])
+    crossbar = list(c.objects)
+    tails = []
     # Folded back vertical tails under the end covers, as in the sill detail.
     for x, base, sign in ((xs[0], heights[0], 1), (xs[-1], heights[1], -1)):
+        start = len(c.objects)
         _loop(c, [(x+sign*a/1000, 0, base+sign*b/1000)
                   for a, b in ((0, 15), (-3, 9), (-8, 12), (-7, 23), (-3, 34), (-2.8, 53))], silver)
         _box(c, "End crimp", (x-sign*0.0015, 0, base+sign*0.039),
              (0.0063, 0.004, 0.010), silver, 0.0012)
+        tails.append(list(c.objects)[start:])
+    return SimpleNamespace(parts=crossbar, line=line, clips=clips, ends=ends, tails=tails)
 
 
 def _marble():
@@ -552,22 +594,23 @@ def _world(scene):
     bg.inputs[1].default_value = 0.82
 
 
-def build_kit(width=3.2, height=2.95, track_colour="dark", *, print_yaw=0.0, scene=None):
+def build_kit(width=3.2, height=2.95, track_colour="dark", *, print_yaw=0.0,
+              sill=1.0, exterior=True, scene=None):
     """Build a complete kit without clearing existing objects. Distances are metres.
 
     Height is the ceiling above the finished floor. The stamp faces the room
     (-Y) at zero yaw. Positive angles rotate about Z, in radians. The returned
     coordinates are suitable for framing a shot or attaching a focus target.
+    Set exterior=False for a freestanding studio sample.
     """
-    if width < 0.16 or height < 1.55:
-        raise ValueError("Allow at least 0.16 m rail width and 1.55 m ceiling height")
+    if width < 0.16 or sill < 0 or height - sill < 0.30:
+        raise ValueError("Allow a 0.16 m rail and a 0.30 m clear span above the sill")
     if track_colour not in ("dark", "white"):
         raise ValueError("track_colour must be 'dark' or 'white'")
     scene = scene or bpy.context.scene
     scene.unit_settings.system = 'METRIC'
     scene.unit_settings.scale_length = 1.0
     root = _collection("Top Grills", scene.collection)
-    sill = 1.0
     span = height - sill
     # Leave room for eyes and ferrules on each side, distributing the rest equally.
     count = 1 + math.floor((width - 0.108) / SPACING)
@@ -595,13 +638,15 @@ def build_kit(width=3.2, height=2.95, track_colour="dark", *, print_yaw=0.0, sce
                       marked if i == hero else blank, (x, 0, bottom))
         obj.rotation_euler.z = print_yaw
         verticals.append(obj)
-    _tracks(root, width, heights, xs, finish, silver, rubber)
-    _support(root, width, heights, xs, support_z, plain, silver, rubber)
-    _balcony(root, width, height, sill)
-    _skyline(root)
-    _world(scene)
+    tracks = _tracks(root, width, heights, xs, finish, silver, rubber)
+    support = _support(root, width, heights, xs, support_z, plain, silver, rubber)
+    if exterior:
+        _balcony(root, width, height, sill)
+        _skyline(root)
+        _world(scene)
     return SimpleNamespace(root=root, cables=verticals, printed=verticals[hero],
                            stamp=Vector((xs[hero], 0, stamp_z)), support_z=support_z,
-                           sill=sill, height=height, width=width)
+                           sill=sill, height=height, width=width, support=support,
+                           lower=tracks[0], upper=tracks[1])
 
 
