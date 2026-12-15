@@ -230,6 +230,12 @@ export function geminiAccountError(text: string): AccountCheck | null {
     message: 'Google accepted the sign-in, but this account has no Gemini plan of its own. This happens with work or school (Google Workspace) accounts.',
     fix: 'Sign out and sign in again with the personal Google account (…@gmail.com) that has Gemini / Google AI Pro. Or, for a work or school account, enter a Google Cloud project ID below. Or switch to "API key".',
     link: 'https://geminicli.com/docs/get-started/authentication/#set-gcp' };
+  // Google ended Gemini CLI's personal-account sign-in (free / Google AI Pro) in Dec 2026: every personal Google
+  // account now gets this answer, so signing in again or with another Gmail cannot fix it (seen 15 Dec 2026, CLI 0.73.0)
+  if (/no longer supported for Gemini Code Assist for individuals|migrate to the Antigravity/i.test(t)) return { ok: false, problem: 'personal-login-ended',
+    message: 'Google no longer lets Gemini CLI run on a personal Google account (free or Google AI Pro). It moved that to its Antigravity apps. This is not a ban, and signing in again will not change it.',
+    fix: 'Switch Gemini to "API key" (a key from aistudio.google.com, the same as GEMINI_API_KEY), or use a Google Cloud project with Gemini Code Assist Standard or Enterprise. Your Gemini app subscription keeps working as before.',
+    link: 'https://geminicli.com/docs/get-started/authentication/' };
   if (/If you are using a Google Cloud or Enterprise account/i.test(t) || /not eligible|ineligible/i.test(t)) {
     const reason = t.split(/If you are using a Google Cloud or Enterprise account/i)[0]!.split('\n').map((l) => l.trim()).filter((l) => l && !/^\s*at\s/.test(l) && !/^[{}[\]]/.test(l)).pop()?.replace(/^(Error|IneligibleTierError):\s*/, '').slice(0, 300);
     const workspace = /workspace|dasher|organi[sz]ation|administrator/i.test(t);
