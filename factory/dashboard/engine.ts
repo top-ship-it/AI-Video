@@ -246,6 +246,7 @@ const SIGN_IN_FILES: Record<AgentId, string[]> = {
   gemini: ['.gemini/oauth_creds.json', '.gemini/google_accounts.json'],
   opencode: ['.local/share/opencode/auth.json'],
   copilot: ['.copilot/config.json'],
+  antigravity: [], // agy keeps its sign-in in the OS key store (Windows Credential Manager): checked with "agy login --status"
 };
 const recheckAt = new Map<AgentId, ReturnType<typeof setTimeout>>();
 const lastRecheck = new Map<AgentId, number>();
@@ -356,10 +357,17 @@ let install: { agent?: AgentId; status: 'idle' | 'running' | 'done' | 'failed'; 
 export const installState = () => install;
 export function installAgent(id: AgentId) {
   if (install.status === 'running') throw new Error(`Already installing ${AGENTS[install.agent!].short}.`);
-  const npm = Bun.which('npm');
-  if (!npm) throw new Error('npm (Node.js) is not installed on this computer.');
+  let argv: string[];
+  if (AGENTS[id].installCmd) {
+    // the vendor's own installer (Antigravity: Google's script, which checks the download's SHA-512 before installing)
+    if (process.platform !== 'win32') argv = ['sh', '-c', 'curl -fsSL https://antigravity.google/cli/install.sh | bash'];
+    else argv = ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', AGENTS[id].installCmd!];
+  } else {
+    const npm = Bun.which('npm');
+    if (!npm) throw new Error('npm (Node.js) is not installed on this computer.');
+    argv = /\.(cmd|bat)$/i.test(npm) ? ['cmd', '/d', '/s', '/c', `npm install -g ${AGENTS[id].npm}`] : [npm, 'install', '-g', AGENTS[id].npm];
+  }
   install = { agent: id, status: 'running' };
-  const argv = /\.(cmd|bat)$/i.test(npm) ? ['cmd', '/d', '/s', '/c', `npm install -g ${AGENTS[id].npm}`] : [npm, 'install', '-g', AGENTS[id].npm];
   const proc = Bun.spawn(argv, { cwd: ROOT, stdout: 'pipe', stderr: 'pipe' });
   let err = ''; (async () => { err = await new Response(proc.stderr).text(); })(); (async () => { await new Response(proc.stdout).text(); })();
   proc.exited.then((code) => {

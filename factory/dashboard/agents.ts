@@ -12,8 +12,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
 
-export type AgentId = 'claude' | 'codex' | 'gemini' | 'opencode' | 'copilot';
-export const AGENT_IDS: AgentId[] = ['claude', 'codex', 'gemini', 'opencode', 'copilot'];
+export type AgentId = 'claude' | 'codex' | 'gemini' | 'antigravity' | 'opencode' | 'copilot';
+export const AGENT_IDS: AgentId[] = ['claude', 'codex', 'gemini', 'antigravity', 'opencode', 'copilot'];
 
 /** One line of the live feed, plus what a run learns about itself from the agent's output. */
 export type FeedEv = { kind: 'info' | 'text' | 'tool' | 'log' | 'warn' | 'error' | 'done'; text: string };
@@ -24,7 +24,9 @@ export type AgentDef = {
   label: string;          // "ChatGPT (Codex CLI)"
   short: string;          // "Codex" (used in "Codex is working")
   vendor: string;
-  npm: string;            // npm package
+  npm: string;            // npm package ('' when it installs another way: see installCmd)
+  /** Install command shown (and run) instead of npm, for CLIs that ship their own installer. */
+  installCmd?: string;
   bin: string;            // program name
   /** How the account login works from the dashboard:
    *  'claude'  = the existing claude.ai link + code box
@@ -58,6 +60,16 @@ export const AGENTS: Record<AgentId, AgentDef> = {
     keyHelp: 'add GEMINI_API_KEY (aistudio.google.com; the same key as the AI images) on the API keys page.', modelHelp: 'empty = auto; or pro, flash, or a full model name',
     note: 'A Google account login has a free daily allowance. Google sign-in opens a window on this computer once; on a server, use an API key.',
   },
+  // Google's replacement for Gemini CLI on personal Google accounts (Google AI Pro / Ultra / free) since mid-2026:
+  // Gemini CLI now answers those accounts "no longer supported for Gemini Code Assist for individuals". Facts from
+  // antigravity.google/docs (cli/headless, cli/reference, install), read 15 Dec 2026.
+  antigravity: {
+    id: 'antigravity', label: 'Google Antigravity CLI (agy)', short: 'Antigravity', vendor: 'Google', npm: '', bin: 'agy',
+    installCmd: 'irm https://antigravity.google/cli/install.ps1 | iex',
+    accountLogin: 'window', accountName: 'Google account (Google AI Pro, Ultra or free)', keyEnv: ['GEMINI_API_KEY', 'GOOGLE_GEMINI_API_KEY'],
+    keyHelp: 'add GEMINI_API_KEY (aistudio.google.com, the same key as the AI images) on the API keys page.', modelHelp: 'empty = your Antigravity default; or flash, pro, or a model name from "agy models"',
+    note: "Google's own CLI for Gemini on a personal Google account: it uses your Google AI Pro plan, like the Gemini app. It signs in once (shared with the Antigravity app) and then runs headless.",
+  },
   opencode: {
     id: 'opencode', label: 'OpenCode (any provider)', short: 'OpenCode', vendor: 'open source', npm: '@opencode/cli', bin: 'opencode',
     accountLogin: 'window', accountName: 'provider account (OpenCode asks which)',
@@ -79,7 +91,7 @@ export const AGENTS: Record<AgentId, AgentDef> = {
  *  read the shim and start what it points at (an .exe directly, a .js file with node). */
 export function resolveBin(id: AgentId, custom?: string): string[] | null {
   if (custom && fs.existsSync(custom)) return /\.(c|m)?js$/i.test(custom) ? ['node', custom] : [custom];
-  const w = Bun.which(AGENTS[id].bin, { PATH: process.env.PATH ?? process.env.Path ?? '' });
+  const w = Bun.which(AGENTS[id].bin, { PATH: process.env.PATH ?? process.env.Path ?? '' }) ?? (id === 'antigravity' ? agyHomeBin() : null);
   if (!w) return null;
   if (!/\.(cmd|bat)$/i.test(w)) return [w];
   try {
@@ -89,6 +101,14 @@ export function resolveBin(id: AgentId, custom?: string): string[] | null {
     if (t) return /\.(c|m)?js$/i.test(t) ? ['node', t] : [t];
   } catch {}
   return null;
+}
+
+/** Where Google's installer puts agy, for a dashboard started before the install changed PATH. */
+function agyHomeBin(): string | null {
+  const c = process.platform === 'win32'
+    ? path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), 'AppData', 'Local'), 'agy', 'bin', 'agy.exe')
+    : path.join(os.homedir(), '.local', 'bin', 'agy');
+  return fs.existsSync(c) ? c : null;
 }
 
 // ------------------------------------------------------------------ the adapter note for agents other than Claude Code
@@ -122,6 +142,7 @@ export function agentCommands(id: AgentId, bin: string[]): string[][] {
   const v = [...bin, '--version'];
   if (id === 'codex') return [v, [...bin, 'login', 'status']];
   if (id === 'opencode') return [v, [...bin, 'auth', 'list', '--format', 'json']];
+  if (id === 'antigravity') return [v, [...bin, 'login', '--status']]; // exits 0 when signed in, 1 when not
   return [v];
 }
 type Res = { code: number; out: string; err: string };
@@ -141,6 +162,12 @@ export function readAgentStatus(id: AgentId, res: Res[]): { version: string | nu
     const has = fs.existsSync(path.join(ghome(), 'oauth_creds.json'));
     let sel = ''; try { sel = JSON.parse(fs.readFileSync(path.join(ghome(), 'settings.json'), 'utf8'))?.security?.auth?.selectedType ?? ''; } catch {}
     return { version, loggedIn: has, method: has ? 'Google account' : sel || undefined };
+  }
+  if (id === 'antigravity') {
+    const r = res[1];
+    if (r?.code === 0) return { version, loggedIn: true, method: 'Google account' };
+    if (r?.code === 1) return { version, loggedIn: false };
+    return { version, loggedIn: null, error: 'Could not read the sign-in status.' };
   }
   if (id === 'opencode') {
     try {
@@ -188,6 +215,9 @@ export function loginSpec(id: AgentId, bin: string[], _root: string): LoginSpec 
   if (id === 'gemini') return { mode: 'window', argv: windowArgv(bin, [], 'Gemini sign-in'),
     message: 'A Gemini window is open on this computer: choose "Login with Google", sign in in the browser, then close the window.',
     logout: nodeRm(path.join(ghome(), 'oauth_creds.json')) };
+  if (id === 'antigravity') return { mode: 'window', argv: windowArgv(bin, ['login'], 'Antigravity sign-in'),
+    message: 'An Antigravity window is open on this computer: sign in with your Google account in the browser that opens (the one with Google AI Pro), then close the window.',
+    logout: [...bin, 'logout'] };
   if (id === 'opencode') return { mode: 'window', argv: windowArgv(bin, ['auth', 'login'], 'OpenCode sign-in'),
     message: 'An OpenCode window is open on this computer: pick your provider, sign in, then close the window.',
     logoutHelp: 'Run `opencode auth logout <provider>` in a terminal.' };
@@ -234,7 +264,7 @@ export function geminiAccountError(text: string): AccountCheck | null {
   // account now gets this answer, so signing in again or with another Gmail cannot fix it (seen 15 Dec 2026, CLI 0.73.0)
   if (/no longer supported for Gemini Code Assist for individuals|migrate to the Antigravity/i.test(t)) return { ok: false, problem: 'personal-login-ended',
     message: 'Google no longer lets Gemini CLI run on a personal Google account (free or Google AI Pro). It moved that to its Antigravity apps. This is not a ban, and signing in again will not change it.',
-    fix: 'Switch Gemini to "API key" (a key from aistudio.google.com, the same as GEMINI_API_KEY), or use a Google Cloud project with Gemini Code Assist Standard or Enterprise. Your Gemini app subscription keeps working as before.',
+    fix: 'Choose "Google Antigravity CLI" on this page instead: it is Google\'s replacement and runs on your Google AI Pro plan with the same Google sign-in. Or switch Gemini to "API key" (aistudio.google.com).',
     link: 'https://geminicli.com/docs/get-started/authentication/' };
   if (/If you are using a Google Cloud or Enterprise account/i.test(t) || /not eligible|ineligible/i.test(t)) {
     const reason = t.split(/If you are using a Google Cloud or Enterprise account/i)[0]!.split('\n').map((l) => l.trim()).filter((l) => l && !/^\s*at\s/.test(l) && !/^[{}[\]]/.test(l)).pop()?.replace(/^(Error|IneligibleTierError):\s*/, '').slice(0, 300);
@@ -283,6 +313,14 @@ export function runSpec(id: AgentId, o: RunOpts): { argv: string[]; stdin?: stri
     if (o.key) o.env.GEMINI_API_KEY = o.key.value; else geminiAccountEnv(o.env, o.project); // the Google login (+ Cloud project)
     o.env.GEMINI_CLI_TRUST_WORKSPACE = 'true';
     return { argv: [...o.bin, '--output-format', 'stream-json', '--approval-mode', 'yolo', ...(m ? ['-m', m] : [])], stdin: o.prompt, how: 'auto-approve', model: m };
+  }
+  if (id === 'antigravity') {
+    // the long factory prompt goes in on stdin as one stream-json user event; the live feed comes back as stream-json
+    // (cli/headless docs). An API key needs modelProvider "gemini" for this run only (--settings is never saved).
+    if (o.key) o.env.GEMINI_API_KEY = o.key.value;
+    return { argv: [...o.bin, '--input-format', 'stream-json', '--output-format', 'stream-json', '--dangerously-skip-permissions',
+      ...(o.key ? ['--settings', '{"modelProvider":"gemini"}'] : []), ...(m ? ['--model', m] : []), '--effort', 'high'],
+      stdin: JSON.stringify({ event: 'user', message: { content: o.prompt } }) + '\n', how: 'auto-approve · effort high', model: m };
   }
   if (id === 'opencode') return { argv: [...o.bin, 'run', '--format', 'json', '--auto', ...(m ? ['-m', m] : [])], stdin: o.prompt, how: 'auto-approve', model: m };
   if (id === 'copilot') {
@@ -405,6 +443,41 @@ function parseGemini(ev: any, f: Facts): FeedEv[] {
   return out;
 }
 
+/** Antigravity CLI `--output-format stream-json`: init / step_update (agent_response text, tool steps) / result. */
+const describeAgyTool = (name: string, p: any) => {
+  if (/run_command|shell|terminal/i.test(name)) return `$ ${short(p?.CommandLine ?? p?.command)}`;
+  const file = p?.TargetFile ?? p?.AbsolutePath ?? p?.file_path ?? p?.path ?? p?.FilePath;
+  return file ? `${name} ${rel(file)}` : name;
+};
+function parseAntigravity(ev: any, f: Facts): FeedEv[] {
+  if (ev.event === 'init') { const i = ev.init ?? {}; if (i.model) f.model = i.model; return [{ kind: 'info', text: `Antigravity session started${i.model ? ` · model ${i.model}` : ''}${i.permission_mode ? ` · ${i.permission_mode}` : ''}` }]; }
+  if (ev.event === 'step_update') {
+    const s = ev.step_update ?? {};
+    if (s.step_type === 'agent_response') {
+      f._buf = (f._buf ?? '') + String(s.text_delta ?? '');
+      return s.state === 'DONE' ? flushText(f) : [];
+    }
+    if (s.step_type === 'tool' && s.state === 'DONE') {
+      const out = flushText(f); const t = s.tool_info ?? {}; f.tools++;
+      out.push({ kind: 'tool', text: describeAgyTool(String(t.name ?? s.tool_name ?? 'tool'), t.parameters) });
+      if (t.error) out.push({ kind: 'warn', text: String(t.error.message ?? t.error.type ?? 'tool failed').slice(0, 400) });
+      return out;
+    }
+    return [];
+  }
+  if (ev.event === 'result') {
+    const r = ev.result ?? {}, u = r.usage ?? {}, out = flushText(f);
+    addTokens(f, { input: u.input_tokens, output: u.output_tokens, reasoning: u.thinking_tokens, cacheRead: u.cache_read_tokens });
+    if (typeof r.duration_seconds === 'number') f.durationMs = Math.round(r.duration_seconds * 1000);
+    if (typeof r.num_turns === 'number') f.turns = r.num_turns;
+    if (r.response && !f.summary) f.summary = lastLine(String(r.response));
+    if (r.status && r.status !== 'SUCCESS') { f.error = String(r.error ?? `Antigravity stopped (${r.status})`).slice(0, 400); out.push({ kind: 'error', text: f.error }); }
+    f.finished = true; // one turn: the run is complete (stdin may still be open)
+    return out;
+  }
+  return [];
+}
+
 /** OpenCode `run --format json`: text / tool_use / step_finish / error / retry. */
 function parseOpencode(ev: any, f: Facts): FeedEv[] {
   const part = ev.part ?? {};
@@ -465,6 +538,7 @@ export function parseLine(id: AgentId, line: string, f: RunFacts & { tools: numb
   if (id === 'claude') return parseClaude(ev, fx);
   if (id === 'codex') return parseCodex(ev, fx);
   if (id === 'gemini') return parseGemini(ev, fx);
+  if (id === 'antigravity') return parseAntigravity(ev, fx);
   if (id === 'opencode') return parseOpencode(ev, fx);
   return parseCopilot(ev, fx);
 }

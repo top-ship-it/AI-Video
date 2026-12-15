@@ -270,8 +270,8 @@ function AgentCard({ a, data, reload, busy }: { a: any; data: any; reload: () =>
         : !a.hasKey && <p className="dim" style={{ margin: '0 0 10px', fontSize: 12.5 }}>To run on an API key instead: {a.keyHelp}</p>}
       {!st.installed ? <div className="stack">
         <div className="row"><span className="chip bad">Not installed</span></div>
-        <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Install {a.label} on this computer (needs Node.js):</p>
-        <CopyLine text={`npm install -g ${a.npm}`} />
+        <p className="muted" style={{ margin: 0, fontSize: 13.5 }}>Install {a.label} on this computer{a.installCmd ? ' (Google\'s own installer, in PowerShell)' : ' (needs Node.js)'}:</p>
+        <CopyLine text={a.installCmd ?? `npm install -g ${a.npm}`} />
         <button className="btn primary sm" disabled={working || install?.status === 'running'} onClick={() => call('/engine/install', { agent: a.id }, 'Installing…')}>{install?.status === 'running' ? <><Spinner /> Installing…</> : 'Install now'}</button>
         {install?.status === 'failed' && <div className="note warn" style={{ fontSize: 12.5 }}>{install.message}</div>}
       </div> : <div className="stack">

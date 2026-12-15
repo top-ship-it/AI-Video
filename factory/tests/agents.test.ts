@@ -11,7 +11,7 @@ const ok = (cond: unknown, name: string) => { if (cond) pass++; else { fail++; c
 const feed = (id: AgentId, lines: unknown[]) => { const f: any = { tools: 0 }; const ev = lines.flatMap((l) => parseLine(id, typeof l === 'string' ? l : JSON.stringify(l), f)); ev.push(...flushFeed(id, f)); return { ev, f }; };
 
 // definitions
-ok(AGENT_IDS.length === 5 && AGENT_IDS.every((id) => AGENTS[id].npm && AGENTS[id].bin && AGENTS[id].keyEnv.length), 'every AI has a package, a program and a key name');
+ok(AGENT_IDS.length === 6 && AGENT_IDS.every((id) => (AGENTS[id].npm || AGENTS[id].installCmd) && AGENTS[id].bin && AGENTS[id].keyEnv.length), 'every AI has an installer, a program and a key name');
 ok(adapterNote('claude') === '' && /SKILL\.md/.test(adapterNote('codex')) && /\.env\.local/.test(adapterNote('gemini')), 'only non-Claude agents get the adapter note');
 
 // status
@@ -114,7 +114,7 @@ if (process.platform === 'win32') {
   const ie = geminiAccountError('IneligibleTierError: Your current account is not eligible for Gemini Code Assist for individuals because it is a Google Workspace account.\n\nIf you are using a Google Cloud or Enterprise account, ensure the GOOGLE_CLOUD_PROJECT ...');
   ok(ie?.problem === 'not-eligible' && /Workspace account/.test(ie.message!) && /gmail/.test(ie.fix!), 'gemini: ineligible account, with Google\'s own reason');
   const ended = readGeminiCheck({ code: 1, out: '', err: 'An unexpected critical error occurred: IneligibleTierError: This client is no longer supported for Gemini Code Assist for individuals. To continue using Gemini, please migrate to the Antigravity suite of products: https://antigravity.google\nIf you are using a Google Cloud or Enterprise account, ensure the GOOGLE_CLOUD_PROJECT or GOOGLE_CLOUD_PROJECT_ID environment variable is set' });
-  ok(ended.problem === 'personal-login-ended' && /not a ban/.test(ended.message!) && /API key/.test(ended.fix!), 'gemini: personal sign-in ended by Google (real 15 Dec 2026 answer) is explained, not "try another account"');
+  ok(ended.problem === 'personal-login-ended' && /not a ban/.test(ended.message!) && /Antigravity CLI/.test(ended.fix!), 'gemini: personal sign-in ended by Google (real 15 Dec 2026 answer) is explained, not "try another account"');
   ok(geminiAccountError('Please set an Auth method in your settings.json or specify one of the following')?.problem === 'no-auth', 'gemini: no auth method');
   ok(geminiAccountError('invalid_grant: Token has been expired or revoked.')?.problem === 'expired', 'gemini: expired sign-in');
   ok(geminiAccountError('Gemini for Google Cloud API has not been used in project my-proj-1 before')?.problem === 'project-api', 'gemini: project without the Gemini API');
@@ -133,6 +133,39 @@ if (process.platform === 'win32') {
   runSpec('gemini', { bin: ['gemini'], prompt: 'P', key: null, root: '.', env: e2, project: 'my-project-123' });
   ok(e2.GOOGLE_CLOUD_PROJECT === 'my-project-123' && e2.GOOGLE_GENAI_USE_GCA === 'true', 'gemini run: the saved Cloud project is passed on');
   ok(geminiCheckArgv(['gemini']).join(' ') === 'gemini -p Reply with the single word OK. --output-format json', 'gemini check: one tiny prompt, JSON out');
+}
+
+// Antigravity CLI (agy): Google's replacement for Gemini CLI on personal accounts (examples from antigravity.google/docs/cli/headless)
+{
+  ok(AGENT_IDS.includes('antigravity') && AGENTS.antigravity.bin === 'agy' && /antigravity\.google\/cli\/install\.ps1/.test(AGENTS.antigravity.installCmd ?? ''), 'antigravity: listed, program agy, Google installer');
+  ok(agentCommands('antigravity', ['agy']).some((c) => c.join(' ') === 'agy login --status'), 'antigravity: status command');
+  ok(readAgentStatus('antigravity', [{ code: 0, out: 'agy 1.5.23', err: '' }, { code: 0, out: '', err: '' }]).loggedIn === true, 'antigravity: signed in (exit 0)');
+  ok(readAgentStatus('antigravity', [{ code: 0, out: 'agy 1.5.23', err: '' }, { code: 1, out: '', err: '' }]).loggedIn === false, 'antigravity: not signed in (exit 1)');
+  ok(readAgentStatus('antigravity', [{ code: 0, out: 'agy 1.5.23', err: '' }]).version === '1.5.23', 'antigravity: version');
+  const ls = loginSpec('antigravity', ['agy'], '.');
+  ok(ls.mode === 'window' && ls.logout?.join(' ') === 'agy logout' && (process.platform !== 'win32' || ls.argv.join(' ').includes('login')), 'antigravity: sign-in window, sign-out command');
+  const aenv: Record<string, string | undefined> = {};
+  const sp = runSpec('antigravity', { bin: ['agy'], prompt: 'Make the reel', model: 'pro', key: null, root: '.', env: aenv });
+  ok(sp.argv.join(' ') === 'agy --input-format stream-json --output-format stream-json --dangerously-skip-permissions --model pro --effort high', 'antigravity: headless stream-json run, auto-approve, model, effort');
+  ok(JSON.parse(sp.stdin!.trim()).message.content === 'Make the reel' && aenv.GEMINI_API_KEY === undefined, 'antigravity: the prompt goes in on stdin; the account login, no key');
+  const kenv: Record<string, string | undefined> = {};
+  const kp = runSpec('antigravity', { bin: ['agy'], prompt: 'P', key: { name: 'GEMINI_API_KEY', value: 'k' }, root: '.', env: kenv });
+  ok(kenv.GEMINI_API_KEY === 'k' && kp.argv.includes('{"modelProvider":"gemini"}'), 'antigravity: API key mode sets modelProvider for this run only');
+  const a = feed('antigravity', [
+    { event: 'init', conversation_id: 'c1', init: { cwd: 'D:/AI Video', tools: ['run_command'], permission_mode: 'always-proceed' } },
+    { event: 'step_update', step_update: { conversation_id: 'c1', step_index: 2, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'Making ' } },
+    { event: 'step_update', step_update: { conversation_id: 'c1', step_index: 2, state: 'DONE', step_type: 'agent_response', text_delta: 'the reel.\n' } },
+    { event: 'step_update', step_update: { conversation_id: 'c1', step_index: 4, state: 'DONE', step_type: 'tool', tool_name: 'run_command', tool_info: { name: 'run_command', parameters: { CommandLine: 'node factory/run.mjs plan' }, output: 'ok' } } },
+    { event: 'step_update', step_update: { step_index: 5, state: 'DONE', step_type: 'tool', tool_info: { name: 'write_to_file', parameters: { TargetFile: 'factory/x.md' }, error: { type: 'denied', message: 'no access' } } } },
+    { event: 'result', result: { conversation_id: 'c1', status: 'SUCCESS', response: 'Done: reel ready.\n', duration_seconds: 7.16, num_turns: 1, usage: { input_tokens: 10415, output_tokens: 657, thinking_tokens: 616, cache_read_tokens: 8113, total_tokens: 11072 } } },
+  ]);
+  ok(a.ev.some((e) => e.kind === 'info' && /always-proceed/.test(e.text)), 'antigravity feed: session start');
+  ok(a.ev.some((e) => e.kind === 'text' && e.text === 'Making the reel.'), 'antigravity feed: streamed text joined');
+  ok(a.ev.some((e) => e.kind === 'tool' && e.text === '$ node factory/run.mjs plan') && a.ev.some((e) => e.kind === 'tool' && /write_to_file factory/.test(e.text)), 'antigravity feed: commands and files');
+  ok(a.ev.some((e) => e.kind === 'warn' && e.text === 'no access'), 'antigravity feed: a failed tool is a warning');
+  ok(a.f.tools === 2 && a.f.turns === 1 && a.f.durationMs === 7160 && a.f.tokens?.input === 10415 && a.f.tokens?.reasoning === 616 && !a.f.error, 'antigravity feed: tools, turns, time, tokens');
+  const bad = feed('antigravity', [{ event: 'result', result: { status: 'ERROR', error: 'quota exhausted' } }]);
+  ok(bad.f.error === 'quota exhausted' && bad.ev.some((e) => e.kind === 'error'), 'antigravity feed: a failed run keeps its error');
 }
 
 console.log(`${pass} passed, ${fail} failed`);
