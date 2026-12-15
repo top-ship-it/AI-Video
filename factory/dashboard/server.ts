@@ -15,7 +15,7 @@ import { omniCost, OMNI_DEFAULTS } from '../omni.mjs';
 import { send as sendNotice } from '../notify.mjs';
 import { dbStatus, startDbSync, syncDb } from './db';
 import { agentId, agentKeyName, childEnv, agentLogout, agentStatus, allAgentStatus, cancelAgentLogin, cancelLogin, claudeStatus, claudeStatusNow, engineState, feed, installAgent, loginState, logout, pauseFactory, resumeFactory, startAgentLogin, startClaude, startLogin, startRender, stopRun, submitLoginCode } from './engine';
-import { AGENTS, AGENT_IDS, type AgentId } from './agents';
+import { AGENTS, AGENT_IDS, geminiProjectError, type AgentId } from './agents';
 import { reelListView } from './reel-lists';
 
 const ROOT = path.resolve(import.meta.dir, '..', '..'); // D:\AI Video
@@ -108,6 +108,7 @@ function checkSettings(s: any): string | null {
     if (c?.model !== undefined && (typeof c.model !== 'string' || !/^[A-Za-z0-9._:/@-]{0,120}$/.test(c.model))) return 'A model name may use letters, digits and . _ : / @ - only.';
     if (c?.bin !== undefined && typeof c.bin !== 'string') return 'The program path must be text.';
     if (c?.access !== undefined && !['sandbox', 'full'].includes(c.access)) return 'Access must be sandbox or full.';
+    if (c?.project !== undefined) { if (id !== 'gemini') return 'Only Gemini uses a Google Cloud project.'; const e = geminiProjectError(c.project); if (e) return e; }
   }
   const sto = s.storage ?? {};
   if (sto.keepMasterDays !== undefined && !num(sto.keepMasterDays, 1, 3650)) return 'Keep masters for 1 day or more.';
@@ -919,6 +920,8 @@ async function api(req: Request, url: URL): Promise<Response> {
     return json({ ...engineState(), claude, agents, login: loginState(), auth: eng.auth ?? 'plan', hasApiKey: !!getEnv('ANTHROPIC_API_KEY') });
   }
   if (p === '/engine/agent-login' && m === 'POST') { const b = await body(); if (!AGENT_IDS.includes(b.agent)) return bad('unknown AI'); try { return json(await startAgentLogin(b.agent)); } catch (e) { return bad((e as Error).message, 409); } }
+  // "Check again" on one AI's card: install + sign-in, and for Gemini whether Google lets this account use it
+  if (p === '/engine/agent-check' && m === 'POST') { const b = await body(); if (!AGENT_IDS.includes(b.agent) || b.agent === 'claude') return bad('unknown AI'); return json(await agentStatus(b.agent, true, true)); }
   if (p === '/engine/agent-logout' && m === 'POST') { const b = await body(); if (!AGENT_IDS.includes(b.agent)) return bad('unknown AI'); try { return json(await agentLogout(b.agent)); } catch (e) { return bad((e as Error).message, 409); } }
   if (p === '/engine/install' && m === 'POST') { const b = await body(); if (!AGENT_IDS.includes(b.agent)) return bad('unknown AI'); if (process.env.REEL_DASHBOARD_PREVIEW) return bad('The design preview does not install anything.', 409); try { return json(installAgent(b.agent)); } catch (e) { return bad((e as Error).message, 409); } }
   if (p === '/engine/run' && m === 'POST') { try { return json(await startClaude('manual')); } catch (e) { return bad((e as Error).message, 409); } }

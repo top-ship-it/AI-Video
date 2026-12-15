@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { AGENTS, AGENT_IDS, LIMIT_RE, adapterNote, agentCommands, flushFeed, loginSpec, parseLine, readAgentStatus, runSpec, type AgentId } from '../dashboard/agents';
+import { AGENTS, AGENT_IDS, LIMIT_RE, adapterNote, agentCommands, flushFeed, geminiAccountEnv, geminiAccountError, geminiCheckArgv, geminiProjectError, loginSpec, parseLine, readAgentStatus, readGeminiCheck, runSpec, type AgentId } from '../dashboard/agents';
 
 let pass = 0, fail = 0;
 const ok = (cond: unknown, name: string) => { if (cond) pass++; else { fail++; console.log(`FAIL  ${name}`); } };
@@ -104,6 +104,33 @@ if (process.platform === 'win32') {
   const r = resolveBin('codex');
   process.env.PATH = old; fs.rmSync(dir, { recursive: true, force: true });
   ok(r?.[0] === 'node' && r?.[1] === js, 'a .cmd shim resolves to node + the CLI script');
+}
+
+// Gemini: is the signed-in Google account allowed? (texts as Gemini CLI 0.73 prints them, code_assist/setup.js)
+{
+  const pr = geminiAccountError('Error: This account requires setting the GOOGLE_CLOUD_PROJECT or GOOGLE_CLOUD_PROJECT_ID env var. See https://geminicli.com/docs/get-started/authentication/#set-gcp\n    at throwIneligibleOrProjectIdError (setup.js:221)');
+  ok(pr?.ok === false && pr.problem === 'project-needed' && /work or school/.test(pr.message!) && /gmail/.test(pr.fix!), 'gemini: Workspace account without a Cloud project, in plain words');
+  ok(geminiAccountError('Invalid Google Cloud Project ID: "123456789012". The GOOGLE_CLOUD_PROJECT ...')?.problem === 'project-number', 'gemini: project number instead of ID');
+  const ie = geminiAccountError('IneligibleTierError: Your current account is not eligible for Gemini Code Assist for individuals because it is a Google Workspace account.\n\nIf you are using a Google Cloud or Enterprise account, ensure the GOOGLE_CLOUD_PROJECT ...');
+  ok(ie?.problem === 'not-eligible' && /Workspace account/.test(ie.message!) && /gmail/.test(ie.fix!), 'gemini: ineligible account, with Google\'s own reason');
+  ok(geminiAccountError('Please set an Auth method in your settings.json or specify one of the following')?.problem === 'no-auth', 'gemini: no auth method');
+  ok(geminiAccountError('invalid_grant: Token has been expired or revoked.')?.problem === 'expired', 'gemini: expired sign-in');
+  ok(geminiAccountError('Gemini for Google Cloud API has not been used in project my-proj-1 before')?.problem === 'project-api', 'gemini: project without the Gemini API');
+  ok(geminiAccountError('RESOURCE_EXHAUSTED: quota')?.ok === true, 'gemini: a used-up limit still means the account works');
+  ok(geminiAccountError('everything fine') === null, 'gemini: no problem in ordinary text');
+  ok(readGeminiCheck({ code: 0, out: '{"session_id":"x","response":"OK","stats":{}}', err: '' }).ok === true, 'gemini check: a JSON answer is ok');
+  ok(readGeminiCheck({ code: 41, out: '', err: 'This account requires setting the GOOGLE_CLOUD_PROJECT env var.' }).problem === 'project-needed', 'gemini check: reads the error from stderr');
+  ok(readGeminiCheck({ code: 1, out: '{"error":{"type":"Error","message":"Something odd"}}', err: '' }).message?.includes('Something odd'), 'gemini check: unknown error keeps its text');
+  ok(readGeminiCheck({ code: -1, out: '', err: 'timed out' }).ok === null, 'gemini check: no answer in time is "not checked", not "not allowed"');
+  ok(geminiProjectError('my-project-123') === null && geminiProjectError('') === null, 'gemini project: ID ok, empty ok');
+  ok(/project ID/.test(geminiProjectError('123456789012')!) && !!geminiProjectError('My Project') && !!geminiProjectError(5), 'gemini project: number, spaces and non-text refused');
+  const e1: Record<string, string | undefined> = { GOOGLE_CLOUD_PROJECT: 'old-project-1' };
+  geminiAccountEnv(e1);
+  ok(e1.GOOGLE_GENAI_USE_GCA === 'true' && e1.GOOGLE_CLOUD_PROJECT === undefined, 'gemini env: Google login, no stray project');
+  const e2: Record<string, string | undefined> = {};
+  runSpec('gemini', { bin: ['gemini'], prompt: 'P', key: null, root: '.', env: e2, project: 'my-project-123' });
+  ok(e2.GOOGLE_CLOUD_PROJECT === 'my-project-123' && e2.GOOGLE_GENAI_USE_GCA === 'true', 'gemini run: the saved Cloud project is passed on');
+  ok(geminiCheckArgv(['gemini']).join(' ') === 'gemini -p Reply with the single word OK. --output-format json', 'gemini check: one tiny prompt, JSON out');
 }
 
 console.log(`${pass} passed, ${fail} failed`);

@@ -186,7 +186,8 @@ function EngineStatusLine({ data, agent, ready, keyMode }: { data: any; agent: a
       : c.usesApiKey ? 'Claude Code is signed in with an API key instead of your Claude account.'
       : c.loggedIn === false ? 'Claude Code is not signed in. Sign in below.' : 'Its sign-in could not be checked yet.'
     : agent.status?.installed === false ? `${agent.label ?? name} is not installed on this computer.`
-      : agent.status?.loggedIn === false ? `${name} is not signed in. Sign in below.` : `${name} is not ready yet.`;
+      : agent.status?.loggedIn === false ? `${name} is not signed in. Sign in below.`
+      : agent.status?.account?.ok === false ? `${name} is signed in, but ${agent.status.account.message ?? 'Google does not let this account use it.'} See its card below.` : `${name} is not ready yet.`;
   const schedule = data.runner === 'dashboard' && data.enabled
     ? data.nextRun ? `Next scheduled run: ${fmtDate(data.nextRun)}.` : 'The schedule is on.'
     : data.runner === 'dashboard' ? 'Automation is off: it runs only when you press Run now.' : 'The Claude app runs the schedule.';
@@ -249,6 +250,15 @@ function AgentCard({ a, data, reload, busy }: { a: any; data: any; reload: () =>
     try { await api('/settings', { method: 'PUT', body: { engine: { agents: { [a.id]: patch } } } }); toast(ok); reload(); } catch (e) { toast((e as Error).message, 'err'); }
   };
   const signIn = async () => { const r = await call('/engine/agent-login', { agent: a.id }); if (r?.url) window.open(r.url, '_blank', 'noopener'); };
+  const [project, setProject] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  // install + sign-in again; for Gemini also asks it one tiny question to see whether Google lets this account use it
+  const checkAgain = async () => {
+    setChecking(true);
+    try { const r = await api<any>('/engine/agent-check', { body: { agent: a.id } }); await reload();
+      if (r?.account?.ok === false) toast(`${a.short}: ${r.account.message}`, 'err'); else if (r?.account?.ok) toast(`${a.short} works with this account`); }
+    catch (e) { toast((e as Error).message, 'err'); } finally { setChecking(false); }
+  };
   return (
     <div className="card">
       <h3><I.shield /> {a.label}</h3>
@@ -269,6 +279,13 @@ function AgentCard({ a, data, reload, busy }: { a: any; data: any; reload: () =>
         {!keyMode && <div className="row between"><span className="muted">Sign-in</span>{st.loggedIn ? <span className="chip ok">Signed in</span> : st.loggedIn === false ? <span className="chip bad">Not signed in</span> : <span className="chip warn">Unknown</span>}</div>}
         {st.method && !keyMode && <div className="row between"><span className="muted">Method</span><span className="mono">{st.method}</span></div>}
         {!keyMode && !st.loggedIn && <AgentLoginBox a={a} login={login} working={working} signIn={signIn} cancel={() => call('/engine/login/cancel', {})} />}
+        {a.id === 'gemini' && !keyMode && st.loggedIn && <GeminiAccount account={st.account} checking={checking} />}
+        {a.id === 'gemini' && !keyMode && <label className="stack" style={{ gap: 4 }}><span className="muted" style={{ fontSize: 12.5 }}>Google Cloud project <span className="dim">(only for a work or school Google account; leave empty for a personal Gmail)</span></span>
+          <div className="row" style={{ flexWrap: 'nowrap' }}>
+            <input className="input mono" value={project ?? cfg.project ?? ''} placeholder="e.g. my-project-123" onChange={(e) => setProject(e.target.value.trim())} spellCheck={false} autoCapitalize="off" style={{ minWidth: 0 }} aria-label="Google Cloud project ID" />
+            <button className="btn sm" disabled={project === null || project === (cfg.project ?? '')} onClick={async () => { await save({ project: project ?? '' }, project ? 'Project saved. Checking the account…' : 'Project removed'); setProject(null); if (st.loggedIn) checkAgain(); }}>Save</button>
+          </div>
+        </label>}
         {a.id === 'codex' && <div className="stack" style={{ gap: 4 }}><span className="muted" style={{ fontSize: 12.5 }}>Access</span>
           <div className="seg">
             <button className={cfg.access !== 'full' ? 'on' : ''} onClick={() => save({ access: 'sandbox' }, 'Codex runs in its sandbox')}>Sandbox (safer)</button>
@@ -281,11 +298,31 @@ function AgentCard({ a, data, reload, busy }: { a: any; data: any; reload: () =>
           </div>
         </label>
         <div className="row">
-          <button className="btn sm ghost" onClick={() => api('/engine?refresh').then(reload).catch((e) => toast((e as Error).message, 'err'))}><I.refresh /> Check again</button>
+          <button className="btn sm ghost" disabled={checking} onClick={checkAgain}>{checking ? <Spinner /> : <I.refresh />} {checking ? 'Checking…' : 'Check again'}</button>
           {st.loggedIn && !keyMode && <button className="btn sm ghost" disabled={busy || working} onClick={async () => { if (await confirm({ title: `Sign out of ${a.short}?`, text: 'The factory stops working until you sign in again.', ok: 'Sign out', danger: true })) call('/engine/agent-logout', { agent: a.id }, 'Signed out'); }}>Sign out</button>}
         </div>
       </div>}
       <p className="dim" style={{ margin: '12px 0 0', fontSize: 12 }}>{a.note}</p>
+    </div>
+  );
+}
+
+/** Gemini after a Google sign-in: may this account use Gemini CLI? (A work or school account needs a Cloud project.) */
+function GeminiAccount({ account, checking }: { account: any; checking: boolean }) {
+  const ac = account ?? { ok: null };
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      <div className="row between"><span className="muted">Account check</span>
+        {checking ? <span className="chip"><Spinner /> Checking…</span>
+          : ac.ok === true && ac.problem !== 'limit' ? <span className="chip ok">Gemini works</span>
+          : ac.ok === true ? <span className="chip warn">Limit used up</span>
+          : ac.ok === false ? <span className="chip bad">Not allowed</span> : <span className="chip warn">Not checked yet</span>}</div>
+      {ac.ok === false && <div className="note warn" role="alert" style={{ fontSize: 13 }}>
+        <b>{ac.message}</b>{ac.fix && <div style={{ marginTop: 6 }}>{ac.fix}</div>}
+        {ac.link && <div style={{ marginTop: 6 }}><a href={ac.link} target="_blank" rel="noopener noreferrer">How to fix this</a></div>}</div>}
+      {ac.ok === true && ac.problem === 'limit' && <div className="note" style={{ fontSize: 13 }}>{ac.message}</div>}
+      {ac.ok === null && ac.message && <p className="dim" style={{ margin: 0, fontSize: 12.5 }}>{ac.message}</p>}
+      {ac.ok === null && !ac.message && !checking && <p className="dim" style={{ margin: 0, fontSize: 12.5 }}>Press <b>Check again</b>: Gemini answers one tiny question to show this Google account can use it.</p>}
     </div>
   );
 }

@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { logUsage } from '../../scripts/usage_log.mjs';
 import { notify } from '../notify.mjs';
-import { AGENTS, AGENT_IDS, LIMIT_RE, PLAIN_LIMIT_RE, adapterNote, agentCommands, flushFeed, readAgentStatus, resolveBin, runSpec, parseLine, loginSpec, type AgentId, type RunFacts } from './agents';
+import { AGENTS, AGENT_IDS, LIMIT_RE, PLAIN_LIMIT_RE, adapterNote, agentCommands, flushFeed, readAgentStatus, resolveBin, runSpec, parseLine, loginSpec, geminiAccountEnv, geminiCheckArgv, geminiCredsFile, readGeminiCheck, type AccountCheck, type AgentId, type RunFacts } from './agents';
 
 const ROOT = path.resolve(import.meta.dir, '..', '..');
 const F = (...p: string[]) => path.join(ROOT, 'factory', ...p);
@@ -165,25 +165,41 @@ const markerFile = path.join(DIR, 'agent-logins.json');
 const setMarker = (id: AgentId, on: boolean) => { const m = readJson<any>(markerFile, {}); if (on) m[id] = nowIso(); else delete m[id]; writeJson(markerFile, m); };
 const agentPending = new Map<AgentId, Promise<any>>();
 /** Run short commands in a worker thread (starting a CLI blocks a thread for 1–3 s on Windows). */
-function inWorker(cmds: string[][], env?: Record<string, string | undefined>): Promise<{ code: number; out: string; err: string }[]> {
+function inWorker(cmds: string[][], env?: Record<string, string | undefined>, timeoutMs = 25_000): Promise<{ code: number; out: string; err: string }[]> {
   return new Promise((resolve) => {
     const w = new Worker(new URL('./agent-check.ts', import.meta.url).href);
     const done = (r: any) => { clearTimeout(t); w.terminate(); resolve(r); };
-    const t = setTimeout(() => done(cmds.map(() => ({ code: -1, out: '', err: 'timed out' }))), 25_000);
+    const t = setTimeout(() => done(cmds.map(() => ({ code: -1, out: '', err: 'timed out' }))), timeoutMs);
     w.onmessage = (e) => done(e.data);
     w.onerror = () => done(cmds.map(() => ({ code: -1, out: '', err: 'worker failed' })));
-    w.postMessage({ cmds, cwd: ROOT, env });
+    w.postMessage({ cmds, cwd: ROOT, env, timeoutMs: timeoutMs - 2000 });
   });
 }
 /** Installed? Version? Signed in? For any AI (Claude answers from claudeStatus). Never sends emails or names to the page. */
-export async function agentStatus(id: AgentId, force = false): Promise<any> {
+// Gemini's account check (one tiny prompt): kept until the sign-in file or the Cloud project changes, or "Check again".
+const geminiChecks = new Map<string, AccountCheck & { at?: string }>();
+const geminiCheckKey = (project?: string) => { try { return `${fs.statSync(geminiCredsFile()).mtimeMs}|${project ?? ''}`; } catch { return ''; } };
+async function checkGeminiAccount(bin: string[], env: Record<string, string | undefined>, verify: boolean): Promise<AccountCheck & { at?: string }> {
+  const project = agentCfg('gemini').project || undefined, key = geminiCheckKey(project);
+  if (!key) return { ok: null };
+  const hit = geminiChecks.get(key);
+  if (hit && !verify && hit.ok !== null) return hit;
+  // the design preview never uses the real Google sign-in; it checks only a test Gemini home (GEMINI_CLI_HOME)
+  if (PREVIEW && !process.env.GEMINI_CLI_HOME) return { ok: null, message: 'The design preview does not check the Google account.' };
+  geminiAccountEnv(env, project); env.GEMINI_CLI_TRUST_WORKSPACE = 'true';
+  const [r] = await inWorker([geminiCheckArgv(bin)], env, 90_000);
+  const res = { ...readGeminiCheck(r!), at: nowIso() };
+  geminiChecks.clear(); geminiChecks.set(key, res);
+  return res;
+}
+export async function agentStatus(id: AgentId, force = false, verify = false): Promise<any> {
   if (id === 'claude') {
     const c = await claudeStatus(force), keyMode = settings().engine?.auth === 'api-key';
     return { checked: true, installed: !!c.installed, version: c.version, loggedIn: c.loggedIn, method: c.authMethod, ready: !!c.installed && (keyMode ? !!envValue('ANTHROPIC_API_KEY') : c.loggedIn !== false && !c.usesApiKey) };
   }
   const hit = agentCache.get(id);
   if (!force && hit && Date.now() - hit.at < STATUS_TTL) return hit.data;
-  if (agentPending.has(id)) return agentPending.get(id);
+  if (agentPending.has(id) && !verify) return agentPending.get(id);
   const p = (async () => {
     const bin = resolveBin(id, agentCfg(id).bin);
     let data: any = { checked: true, installed: !!bin };
@@ -196,9 +212,11 @@ export async function agentStatus(id: AgentId, force = false): Promise<any> {
       if (data.loggedIn === null && readJson<any>(markerFile, {})[id]) data = { ...data, loggedIn: true, method: data.method ?? 'signed in from the dashboard' };
       // signed out outside the dashboard: forget the dashboard's own sign-in note too
       if (data.loggedIn === false && readJson<any>(markerFile, {})[id]) setMarker(id, false);
+      // Gemini: a saved Google sign-in is not enough; ask Gemini whether this account may use it
+      if (id === 'gemini' && data.loggedIn === true && agentCfg(id).auth !== 'api-key') data.account = await checkGeminiAccount(bin, { ...env }, verify);
     }
     const keyMode = agentCfg(id).auth === 'api-key';
-    data.ready = !!data.installed && (keyMode ? !!agentKey(id) : data.loggedIn === true);
+    data.ready = !!data.installed && (keyMode ? !!agentKey(id) : data.loggedIn === true && data.account?.ok !== false);
     agentCache.set(id, { at: Date.now(), data });
     if (data.loggedIn && agentLogin.agent === id && agentLogin.status === 'failed' && !agentLoginProc) agentLogin = { status: 'idle' };
     return data;
@@ -275,13 +293,15 @@ export async function startAgentLogin(id: AgentId) {
   const ls = loginSpec(id, bin, ROOT);
   const env: Record<string, string | undefined> = { ...process.env };
   for (const a of AGENT_IDS) for (const k of AGENTS[a].keyEnv) delete env[k];
+  if (id === 'gemini' && agentCfg(id).project) env.GOOGLE_CLOUD_PROJECT = agentCfg(id).project; // a work or school account signs in with its Cloud project
   agentLogin = { agent: id, status: 'waiting', mode: ls.mode, startedAt: nowIso(), message: ls.message };
   const finish = async (code?: number) => {
     if (agentLoginTimer) clearTimeout(agentLoginTimer); if (agentLoginPoll) clearInterval(agentLoginPoll);
     agentLoginTimer = agentLoginPoll = null;
     if (ls.mode === 'device' && code === 0) setMarker(id, true); // the CLI said the sign-in worked
     const st = await agentStatus(id, true);
-    agentLogin = st.loggedIn ? { agent: id, status: 'done', message: 'Signed in.' }
+    agentLogin = st.loggedIn && st.account?.ok === false ? { agent: id, status: 'failed', message: `Signed in, but ${st.account.message ?? 'Gemini cannot use this account.'}` }
+      : st.loggedIn ? { agent: id, status: 'done', message: st.account?.ok ? 'Signed in. Gemini answered with this account.' : 'Signed in.' }
       : { agent: id, status: 'failed', message: ls.mode === 'window' ? 'The sign-in window closed before the sign-in finished. Try again.' : `Sign-in did not finish${code ? ` (exit code ${code})` : ''}.` };
   };
   const proc = Bun.spawn(ls.argv, { cwd: ROOT, stdin: 'pipe', stdout: ls.mode === 'device' ? 'pipe' : 'ignore', stderr: ls.mode === 'device' ? 'pipe' : 'ignore', env });
@@ -611,6 +631,7 @@ async function checkReady(id: AgentId) {
   if (!st.installed) throw new Error(`${AGENTS[id].label} is not installed on this computer (AI engine page → Install).`);
   if (agentCfg(id).auth === 'api-key') { if (!agentKey(id)) throw new Error(`"API key" is chosen for ${AGENTS[id].short}, but none of ${AGENTS[id].keyEnv.join(', ')} is saved on the API keys page.`); }
   else if (st.loggedIn === false) throw new Error(`${AGENTS[id].short} is not signed in. Sign in first (AI engine page).`);
+  else if (st.account?.ok === false) throw new Error(`${AGENTS[id].short}: ${st.account.message ?? 'this account cannot be used.'} ${st.account.fix ?? ''}`.trim());
 }
 
 export async function startAgent(trigger = 'manual'): Promise<Run> {
@@ -641,7 +662,7 @@ export async function startAgent(trigger = 'manual'): Promise<Run> {
     const cfg = agentCfg(id), key = cfg.auth === 'api-key' ? agentKey(id) : null;
     if (key) { env[key.name] = key.value; keyUsed = true; }
     const bin = resolveBin(id, cfg.bin)!;
-    spec = runSpec(id, { bin, prompt, model: cfg.model || undefined, key, root: ROOT, env, access: cfg.access === 'full' ? 'full' : 'sandbox' });
+    spec = runSpec(id, { bin, prompt, model: cfg.model || undefined, key, root: ROOT, env, access: cfg.access === 'full' ? 'full' : 'sandbox', project: cfg.project || undefined });
     spec.how = `${key ? `API key ${key.name}` : 'account login'}${spec.how ? ` · ${spec.how}` : ''}`;
   }
   const run = newRun('claude', trigger); run.agent = id;

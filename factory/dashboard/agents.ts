@@ -114,6 +114,8 @@ export const PLAIN_LIMIT_RE = /usage limit|limit reached|limit will reset|5-hour
 const HOME = os.homedir();
 const ghome = () => process.env.GEMINI_CLI_HOME ? path.join(process.env.GEMINI_CLI_HOME, '.gemini') : path.join(HOME, '.gemini');
 const chome = () => process.env.COPILOT_HOME || path.join(HOME, '.copilot');
+/** Where Gemini CLI keeps the Google sign-in. */
+export const geminiCredsFile = () => path.join(ghome(), 'oauth_creds.json');
 
 /** Short commands for the status check (run in a worker): [version, login status?]. */
 export function agentCommands(id: AgentId, bin: string[]): string[][] {
@@ -193,7 +195,76 @@ export function loginSpec(id: AgentId, bin: string[], _root: string): LoginSpec 
 }
 
 // ------------------------------------------------------------------ how to run each agent headless
-export type RunOpts = { bin: string[]; prompt: string; model?: string; key: { name: string; value: string } | null; root: string; env: Record<string, string | undefined>; access?: 'sandbox' | 'full' };
+// ------------------------------------------------------------------ Gemini: is this Google account allowed to use Gemini CLI?
+// Signing in only saves ~/.gemini/oauth_creds.json. Gemini then asks Google which plan the account may use (Code Assist
+// "setupUser"). A work or school (Google Workspace) account gets no free / Google AI Pro plan there and needs a Google
+// Cloud project (GOOGLE_CLOUD_PROJECT); without it every run fails right after a "successful" sign-in (owner, 15 Dec 2026).
+// So after a sign-in, and on "Check again", the dashboard asks Gemini one tiny question and reads the answer.
+
+/** A Google Cloud project ID as Gemini wants it: letters first, 6–30 of a-z 0-9 -, not the numeric project number. */
+export function geminiProjectError(p: unknown): string | null {
+  if (p === undefined || p === '') return null;
+  if (typeof p !== 'string') return 'The Google Cloud project must be text.';
+  if (/^\d+$/.test(p)) return 'Enter the project ID (like my-project-123), not the project number.';
+  if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(p)) return 'A Google Cloud project ID is 6–30 small letters, digits or dashes, starting with a letter.';
+  return null;
+}
+/** Environment for a Gemini run on the Google login (with the owner's Cloud project, when one is set). */
+export function geminiAccountEnv(env: Record<string, string | undefined>, project?: string) {
+  env.GOOGLE_GENAI_USE_GCA = 'true';
+  delete env.GOOGLE_CLOUD_PROJECT; delete env.GOOGLE_CLOUD_PROJECT_ID;
+  if (project) env.GOOGLE_CLOUD_PROJECT = project;
+  return env;
+}
+/** The account check: one tiny prompt, plain JSON out. Uses the account's own allowance (no money). */
+export const geminiCheckArgv = (bin: string[]) => [...bin, '-p', 'Reply with the single word OK.', '--output-format', 'json'];
+
+export type AccountCheck = { ok: boolean | null; problem?: string; message?: string; fix?: string; link?: string };
+const firstLink = (t: string) => t.match(/https:\/\/[^\s"'<>)\]]+/)?.[0];
+/** Gemini CLI's account errors, in plain words with what to do. Null when the text holds none of them. */
+export function geminiAccountError(text: string): AccountCheck | null {
+  const t = text.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
+  if (/Invalid Google Cloud Project ID/i.test(t)) return { ok: false, problem: 'project-number',
+    message: 'The Google Cloud project is set to a project number.', fix: 'Enter the project ID instead (letters, like my-project-123). It is on the Google Cloud console home page.' };
+  if (/requires setting the GOOGLE_CLOUD_PROJECT/i.test(t)) return { ok: false, problem: 'project-needed',
+    message: 'Google accepted the sign-in, but this account has no Gemini plan of its own. This happens with work or school (Google Workspace) accounts.',
+    fix: 'Sign out and sign in again with the personal Google account (…@gmail.com) that has Gemini / Google AI Pro. Or, for a work or school account, enter a Google Cloud project ID below. Or switch to "API key".',
+    link: 'https://geminicli.com/docs/get-started/authentication/#set-gcp' };
+  if (/If you are using a Google Cloud or Enterprise account/i.test(t) || /not eligible|ineligible/i.test(t)) {
+    const reason = t.split(/If you are using a Google Cloud or Enterprise account/i)[0]!.split('\n').map((l) => l.trim()).filter((l) => l && !/^\s*at\s/.test(l) && !/^[{}[\]]/.test(l)).pop()?.replace(/^(Error|IneligibleTierError):\s*/, '').slice(0, 300);
+    const workspace = /workspace|dasher|organi[sz]ation|administrator/i.test(t);
+    return { ok: false, problem: 'not-eligible',
+      message: `Google says this account cannot use Gemini CLI${reason ? `: “${reason}”` : '.'}`,
+      fix: workspace
+        ? 'This is a work or school (Google Workspace) account. Sign in with the personal Google account (…@gmail.com) that has Gemini / Google AI Pro, or enter a Google Cloud project ID below, or switch to "API key".'
+        : 'Sign in with another Google account (the one with Gemini / Google AI Pro), or switch to "API key".',
+      link: firstLink(t) };
+  }
+  if (/VALIDATION_REQUIRED|verify your account|account validation/i.test(t)) return { ok: false, problem: 'verify',
+    message: 'Google wants you to confirm this account before Gemini can use it.', fix: 'Open the link, confirm the account, then press Check again.', link: firstLink(t) };
+  if (/invalid_grant|token has been expired or revoked|re-?authenticate|reauth/i.test(t)) return { ok: false, problem: 'expired',
+    message: 'The Google sign-in has expired.', fix: 'Sign out, then sign in to Gemini again.' };
+  if (/Please set an Auth method/i.test(t)) return { ok: false, problem: 'no-auth',
+    message: 'Gemini has no sign-in method saved.', fix: 'Sign in to Gemini again and choose "Sign in with Google".' };
+  if (/PERMISSION_DENIED|cloudaicompanion|Gemini for Google Cloud API|has not been used in project/i.test(t)) return { ok: false, problem: 'project-api',
+    message: 'The Google Cloud project does not allow Gemini yet.', fix: 'In the Google Cloud console, turn on the "Gemini for Google Cloud API" for this project (and give your account access), then press Check again.', link: firstLink(t) };
+  if (/RESOURCE_EXHAUSTED|\b429\b|quota|rate limit/i.test(t)) return { ok: true, problem: 'limit',
+    message: 'The account works, but its Gemini limit is used up for now. It resets on its own.' };
+  return null;
+}
+/** Reads the account check's answer: ok, a known problem, or the last line of an unknown error. */
+export function readGeminiCheck(r: { code: number; out: string; err: string }): AccountCheck {
+  const all = `${r.out}\n${r.err}`;
+  const known = geminiAccountError(all);
+  if (known) return known;
+  let resp: any = null; try { resp = JSON.parse(r.out.slice(r.out.indexOf('{'))); } catch {}
+  if (r.code === 0 && (resp?.response !== undefined || /\bOK\b/.test(r.out))) return { ok: true };
+  if (r.code === -1 && /timed out/.test(r.err)) return { ok: null, message: 'Gemini did not answer in time. Press Check again.' };
+  const msg = resp?.error?.message ?? all.split('\n').map((l) => l.trim()).filter((l) => l && !/^\s*at\s/.test(l)).pop();
+  return { ok: false, problem: 'unknown', message: `Gemini could not use this account: ${String(msg ?? `exit code ${r.code}`).slice(0, 300)}`, fix: 'Press Check again. If it stays, sign out and sign in again, or switch to "API key".' };
+}
+
+export type RunOpts = { bin: string[]; prompt: string; model?: string; key: { name: string; value: string } | null; root: string; env: Record<string, string | undefined>; access?: 'sandbox' | 'full'; project?: string };
 export function runSpec(id: AgentId, o: RunOpts): { argv: string[]; stdin?: string; how: string; model?: string } {
   const m = o.model;
   if (id === 'codex') {
@@ -203,7 +274,7 @@ export function runSpec(id: AgentId, o: RunOpts): { argv: string[]; stdin?: stri
       stdin: o.prompt, how: `${o.access === 'full' ? 'full access' : 'sandbox'} · effort high`, model: m };
   }
   if (id === 'gemini') {
-    if (o.key) o.env.GEMINI_API_KEY = o.key.value; else o.env.GOOGLE_GENAI_USE_GCA = 'true'; // the Google login
+    if (o.key) o.env.GEMINI_API_KEY = o.key.value; else geminiAccountEnv(o.env, o.project); // the Google login (+ Cloud project)
     o.env.GEMINI_CLI_TRUST_WORKSPACE = 'true';
     return { argv: [...o.bin, '--output-format', 'stream-json', '--approval-mode', 'yolo', ...(m ? ['-m', m] : [])], stdin: o.prompt, how: 'auto-approve', model: m };
   }
