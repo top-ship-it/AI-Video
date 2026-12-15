@@ -14,6 +14,7 @@ import { musicUse, musicFamily } from '../../scripts/variety.mjs';
 import { omniCost, OMNI_DEFAULTS } from '../omni.mjs';
 import { send as sendNotice } from '../notify.mjs';
 import { dbStatus, startDbSync, syncDb } from './db';
+import { wantsPictures, pickPictures } from '../picture-clips.mjs';
 import { agentId, agentKeyName, childEnv, agentLogout, agentStatus, allAgentStatus, cancelAgentLogin, cancelLogin, claudeStatus, claudeStatusNow, engineState, feed, installAgent, loginState, logout, pauseFactory, resumeFactory, startAgentLogin, startClaude, startLogin, startRender, stopRun, submitLoginCode } from './engine';
 import { AGENTS, AGENT_IDS, geminiProjectError, type AgentId } from './agents';
 import { reelListView } from './reel-lists';
@@ -140,13 +141,31 @@ function flowSummary(d: string) {
 //  2. flow-inbox picks up Flow downloads from the Downloads folder (clips made by hand) and names them by shot;
 // when every shot has a clip the reel is clips-uploaded and Claude checks the takes, edits and renders it.
 let flowRobotProc: ReturnType<typeof Bun.spawn> | null = null, flowLoginProc: ReturnType<typeof Bun.spawn> | null = null, flowTickBusy = false;
+let picturesProc: ReturnType<typeof Bun.spawn> | null = null;
+//  1b. no Flow credits (owner, 15 Dec 2026): settings.clipMaker "pictures", or the Flow robot stopped because the
+//      account has too few credits → Google Antigravity draws one picture per shot and the factory moves a camera over
+//      it (factory/picture-clips.mjs). Free: the owner's Google AI Pro sign-in, no Flow credits, no API key.
 async function flowTick() {
   if (flowTickBusy || process.env.REEL_DASHBOARD_PREVIEW) return; flowTickBusy = true; // the design preview never starts the robot
   try {
     const s = readJson<any>(F('settings.json'), {});
     const waiting = fs.readdirSync(F('reels')).filter((id) => { const m = readJson<any>(F('reels', id, 'meta.json'), {}); return m.flow && m.status === 'uploading'; });
     if (!waiting.length) return;
-    if (s.flowRobot?.enabled && !flowRobotProc && !flowLoginProc) { // never while the sign-in window is open (same Chrome profile)
+    const alivePid = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as any).code === 'EPERM'; } };
+    const pics = waiting.filter((x) => wantsPictures(s, readJson<any>(F('reels', x, 'flow.json'), {})));
+    if (pics.length && !picturesProc && !flowRobotProc) {
+      const id = pics.find((x) => pickPictures(readJson<any>(F('reels', x, 'flow.json'), {}), alivePid));
+      if (id) {
+        const fp = F('reels', id, 'flow.json'), f = readJson<any>(fp, {});
+        if (f.pictures?.state && f.pictures.state !== 'running') { f.pictures = { ...f.pictures, state: null, restarts: (f.pictures.restarts ?? 0) + 1 }; writeJson(fp, f); }
+        picturesProc = Bun.spawn(['node', 'factory/picture-clips.mjs', 'make', id], { cwd: ROOT, env: childEnv(), stdout: 'ignore', stderr: 'pipe' });
+        picturesProc.exited.then(async () => {
+          picturesProc = null;
+          if (readJson<any>(F('reels', id, 'meta.json'), {}).status === 'clips-uploaded') await startClaude('picture-clips').catch((e) => console.error(`picture-clips ${id}: ${(e as Error).message}`));
+        }).catch(() => { picturesProc = null; });
+      }
+    }
+    if (s.flowRobot?.enabled && !flowRobotProc && !flowLoginProc && !picturesProc) { // never while the sign-in window is open (same Chrome profile)
       // which reel the robot works on: a new one; a robot that died mid-run; or one that stopped for a reason it can
       // retry itself (a Flow error, a page glitch, shots still missing): restarted after restartAfterMinutes, at most
       // autoRestarts times (owner, 10 Dec 2026: "if it failed it should automatically restart"). Sign-in, captcha and
@@ -155,6 +174,7 @@ async function flowTick() {
       const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as any).code === 'EPERM'; } };
       const pick = (x: string) => {
         const fp = F('reels', x, 'flow.json'), f = readJson<any>(fp, {}), r = f.robot ?? {};
+        if (wantsPictures(s, f)) return false; // Antigravity draws this one (no Flow credits)
         if (!r.state) return true;
         if (r.state === 'done') return false;
         if (r.state === 'running') return !(r.pid && alive(r.pid)); // a robot that died: carry on (sent shots are collected, not paid again)

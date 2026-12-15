@@ -243,6 +243,18 @@ camera / light / grill. `node factory/run.mjs flow-check <reel>` checks them (ev
 Top Grills is named, no close-up faces or text, no net/cage, banned claims), builds the prompts (cast looks word for
 word in every prompt, so Flow keeps the same family) and writes `flow-prompts.md` → **uploading**. The dashboard starts
 Claude right after **Flow reel**. Test: `node factory/tests/flow-plan.test.mjs`.
+**No Flow credits: Antigravity pictures (15 Dec 2026, owner: "flow can't make clips, engine has to use gemini or
+antigravity").** `node factory/picture-clips.mjs make <reel>` asks Google Antigravity (`agy`, the owner's Google AI Pro
+sign-in) to draw one vertical 9:16 picture per shot with its image-generator (Nano Banana), from the shot's own Flow
+prompt plus the same reference photos the robot attaches (main character, material). Pictures go to
+`pictures/shot-NN.png` (reused on a rerun; `--redraw` draws again); ffmpeg moves a camera over each (push-in, pull-out,
+pan or tilt read from the shot's camera line, eased, 8 s, 1080×1920) into `clips/NN<a>-antigravity.mp4`, where Flow takes
+go. Then the reel is `clips-uploaded` (`meta.clipSource` "antigravity-pictures") and the normal clip edit runs. The
+dashboard does it by itself when `settings.clipMaker` is `"pictures"`, or when the Flow robot stopped because the account
+has too few credits (`settings.pictureClips.enabled: false` turns it off). About 1.5 min a picture, no Flow credits, no
+API key. Antigravity has no video tool and the Gemini CLI no picture tool, so Antigravity draws whichever AI runs the
+factory; people stand still in a picture, so Flow stays first when it has credits. Test:
+`node factory/tests/picture-clips.test.mjs`.
 
 ## Topic mix: buyer topics at least every other reel (2026-12-05)
 Owner: "why are all scripts for festivals only? there should be more topics for customer attraction". The picker
@@ -361,6 +373,8 @@ Dashboard → **AI engine** (was "Claude engine"): pick which AI makes the reels
   test reel; never changes real files. --render also renders stills + exports (a few minutes).
 - `bun factory/tests/dashboard-ui.test.ts`: the dashboard's phone pass (slim reel lists for the badges and Reels page,
   the phone bottom bar and menu, 44 px taps, 16 px inputs, palette, relative links). Starts no server.
+- `node factory/tests/picture-clips.test.mjs`: clips from Antigravity pictures (camera moves, the request, when the
+  dashboard draws instead of Flow, one real ffmpeg clip). Calls no AI.
 - `bun factory/tests/motion-cards.test.ts`: the motion cards (Creator Motion 70 skill in `.agents/skills/`, CLIPS.md
   "Motion cards"): 77 designs, the top_grills theme, the edit checks (sample words, retired looks, proof cards, overlap),
   the wiring into validate / render / face check, and one card drawn in a headless browser (skipped without one).
