@@ -67,6 +67,8 @@ None left.
 8. Hard-coded `D:\AI Video` appears only in comments ("Usage (from D:\AI Video)"), in the `video` field of 9 old
    `factory/styles/*/analysis.json` files (data, never opened again), and in one test fixture. None of these breaks an install.
    `.claude/launch.json` (not tracked) has this PC's bun path, but it only matters for the Claude desktop preview.
+9. `factory/tests/facts-flow.test.mjs` copies the owner's reel `2026-11-26-ss316-vs-ss304`, so it fails on a fresh install
+   (and in worktrees). It should build its test reel from files kept in `factory/tests/`. Until then, INSTALL.md says to skip it.
 
 ## Fine: where each saved rule is enforced
 
@@ -86,4 +88,13 @@ None left.
 
 ## Deployment zip
 
-Built only after the above: see `dist/` in the main checkout and the `EXCLUDED.md` inside the zip.
+`D:\AI Video\dist\reel-factory-client-2026-12-15.zip` (main checkout; `dist/` is not in git). Built from this branch's
+committed files, not from main's working tree, so main's uncommitted edits and the owner's live `settings.json` are not in
+it. It also holds the motion-as-code engine at its pinned commit (e57c870), the two public MediaPipe models, a clean default
+`factory/settings.json` (automation and the Flow robot off, no owner clip list), `INSTALL.md`, `EXCLUDED.md` and
+`MANIFEST.txt`. Before writing, the builder refused any file with a key-shaped string, the test agency's name or numbers, or
+this PC's user path in code.
+
+Checked after building: the zip tests clean (`testzip`), and none of the excluded paths is inside. Unpacked into an empty folder
+(packages linked from main), `run.mjs status` and `validate` work and 9 of the 10 test files pass. `facts-flow` fails there
+as expected (should-fix 9).
