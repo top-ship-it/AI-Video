@@ -446,7 +446,7 @@ function parseGemini(ev: any, f: Facts): FeedEv[] {
 /** Antigravity CLI `--output-format stream-json`: init / step_update (agent_response text, tool steps) / result. */
 const describeAgyTool = (name: string, p: any) => {
   if (/run_command|shell|terminal/i.test(name)) return `$ ${short(p?.CommandLine ?? p?.command)}`;
-  const file = p?.TargetFile ?? p?.AbsolutePath ?? p?.file_path ?? p?.path ?? p?.FilePath;
+  const file = p?.TargetFile ?? p?.AbsolutePath ?? p?.Path ?? p?.file_path ?? p?.path ?? p?.FilePath;
   return file ? `${name} ${rel(file)}` : name;
 };
 function parseAntigravity(ev: any, f: Facts): FeedEv[] {

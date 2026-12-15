@@ -166,6 +166,22 @@ if (process.platform === 'win32') {
   ok(a.f.tools === 2 && a.f.turns === 1 && a.f.durationMs === 7160 && a.f.tokens?.input === 10415 && a.f.tokens?.reasoning === 616 && !a.f.error, 'antigravity feed: tools, turns, time, tokens');
   const bad = feed('antigravity', [{ event: 'result', result: { status: 'ERROR', error: 'quota exhausted' } }]);
   ok(bad.f.error === 'quota exhausted' && bad.ev.some((e) => e.kind === 'error'), 'antigravity feed: a failed run keeps its error');
+  // Real agy 1.5.31 output on this PC (15 Dec 2026, Google AI Pro sign-in): a thinking step with no text, a shell command, read_file with Path
+  const su = (s: any) => ({ event: 'step_update', step_update: { conversation_id: 'c', ...s } });
+  const real = feed('antigravity', [
+    { event: 'init', conversation_id: 'c', init: { cwd: 'D:\\x', tools: ['run_command', 'read_file'], permission_mode: 'always-proceed' } },
+    su({ step_index: 0, state: 'DONE', step_type: 'user_input' }),
+    su({ step_index: 1, state: 'DONE', step_type: 'agent_response', duration_seconds: 3.87, usage: { input_tokens: 19557, output_tokens: 160 } }),
+    su({ step_index: 2, state: 'ACTIVE', step_type: 'tool', tool_name: 'run_command', tool_info: { name: 'run_command', parameters: { CommandLine: 'type note.txt' } } }),
+    su({ step_index: 2, state: 'DONE', step_type: 'tool', tool_name: 'run_command', duration_seconds: 1.23, tool_info: { name: 'run_command', parameters: { CommandLine: 'type note.txt' }, output: 'Command exited with code 0.\n\nCommand output:\nhello\r\n' } }),
+    su({ step_index: 4, state: 'DONE', step_type: 'tool', tool_name: 'read_file', tool_info: { name: 'read_file', parameters: { Path: 'factory/note.txt' }, output: '1 lines, 6 bytes' } }),
+    su({ step_index: 5, state: 'ACTIVE', step_type: 'agent_response', text_delta: 'hello' }),
+    su({ step_index: 5, state: 'DONE', step_type: 'agent_response', text_delta: '\n', duration_seconds: 2.91 }),
+    { event: 'result', result: { conversation_id: 'c', status: 'SUCCESS', response: 'hello\n', duration_seconds: 15.0702758, num_turns: 1, usage: { input_tokens: 24218, output_tokens: 353, thinking_tokens: 248, cache_read_tokens: 35036, total_tokens: 24571 } } },
+  ]);
+  ok(real.ev.filter((e) => e.kind === 'tool').map((e) => e.text).join(' | ') === '$ type note.txt | read_file factory/note.txt', 'antigravity real feed: command once, read_file shows its file (Path)');
+  ok(real.ev.filter((e) => e.kind === 'text').map((e) => e.text).join('|') === 'hello' && real.f.summary === 'hello', 'antigravity real feed: answer text, no empty thinking lines');
+  ok(real.f.tools === 2 && real.f.durationMs === 15070 && real.f.tokens?.input === 24218 && real.f.tokens?.cacheRead === 35036 && real.f.finished && !real.f.error, 'antigravity real feed: totals come from the result only (no double count)');
 }
 
 console.log(`${pass} passed, ${fail} failed`);
