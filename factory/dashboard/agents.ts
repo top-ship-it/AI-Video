@@ -134,6 +134,29 @@ export const PLAIN_LIMIT_RE = /usage limit|limit reached|limit will reset|5-hour
 const HOME = os.homedir();
 const ghome = () => process.env.GEMINI_CLI_HOME ? path.join(process.env.GEMINI_CLI_HOME, '.gemini') : path.join(HOME, '.gemini');
 const chome = () => process.env.COPILOT_HOME || path.join(HOME, '.copilot');
+const xhome = () => process.env.CODEX_HOME || path.join(HOME, '.codex');
+const readJsonFile = (file: string): any => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+/** Which account an AI is signed in with (owner, 15 Dec 2026: "which AI account the factory uses: name or mail or id").
+ *  Only the email / username and plan are read; tokens never leave this function. */
+export function agentWho(id: AgentId, res: Res[] = []): { who?: string; plan?: string } {
+  if (id === 'codex') {
+    const tok = readJsonFile(path.join(xhome(), 'auth.json'))?.tokens?.id_token;
+    if (typeof tok !== 'string') return {};
+    try {
+      const c = JSON.parse(Buffer.from(tok.split('.')[1] ?? '', 'base64url').toString('utf8'));
+      const plan = c?.['https://api.openai.com/auth']?.chatgpt_plan_type;
+      return { who: c?.email || c?.name || undefined, plan: plan ? `ChatGPT ${plan}` : undefined };
+    } catch { return {}; }
+  }
+  if (id === 'gemini') { const a = readJsonFile(path.join(ghome(), 'google_accounts.json'))?.active; return typeof a === 'string' && a ? { who: a } : {}; }
+  if (id === 'antigravity') { const m = `${res[1]?.out ?? ''}\n${res[1]?.err ?? ''}`.match(/Signed in as\s+(\S+?)(?:\s|\(|$)/i); return m ? { who: m[1] } : {}; }
+  if (id === 'copilot') {
+    const c = readJsonFile(path.join(chome(), 'config.json')), u = (c?.logged_in_users ?? c?.loggedInUsers)?.[0];
+    const login = typeof u === 'string' ? u : u?.login ?? u?.user ?? u?.name;
+    return login ? { who: `${login}${u?.host && !/github\.com/.test(u.host) ? ` (${u.host})` : ''}` } : {};
+  }
+  return {};
+}
 /** Where Gemini CLI keeps the Google sign-in. */
 export const geminiCredsFile = () => path.join(ghome(), 'oauth_creds.json');
 
@@ -148,7 +171,11 @@ export function agentCommands(id: AgentId, bin: string[]): string[][] {
 type Res = { code: number; out: string; err: string };
 const firstVersion = (r?: Res) => (`${r?.out ?? ''} ${r?.err ?? ''}`.match(/\d+\.\d+\.\d+[\w.-]*/)?.[0]) ?? null;
 /** Installed + signed in? `loggedIn` is true, false, or null when the CLI can't tell. */
-export function readAgentStatus(id: AgentId, res: Res[]): { version: string | null; loggedIn: boolean | null; method?: string; error?: string } {
+export function readAgentStatus(id: AgentId, res: Res[]): { version: string | null; loggedIn: boolean | null; method?: string; error?: string; who?: string; plan?: string } {
+  const st = readLogin(id, res);
+  return st.loggedIn ? { ...st, ...agentWho(id, res) } : st;
+}
+function readLogin(id: AgentId, res: Res[]): { version: string | null; loggedIn: boolean | null; method?: string; error?: string } {
   const version = firstVersion(res[0]);
   if (id === 'codex') {
     const t = `${res[1]?.out ?? ''}\n${res[1]?.err ?? ''}`;

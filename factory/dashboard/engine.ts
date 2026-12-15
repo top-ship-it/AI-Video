@@ -59,7 +59,7 @@ function askClaude(bin: string): Promise<{ version: string; auth: string }> {
     w.postMessage({ bin, cwd: ROOT });
   });
 }
-/** Is Claude Code installed and logged in? Personal details (email, org) are never sent to the browser. */
+/** Is Claude Code installed and logged in, and with which account (email, org; owner asked to see it, 15 Dec 2026). */
 export async function claudeStatus(force = false): Promise<any> {
   if (!force && statusCache && Date.now() - statusCache.at < STATUS_TTL) return statusCache.data;
   if (statusPending) return statusPending; // one check at a time, shared by every caller
@@ -80,7 +80,8 @@ async function checkClaude() {
     data.version = v.trim().split(/\s/)[0] || null;
     try {
       const s = JSON.parse(a);
-      data = { ...data, loggedIn: !!s.loggedIn, authMethod: s.authMethod ?? null, plan: s.subscriptionType ?? s.subscription ?? null, loginExpiresAt: s.loginExpiresAt ?? null };
+      data = { ...data, loggedIn: !!s.loggedIn, authMethod: s.authMethod ?? null, plan: s.subscriptionType ?? s.subscription ?? null, loginExpiresAt: s.loginExpiresAt ?? null,
+        who: s.loggedIn ? s.email ?? null : null, org: s.loggedIn ? s.orgName ?? null : null };
     } catch { data.loggedIn = null; data.error = 'Could not read the login status.'; }
     // the product runs on a Claude subscription login, never on an Anthropic API key
     data.usesApiKey = data.authMethod ? /api.?key|console/i.test(String(data.authMethod)) : false;
@@ -175,7 +176,7 @@ function inWorker(cmds: string[][], env?: Record<string, string | undefined>, ti
     w.postMessage({ cmds, cwd: ROOT, env, timeoutMs: timeoutMs - 2000 });
   });
 }
-/** Installed? Version? Signed in? For any AI (Claude answers from claudeStatus). Never sends emails or names to the page. */
+/** Installed? Version? Signed in, and with which account (email / username, plan)? For any AI (Claude answers from claudeStatus). */
 // Gemini's account check (one tiny prompt): kept until the sign-in file or the Cloud project changes, or "Check again".
 const geminiChecks = new Map<string, AccountCheck & { at?: string }>();
 const geminiCheckKey = (project?: string) => { try { return `${fs.statSync(geminiCredsFile()).mtimeMs}|${project ?? ''}`; } catch { return ''; } };
@@ -195,7 +196,7 @@ async function checkGeminiAccount(bin: string[], env: Record<string, string | un
 export async function agentStatus(id: AgentId, force = false, verify = false): Promise<any> {
   if (id === 'claude') {
     const c = await claudeStatus(force), keyMode = settings().engine?.auth === 'api-key';
-    return { checked: true, installed: !!c.installed, version: c.version, loggedIn: c.loggedIn, method: c.authMethod, ready: !!c.installed && (keyMode ? !!envValue('ANTHROPIC_API_KEY') : c.loggedIn !== false && !c.usesApiKey) };
+    return { checked: true, installed: !!c.installed, version: c.version, loggedIn: c.loggedIn, method: c.authMethod, who: c.who ?? undefined, plan: c.plan ?? undefined, ready: !!c.installed && (keyMode ? !!envValue('ANTHROPIC_API_KEY') : c.loggedIn !== false && !c.usesApiKey) };
   }
   const hit = agentCache.get(id);
   if (!force && hit && Date.now() - hit.at < STATUS_TTL) return hit.data;
@@ -277,7 +278,7 @@ function watchSignIns() {
 watchSignIns();
 function agentStatusSync(id: 'claude') {
   const c = statusCache!.data, keyMode = settings().engine?.auth === 'api-key';
-  return { checked: true, installed: !!c.installed, version: c.version, loggedIn: c.loggedIn, method: c.authMethod, ready: !!c.installed && (keyMode ? !!envValue('ANTHROPIC_API_KEY') : c.loggedIn !== false && !c.usesApiKey) };
+  return { checked: true, installed: !!c.installed, version: c.version, loggedIn: c.loggedIn, method: c.authMethod, who: c.who ?? undefined, plan: c.plan ?? undefined, ready: !!c.installed && (keyMode ? !!envValue('ANTHROPIC_API_KEY') : c.loggedIn !== false && !c.usesApiKey) };
 }
 
 type AgentLogin = { agent?: AgentId; status: 'idle' | 'waiting' | 'done' | 'failed'; mode?: 'device' | 'window'; url?: string; code?: string; message?: string; startedAt?: string };

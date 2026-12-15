@@ -110,6 +110,7 @@ export function Engine() {
           </div> : <div className="stack">
             <div className="row between"><span className="muted">Installed</span><span className="mono">v{c.version}</span></div>
             <div className="row between"><span className="muted">Login</span>{c.loggedIn ? <span className="chip ok">Logged in</span> : c.loggedIn === false ? <span className="chip bad">Not logged in</span> : <span className="chip warn">Unknown</span>}</div>
+            {c.loggedIn && c.who && <div className="row between"><span className="muted">Account</span><span className="mono" style={{ overflowWrap: 'anywhere', textAlign: 'right' }}>{c.who}{c.org ? <span className="dim"> · {c.org}</span> : null}</span></div>}
             {c.plan && <div className="row between"><span className="muted">Plan</span><b style={{ textTransform: 'capitalize' }}>{c.plan}</b></div>}
             {c.authMethod && <div className="row between"><span className="muted">Method</span><span className="mono">{c.authMethod}</span></div>}
             {c.usesApiKey && <div className="note warn">Claude Code is using an API key. Log out and log in with your Claude account, so it runs on your plan.</div>}
@@ -277,6 +278,8 @@ function AgentCard({ a, data, reload, busy }: { a: any; data: any; reload: () =>
       </div> : <div className="stack">
         <div className="row between"><span className="muted">Installed</span><span className="mono">{st.version ? `v${st.version}` : 'yes'}</span></div>
         {!keyMode && <div className="row between"><span className="muted">Sign-in</span>{st.loggedIn ? <span className="chip ok">Signed in</span> : st.loggedIn === false ? <span className="chip bad">Not signed in</span> : <span className="chip warn">Unknown</span>}</div>}
+        {st.who && st.loggedIn && !keyMode && <div className="row between"><span className="muted">Account</span><span className="mono" style={{ overflowWrap: 'anywhere', textAlign: 'right' }}>{st.who}</span></div>}
+        {st.plan && st.loggedIn && !keyMode && <div className="row between"><span className="muted">Plan</span><b style={{ textTransform: 'capitalize' }}>{st.plan}</b></div>}
         {st.method && !keyMode && <div className="row between"><span className="muted">Method</span><span className="mono">{st.method}</span></div>}
         {!keyMode && !st.loggedIn && <AgentLoginBox a={a} login={login} working={working} signIn={signIn} cancel={() => call('/engine/login/cancel', {})} />}
         {a.id === 'gemini' && !keyMode && st.loggedIn && <GeminiAccount account={st.account} checking={checking} />}

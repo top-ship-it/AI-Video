@@ -142,6 +142,8 @@ if (process.platform === 'win32') {
   ok(readAgentStatus('antigravity', [{ code: 0, out: 'agy 1.5.23', err: '' }, { code: 0, out: '', err: '' }]).loggedIn === true, 'antigravity: signed in (exit 0)');
   ok(readAgentStatus('antigravity', [{ code: 0, out: 'agy 1.5.23', err: '' }, { code: 1, out: '', err: '' }]).loggedIn === false, 'antigravity: not signed in (exit 1)');
   ok(readAgentStatus('antigravity', [{ code: 0, out: 'agy 1.5.23', err: '' }]).version === '1.5.23', 'antigravity: version');
+  ok(readAgentStatus('antigravity', [{ code: 0, out: 'agy 1.5.31', err: '' }, { code: 0, out: 'Signed in as someone@example.com (Google OAuth).', err: '' }]).who === 'someone@example.com', 'antigravity: shows the signed-in account');
+  ok(readAgentStatus('antigravity', [{ code: 0, out: 'agy 1.5.31', err: '' }, { code: 1, out: '', err: '' }]).who === undefined, 'antigravity: no account when signed out');
   const ls = loginSpec('antigravity', ['agy'], '.');
   ok(ls.mode === 'window' && ls.logout?.join(' ') === 'agy logout' && (process.platform !== 'win32' || ls.argv.join(' ').includes('login')), 'antigravity: sign-in window, sign-out command');
   const aenv: Record<string, string | undefined> = {};
