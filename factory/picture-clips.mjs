@@ -25,7 +25,10 @@ const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, "utf8"))
 const writeJson = (f, v) => { const t = `${f}.tmp`; fs.writeFileSync(t, JSON.stringify(v, null, 2)); fs.renameSync(t, f); };
 const nowIso = () => new Date().toISOString();
 
-export const PICTURE_DEFAULTS = { seconds: 8, timeoutMinutes: 10, attempts: 2, effort: "low" };
+export const PICTURE_DEFAULTS = { seconds: 8, timeoutMinutes: 10, attempts: 3, effort: "low", busyWaitSeconds: 60 };
+// Google's picture model was full for a minute (15 Dec 2026: "No capacity available for model gemini-nano-banana-3 …
+// HTTP 503"): a busy server is waited out, not counted as a bad shot
+export const BUSY = /no capacity|503|unavailable|overloaded|try again later|resource.?exhausted/i;
 const PIC_EXT = /\.(png|jpe?g|webp)$/i;
 
 /**
@@ -164,7 +167,8 @@ export async function drawPicture(prompt, out, refs = [], o = {}) {
   if (!fs.existsSync(out) || fs.statSync(out).size < 20000) {
     const why = r.error || (/FAILED/i.test(r.text) ? r.text : "no picture was saved");
     if (/sign.?in|log.?in|auth|unauthori[sz]ed|credential/i.test(why)) throw new Error(`Antigravity is not signed in: ${why}`);
-    if (/quota|rate.?limit|resource.?exhausted|limit reached|too many/i.test(why)) throw new Error(`Antigravity's picture limit is used up for now: ${why}`);
+    if (BUSY.test(why)) throw new Error(`Google's picture model is busy right now: ${String(why).slice(0, 200)}`);
+    if (/quota|rate.?limit|limit reached|too many/i.test(why)) throw new Error(`Antigravity's picture limit is used up for now: ${why}`);
     throw new Error(`Antigravity made no picture: ${String(why).slice(0, 300)}`);
   }
   return out;
@@ -206,7 +210,15 @@ export async function make(id, opts = {}) {
         for (let a = 1; a <= cfg.attempts; a++) {
           save({ shot: s.n, note: `shot ${s.n}: Antigravity is drawing the picture${a > 1 ? ` (try ${a})` : ""}` });
           try { await drawPicture(withoutMissingRefs(s.prompt, names), pic, refs, { ...cfg, settings }); last = null; break; }
-          catch (e) { last = e; if (/not signed in|not installed|limit is used up/.test(e.message)) break; }
+          catch (e) {
+            last = e;
+            if (/not signed in|not installed|limit is used up/.test(e.message)) break;
+            if (a < cfg.attempts) {
+              const wait = /is busy/.test(e.message) ? cfg.busyWaitSeconds * a : 10;
+              save({ note: `shot ${s.n}: ${e.message.slice(0, 120)} → trying again in ${wait} s` });
+              await new Promise((r) => setTimeout(r, wait * 1000));
+            }
+          }
         }
         if (last) throw last;
       }
