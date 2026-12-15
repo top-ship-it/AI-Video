@@ -26,6 +26,7 @@ import { notify } from "./notify.mjs";
 import { scoreReel, scoreSummary, scriptHints, predictReel, SILENT_TAIL_S, SHARE_ASK } from "./scorecard.mjs";
 import { scanInbox, inboxDir, missingShots } from "./flow-inbox.mjs";
 import * as CLIP from "../scripts/clip_spec.mjs";
+import { validateMotion, motionTexts } from "../scripts/motion_cards.mjs";
 import { soundProfile } from "../scripts/audio_profile.mjs";
 import { logUsage } from "../scripts/usage_log.mjs";
 import { checkVoice, claimProblems, brandHeard } from "../scripts/voice_check.mjs";
@@ -1631,6 +1632,7 @@ function screenWords(e) {
     for (const f of [].concat(x.fx ?? [])) { add(f.tag); (f.items ?? []).forEach((i) => add(i.t)); }
     if (x.layout) { add(x.layout.title); (x.layout.items ?? []).forEach((i) => add(i.text)); }
   }
+  for (const m of [].concat(e?.motion ?? [])) motionTexts(m).forEach(add); // motion cards (scripts/motion_cards.mjs)
   return [...new Set(out)];
 }
 /** Other reels from the last `days` days whose on-screen words overlap this edit's: [{ id, shared }] */
@@ -1750,6 +1752,9 @@ function validateClips(id) {
     if (c.kind === "stepper" && (c.items?.length ?? 0) > 5) errors.push(`card ${k + 1}: a stepper holds 3–5 steps`);
     if (c.at === undefined && c.say === undefined) errors.push(`card ${k + 1}: needs "at" (seconds) or "say" (the spoken word it appears on)`);
   });
+  // motion cards (Creator Motion 70 designs, CLIPS.md "Motion cards"): known designs, no retired looks, no invented proof
+  const MV = validateMotion(e.motion);
+  errors.push(...MV.errors); warnings.push(...MV.warnings);
   for (const r of repeatedWords(id, e)) errors.push(`on-screen words repeat reel ${r.id}: ${r.shared.join(", ")} (${r.shared.length} of ${screenWords(e).length}). Every reel needs its own words: write fresh ones for this footage`);
   // the "glitch" cut is a pixel mosaic: more than two read as a broken video (final check, reel H, 2026-12-09)
   { const g = (e.shots ?? []).filter((x) => x.transition === "glitch").length; if (g > 2) errors.push(`${g} "glitch" transitions: the pixel mosaic reads as a broken video, use at most 2 (whip, slice, flash or an RGB hit instead)`); }
@@ -1776,8 +1781,9 @@ function validateClips(id) {
       if (x.layout) count(`layout:${x.layout.kind}`); if (x.big) count("big");
     });
     count("card", (e.cards ?? []).length); count("title", [].concat(e.house?.titles ?? []).length); count("bubble", (e.bubbles ?? []).length);
+    MV.kinds.forEach((k) => count(`motion:${k}`)); // each motion card is a moment; its family (charts, paper, kinetic text …) a kind
     const needN = lo >= 30 ? 8 : 4, needK = lo >= 30 ? 4 : 3;
-    if (n < needN || kinds.size < needK) errors.push(`only ${n} effect moment(s) of ${kinds.size} kind(s) (${[...kinds].join(", ") || "none"}): a ${lo >= 30 ? "30 s+" : "short"} reel needs ${needN}+ of ${needK}+ kinds (fx, cards, callouts, house titles, words behind, layouts, big moments: brief "Effects")`);
+    if (n < needN || kinds.size < needK) errors.push(`only ${n} effect moment(s) of ${kinds.size} kind(s) (${[...kinds].join(", ") || "none"}): a ${lo >= 30 ? "30 s+" : "short"} reel needs ${needN}+ of ${needK}+ kinds (fx, cards, callouts, house titles, words behind, layouts, motion cards, big moments: brief "Effects")`);
     // the house layer and the fx are drawn with PIL, which cannot join Indian letters (no text shaping here)
     const IND = /[ऀ-෿]/, bad = [];
     (e.cards ?? []).forEach((c) => [c.title, ...(c.items ?? []).flatMap((i) => [i.text, i.pill])].forEach((t) => IND.test(t ?? "") && bad.push(t)));
@@ -1831,6 +1837,7 @@ function validateClips(id) {
     ]),
     ...(e.cards ?? []).flatMap((c) => [c?.title, ...(c?.items ?? []).flatMap((it) => [it?.text, it?.pill])]),
     ...(e.house?.titles ?? []).flatMap((t) => [t?.lead, t?.hero]),
+    ...MV.texts,
   ];
   const said = [e.hook?.text, ...shots.flatMap((x) => [].concat(x.text ?? []).map((t) => (typeof t === "string" ? t : t?.text))), ...drawn, fs.existsSync(path.join(dir, "script.md")) && !ownerVoice(id) ? scriptParts(id).voice : ""].filter(Boolean).join(" \n ");
   const bannedRe = bannedRegex(B.banned);
@@ -1913,7 +1920,7 @@ ${audienceBlock(B)}
 A cut with only push / drift, grades and a few titles looks plain next to the reels the team sends. Every reel layers
 effects on top of the cut (factory/CLIPS.md has every field). validate refuses an edit with fewer than
 **${lo >= 30 ? 8 : 4} effect moments of at least ${lo >= 30 ? 4 : 3} kinds** (each \`fx\` entry, card, callout, house title, \`behind\` word group,
-\`layout\` shot and \`big\` moment counts once).
+\`layout\` shot, motion card and \`big\` moment counts once).
 - **The house layer** \`"house": { "theme": "mint" }\`${q.house ? " (this request asks for it)" : ""}: the TOPGRILLS logo, light-leak cuts
   (\`"transition": "leak"\`, 2–4 a reel), the cream end card with phone and address, plus:
   - \`cards\`: dark glass cards that build item by item on the spoken words (\`equation\`, \`status\`):
@@ -1929,6 +1936,14 @@ effects on top of the cut (factory/CLIPS.md has every field). validate refuses a
   \`spin-blur\` · \`flip\` (3D card turn) · \`chop\` (tiles fly in) · \`brush\` (painted in); fx \`shake-zoom\` ·
   \`chroma-wave\` · \`old-tv\` (before / flashback); \`words\` items with \`"anim"\`: typewriter · stomp · rise · tumble ·
   block, and \`"card": "#333333"\` for a flat colour text intro on the hook. Never \`flip\` / \`chop\` on a face close-up.
+- **Motion cards** (\`"motion"\`, CLIPS.md "Motion cards"): 77 animated cards from the Creator Motion 70 skill
+  (.agents/skills/creator_motion_70; designs + props in its references/catalog.md, pictures in assets/catalog/):
+  split-flap counters and bar charts for numbers (\`DC01\`, \`DC02\`, \`DC04\`), before / after (\`DC05\`), a torn note or a red
+  stamp for a claim (\`PE02\`, \`PE05\`), a blueprint for a size (\`PE07\`), a kinetic word slam (\`KT01\`), a gold title
+  (\`CN01\`), a comment CTA pill at the end (\`BC02\`) … \`{ "design", "at" | "say", "until" | "dur", "zone", "props" }\`,
+  in the brand theme (\`top_grills\`) by default, with its own sound effect. 2–5 a reel, one at a time, never on a face.
+  Words in any language (Gujarati too: the cards are drawn by a browser). Chat / comment / follower / seal cards only
+  with real words and a \`"source"\`; no \`DC06\` checklist or \`ML05\` step tracker (retired looks).
 - **Words behind the person** (\`behind\` on a shot, CLIPS.md): one or two key words standing behind a person, the
   trending look; only on shots with a clear person in front.
 - **Reel look:** \`"letterbox": 0.06\` (cinema bars) on story reels, \`"grain": 8–14\`, \`"shade": 0.35\` under captions.

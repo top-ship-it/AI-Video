@@ -46,6 +46,7 @@ function lufsOf(f, chain = "", ss = 0, t = 0) {
 const probeDur = (f) => +spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f], { encoding: "utf8" }).stdout.trim() || 0;
 
 import { GRADES, TRANSITIONS, CANVA_CUTS, expandLayout } from "./clip_spec.mjs";
+import { renderMotion, loudnessEnvelope } from "./motion_cards.mjs";
 
 const ACCENT = (E.accent ?? facts.brand?.accent ?? "#F5B83D").replace("#", "");
 const assColor = (hex, a = 0) => `&H${a.toString(16).padStart(2, "0").toUpperCase()}${hex.slice(4, 6)}${hex.slice(2, 4)}${hex.slice(0, 2)}`.toUpperCase();
@@ -484,6 +485,29 @@ if (+E.shade > 0) {
   graph += `;[${prev}][${k}:v]overlay=format=auto:enable='lt(t,${(outroStart ?? TOTAL).toFixed(2)})'[vsh]`;
   prev = "vsh";
 }
+// motion cards (factory/CLIPS.md "Motion cards"): Creator Motion 70 designs drawn by scripts/motion_cards.mjs as PNG
+// frames and laid over the cut under the captions; { design, at | say, until | dur, zone | y, x, theme, props, sfx }
+let motionCards = [];
+if (Array.isArray(E.motion) && E.motion.length) {
+  const end = (outroStart ?? TOTAL) - 0.05, plan = [];
+  E.motion.forEach((m, j) => {
+    const a = typeof m.at === "number" ? m.at : when(m.say ?? m.at, 0);
+    if (a === null || a === undefined) return;
+    const b = Math.min(end, typeof m.until === "number" ? m.until : when(m.until, a) ?? a + (+m.dur || 3));
+    if (!(b - a >= 0.5)) { log(`motion card ${j + 1} (${m.design}): ends before it starts or after the footage: left out`); return; }
+    plan.push({ ...m, id: `m${String(j + 1).padStart(2, "0")}`, a, b });
+  });
+  const env = voiceFile ? loudnessEnvelope(voiceFile, { fps: FPS, offset: VOICE_AT, total: TOTAL }) : null;
+  motionCards = await renderMotion(plan, { W, fps: FPS, outDir: path.join(SHOTS, "motion"), envelope: env, log });
+  for (const c of motionCards) {
+    const k = parts.length + extraIns.filter((x) => x === "-i").length;
+    extraIns.push("-framerate", String(FPS), "-i", path.resolve(c.dir, "f_%04d.png"));
+    graph += `;[${k}:v]format=rgba,setpts=PTS-STARTPTS+${c.a.toFixed(3)}/TB[mc${k}];[${prev}][mc${k}]overlay=x=${c.x}:y=${c.y}:format=auto:eof_action=pass:enable='between(t,${c.a.toFixed(3)},${c.b.toFixed(3)})'[mo${k}]`;
+    prev = `mo${k}`;
+  }
+  // for the face check (scripts/face_cover_check.py): where each card is, as shares of the frame
+  fs.writeFileSync(path.join(SHOTS, "motion.json"), JSON.stringify({ W, H, fps: FPS, cards: motionCards.map((c) => ({ id: c.id, design: c.design, a: c.a, b: c.b, x: c.x / W, y: c.y / H, w: c.w / W, h: c.h / H, dir: path.relative(SHOTS, c.dir).replace(/\\/g, "/"), frames: c.frames })) }, null, 1));
+} else fs.rmSync(path.join(SHOTS, "motion.json"), { force: true });
 graph += `;[${prev}]ass=filename='${esc(assFile)}':fontsdir='${esc(FONTS)}'[vass]`;
 prev = "vass";
 if (HOUSE) {
@@ -627,6 +651,9 @@ if (outroStart !== null) add(outroStart + 0.4, "shine", -3);
 const usedFiles = {};
 for (const x of sfx) { const f = pick(x[1], x[3]); if (f) { x.push(f); usedFiles[f] ??= peakOf(f); } }
 const cues = sfx.filter((x) => x[4]);
+// the motion cards' own sound effects: each file starts on its cue (the mix places a cue by its peak, so the peak's
+// offset is added), at the card's level (-10 dB in the skill ≈ a peak of -16 dBFS here)
+for (const c of motionCards) for (const q of c.cues) { const P = (usedFiles[q.file] ??= peakOf(q.file)); cues.push([q.t + P.at, "motion", q.gainDb + 6, 0, q.file]); }
 const ins = [], fx = [], mixLabels = [];
 let idx = 0;
 const voiceChain = "highpass=f=80,equalizer=f=220:t=q:w=1.1:g=-2,equalizer=f=3400:t=q:w=1.3:g=2.2,acompressor=threshold=0.09:ratio=2.8:attack=6:release=140:makeup=1.5,deesser=i=0.35,aecho=0.85:0.6:13|21:0.07|0.045";
@@ -690,6 +717,7 @@ ff([...vIns, ...extraIns, "-i", mixWav, "-filter_complex", graph, "-map", "[vout
   "-pix_fmt", "yuv420p", "-r", String(FPS), "-c:a", "aac", "-b:a", "320k", "-t", TOTAL.toFixed(3), "-movflags", "+faststart", outFile], "final picture");
 const info = { at: new Date().toISOString(), draft: DRAFT, duration: +TOTAL.toFixed(2), fps: FPS, outroStart: outroStart === null ? null : +outroStart.toFixed(2), bpm, beatSynced: !!(beatLen && E.beatSync !== false),
   shots: shots.map((s) => ({ clip: s.clip, in: +s.in.toFixed(2), out: +s.out.toFixed(2), speed: s.speed, start: +s.start.toFixed(2), end: +(s.start + s.dur).toFixed(2), transition: s.transition ?? "cut", move: s.move ?? "none", grade: s.grade ?? E.grade ?? "natural" })),
+  motion: motionCards.map((c) => ({ design: c.design, start: +c.a.toFixed(2), end: +c.b.toFixed(2), y: c.y })),
   captions: capStyle, words: words.length, sfx: cues.map(([t, r, , , f]) => ({ t: +t.toFixed(2), role: r, file: f })), music: musicFile, voice: !!voiceFile };
 fs.writeFileSync(path.join(dir, DRAFT ? "render_draft.json" : "render.json"), JSON.stringify(info, null, 1));
 fs.writeFileSync(path.join(dir, DRAFT ? "behind_draft.json" : "behind.json"), JSON.stringify({ at: info.at, shots: BEHIND_LOG }, null, 1));

@@ -6,7 +6,8 @@ Usage: python -I scripts/face_cover_check.py <reel dir> [--draft]
 Reads the render's own intermediates (render.json or render_draft.json, shots/ or shots_draft/):
   - faces: MediaPipe BlazeFace on the edited shot files (the picture before any overlay), 4 samples a second
   - what is drawn on top: the house overlay (shots/house.mov: cards, callouts, captions, logo, ring) by its alpha, and
-    the libass texts (shots/texts.ass: captions, labels, the save / comment asks) rendered on black
+    the libass texts (shots/texts.ass: captions, labels, the save / comment asks) rendered on black, and the motion
+    cards (shots/motion.json + their PNG frames, scripts/motion_cards.mjs)
 Light leaks (a soft wash over the whole frame), the first / last 0.3 s around a cut (transitions) and the end card are
 left out. A face counts as covered when more than COVER of its box is under an overlay for 2+ samples in a row.
 Writes face-cover.json (or face-cover_draft.json) in the reel folder and, for every hit, a frame of the render with the
@@ -102,6 +103,27 @@ def main():
         text = raw_frames(["-f", "lavfi", "-i", f"color=c=black:s={W}x{H}:r={fps}:d={total:.2f}",
                            "-vf", f"ass=filename='{esc(ass)}':fontsdir='{esc(FONTS)}',scale={MW}:{MH},format=gray"], MW, MH, 1)
     leaks = [(float(e["t"]) - (13 if e.get("long") else 3) / 30, float(e["t"]) + 6 / 30) for e in hj["events"] if e.get("type") == "leak"]
+    # motion cards (scripts/motion_cards.mjs): PNG frames per card, placed as shares of the frame (shots/motion.json)
+    mj = json.load(open(shots_dir / "motion.json", encoding="utf8")) if (shots_dir / "motion.json").exists() else {"cards": []}
+    motion = mj.get("cards", [])
+    mfps = float(mj.get("fps") or 30)
+
+    def motion_mask(t):
+        m = np.zeros((MH, MW), bool)
+        for c in motion:
+            if not (c["a"] <= t <= c["b"]):
+                continue
+            f = min(int(c["frames"]), max(1, int((t - c["a"]) * mfps) + 1))
+            im = cv2.imread(str(shots_dir / c["dir"] / f"f_{f:04d}.png"), cv2.IMREAD_UNCHANGED)
+            if im is None or im.ndim < 3 or im.shape[2] < 4:
+                continue
+            x0, y0 = int(round(c["x"] * MW)), int(round(c["y"] * MH))
+            w, h = max(1, int(round(c["w"] * MW))), max(1, int(round(c["h"] * MH)))
+            a = cv2.resize(im[..., 3], (w, h), interpolation=cv2.INTER_AREA) > 90
+            xa, ya, xb, yb = max(0, x0), max(0, y0), min(MW, x0 + w), min(MH, y0 + h)
+            if xb > xa and yb > ya:
+                m[ya:yb, xa:xb] |= a[ya - y0:yb - y0, xa - x0:xb - x0]
+        return m
 
     def drawn(t):
         n = int(round(t / STEP))
@@ -110,6 +132,8 @@ def main():
             m |= alpha[n] > 90
         if text is not None and n < len(text):
             m |= text[n] > 60
+        if motion:
+            m |= motion_mask(t)
         return m
 
     def active(t, box):
@@ -130,6 +154,9 @@ def main():
                 names.append("logo")
             elif ty == "ring":
                 names.append("face bubble")
+        for c in motion:
+            if c["a"] <= t <= c["b"] and box[1] < c["y"] + c["h"] and c["y"] < box[1] + box[3]:
+                names.append(f'motion card {c["design"]} (move it: "zone" / "y")')
         return names
 
     det = detector()

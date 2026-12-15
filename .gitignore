@@ -59,3 +59,8 @@ factory/runs/flow-robot/
 !/audio/
 !/audio/**
 !.env.example
+
+# Creator Motion 70 skill (motion cards in clip reels, 15 Dec 2026): its code, fonts, sound effects and catalog
+# pictures, so a new install has everything (.agents/skills is where Antigravity looks for project skills)
+!/.agents/
+!/.agents/**

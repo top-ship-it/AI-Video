@@ -144,6 +144,45 @@ Slide); shot fx `shake-zoom`, `chroma-wave`, `old-tv` (Canva shader animations);
 typewriter, stomp, rise, tumble, block (Canva text animations), and `"card": "#333333"` makes a flat colour title card
 (the Canva reel's text-only intro). 2–3 Canva cuts a reel at most, never on a face close-up.
 
+### Motion cards (Creator Motion 70, 15 Dec 2026)
+
+77 animated cards from the Creator Motion 70 skill in `.agents/skills/creator_motion_70/` (the Antigravity skill
+format; Claude reads it the same way): counters, charts, before / after, notes, stamps, blueprints, tickers, quotes,
+gold titles, CTA pills, voice-reactive waves … Pick a design from `references/catalog.md` (its props) and look at
+`assets/catalog/samples/<ID>.png`. `scripts/motion_cards.mjs` draws them in a headless browser (playwright-core with
+the PC's Chrome / Edge: no Python packages) as transparent frames; `clip_render.mjs` lays them over the cut, **under the
+captions and the house layer**, and mixes each card's own sound effect.
+
+```jsonc
+"motion": [                                    // reel level, times in reel seconds
+  { "design": "DC01_split_flap_counter",       // an ID from references/catalog.md
+    "at": 12.4,                                // or "say": "430" (lands on that spoken word; voice edits)
+    "until": 15.2,                             // or "dur": 2.8 (0.8–8 s on screen)
+    "zone": "upper_card",                      // top_bar 295 · upper_card 320 · upper_headline_clear 415 ·
+                                               // lower_card 1120 · bottom_banner 1220 (top edge, px of 1920) · or "y": px
+    "theme": "top_grills",                     // default: the owner's palette (carbon, graphite, warm white, steel,
+                                               // champagne gold); also luxury_noir clean_apple warm_editorial …
+    "props": { "tape": "PULL TEST", "title": "", "label": "KGF EACH CABLE", "from": 0, "to": 430, "suffix": "", "digits": 3 },
+    "sfx": "click_mech.wav" }                  // optional: false = silent, a file in assets/sfx, or
+]                                              // [{ "offset": 0.4, "file": "sub_impact.wav", "gain_db": -8 }]
+```
+
+Rules (validate refuses the first five):
+- **Set every word**: a card may not show the design's sample copy. Every text, list and shown number the design has
+  (see `defaults` in `assets/design_registry.json`) is set in `props`, or `""` to leave it out.
+- **One card in a place at a time**: two cards may overlap in time only in different zones.
+- **No invented proof**: chat, DM, comment, tweet, follower / like counts, poll and verified-seal cards (SC01–SC05,
+  SC07, PE01, BC06) only with real words, and `"source"` says where they came from.
+- **Retired looks**: no `DC06_checklist_ticks` (the ticked checklist) and no `ML05_clean_roadmap_steps` (a step tracker).
+- **Brand words**: the card's words pass the banned-word check and the fresh-words-every-reel check like all on-screen text.
+- **Never on a face**: the face check (`scripts/face_cover_check.py`) reads `shots/motion.json` and refuses a card that
+  covers a face. Talking head? `upper_card` above the head only if there is room; else `lower_card` / `bottom_banner`
+  clear of the captions.
+- 2–5 a reel, on the key moments (a number, the claim, the before / after, the ask at the end). Each card counts as an
+  effect moment; its family (data_charts, paper_editorial, kinetic_text, badges_cta …) as a kind.
+- Any language: the cards are drawn by a browser, so Gujarati and Hindi letters join correctly (unlike the house layer).
+- The tech designs (terminal / code / AI UI: TC01–TC07, AI01–AI07 except AI03 and AI05) rarely fit; validate warns.
+
 Sound is designed automatically: music (ducked under a voice), the voice with the mic polish, the clips' own sound,
 a sound on each transition (whoosh, impact on a flash …), a hit and sub on the hook, the `big` moment layers, `sfx`
 per shot, a shine on the outro; everything normalised to -14 LUFS.
