@@ -884,6 +884,9 @@ export const SOUND = {
   voiceChain: "dynaudnorm=f=100:g=9:p=0.9:m=10,acompressor=threshold=-24dB:ratio=4:attack=5:release=120:makeup=3", /* plants drama: 5.6 → 3.1 LU */
   duck: "sidechaincompress=threshold=0.05:ratio=2.5:attack=30:release=500",
   maxLra: 3.5,
+  /* the references keep the voice 12–13 dB over the music; at -7 the score sat 8 dB under (the neighbour drama, split
+     with Demucs): 3 dB lower */
+  musicDb: -10,
 };
 /** How even the finished sound is (EBU loudness range, LU): the references 1.7–2.0. */
 export function loudnessRange(file) {
@@ -908,7 +911,7 @@ export function soundtrack(dir, plan, d, musicFile, out) {
     let g = "1";
     for (const b of plan.beats) if (b.music === "drop" || b.music === "swell") g = `if(between(t,${r3(b.start)},${r3(b.start + b.dur)}),${b.music === "drop" ? 0.12 : 1.9},${g})`;
     if (plan.end?.music === "swell") g = `if(between(t,${r3(plan.end.start)},${r3(plan.total)}),1.9,${g})`;
-    fx.push(`[${k}:a]aresample=48000,atrim=${+d.musicStart || 0}:${r3((+d.musicStart || 0) + need)},asetpts=PTS-STARTPTS,volume=${d.musicDb ?? -7}dB,volume='${g}':eval=frame,afade=t=in:d=0.8,afade=t=out:st=${r3(Math.max(0, plan.total - 2))}:d=2[${hasVoice ? "m0" : "m"}]`);
+    fx.push(`[${k}:a]aresample=48000,atrim=${+d.musicStart || 0}:${r3((+d.musicStart || 0) + need)},asetpts=PTS-STARTPTS,volume=${d.musicDb ?? SOUND.musicDb}dB,volume='${g}':eval=frame,afade=t=in:d=0.8,afade=t=out:st=${r3(Math.max(0, plan.total - 2))}:d=2[${hasVoice ? "m0" : "m"}]`);
     labels.push("[m]"); k++;
   }
   if (hasVoice) {
