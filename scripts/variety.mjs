@@ -86,6 +86,7 @@ export const MUSIC_FAMILIES = {
   tension: "epic drums, tension, trailer",
   desi: "desi / world percussion",
   acoustic: "cheerful acoustic, ukulele",
+  cinematic: "cinematic piano and strings, human drama (the drama score)",
 };
 /** A track's mood family: its own "family", else from its moods and genre. */
 export function musicFamily(t) {

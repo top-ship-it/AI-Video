@@ -1655,6 +1655,205 @@
         "feel": "steady",
         "duration": 95.1
       }
+    },
+    {
+      "id": "silent-descent",
+      "file": "audio/mixkit/music4/614-silent-descent.mp3",
+      "title": "Silent Descent",
+      "artist": "Eugenio Mininni",
+      "genre": "Cinematic",
+      "mixkitId": 614,
+      "mood": [
+        "cinematic",
+        "reflective",
+        "melancholic",
+        "drama",
+        "piano"
+      ],
+      "energy": 1,
+      "family": "cinematic",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 142,
+        "beatPhase": 0.11,
+        "energy": 0.52,
+        "feel": "steady",
+        "duration": 160.38
+      }
+    },
+    {
+      "id": "piano-reflections",
+      "file": "audio/mixkit/music4/22-piano-reflections.mp3",
+      "title": "Piano Reflections",
+      "artist": "Ahjay Stelino",
+      "genre": "Piano",
+      "mixkitId": 22,
+      "mood": [
+        "piano",
+        "reflective",
+        "tender",
+        "memory",
+        "emotional"
+      ],
+      "energy": 1,
+      "family": "cinematic",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 122,
+        "beatPhase": 0.31,
+        "energy": 0.47,
+        "feel": "steady",
+        "duration": 198.85
+      }
+    },
+    {
+      "id": "skyline",
+      "file": "audio/mixkit/music4/601-skyline.mp3",
+      "title": "Skyline",
+      "artist": "Eugenio Mininni",
+      "genre": "Human Drama",
+      "mixkitId": 601,
+      "mood": [
+        "cinematic",
+        "romantic",
+        "reflective",
+        "drama",
+        "strings"
+      ],
+      "energy": 2,
+      "family": "cinematic",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 145,
+        "beatPhase": 0.41,
+        "energy": 0.62,
+        "feel": "steady",
+        "duration": 205.84
+      }
+    },
+    {
+      "id": "possible-dreams",
+      "file": "audio/mixkit/music4/599-possible-dreams.mp3",
+      "title": "Possible Dreams",
+      "artist": "Eugenio Mininni",
+      "genre": "Human Drama",
+      "mixkitId": 599,
+      "mood": [
+        "cinematic",
+        "hopeful",
+        "reflective",
+        "drama"
+      ],
+      "energy": 2,
+      "family": "cinematic",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 87,
+        "beatPhase": 0.35,
+        "energy": 0.31,
+        "feel": "calm",
+        "duration": 159.31
+      }
+    },
+    {
+      "id": "miss-you",
+      "file": "audio/mixkit/music4/592-miss-you.mp3",
+      "title": "Miss You",
+      "artist": "Eugenio Mininni",
+      "genre": "Human Drama",
+      "mixkitId": 592,
+      "mood": [
+        "cinematic",
+        "hopeful",
+        "memory",
+        "tender",
+        "emotional"
+      ],
+      "energy": 1,
+      "family": "cinematic",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 88,
+        "beatPhase": 0.42,
+        "energy": 0.27,
+        "feel": "calm",
+        "duration": 237.92
+      }
+    },
+    {
+      "id": "classical-7",
+      "file": "audio/mixkit/music4/714-classical-7.mp3",
+      "title": "Classical 7",
+      "artist": "Jonny S.",
+      "genre": "Human Drama",
+      "mixkitId": 714,
+      "mood": [
+        "strings",
+        "melancholic",
+        "soft",
+        "drama",
+        "emotional"
+      ],
+      "energy": 1,
+      "family": "cinematic",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 156,
+        "beatPhase": 0.09,
+        "energy": 0.63,
+        "feel": "steady",
+        "duration": 155.62
+      }
+    },
+    {
+      "id": "classical-vibes-3",
+      "file": "audio/mixkit/music4/683-classical-vibes-3.mp3",
+      "title": "Classical vibes 3",
+      "artist": "Grigoriy Nuzhny",
+      "genre": "Human Drama",
+      "mixkitId": 683,
+      "mood": [
+        "strings",
+        "hopeful",
+        "melodic",
+        "drama",
+        "family"
+      ],
+      "energy": 2,
+      "family": "cinematic",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 149,
+        "beatPhase": 0.26,
+        "energy": 0.58,
+        "feel": "steady",
+        "duration": 124.8
+      }
+    },
+    {
+      "id": "life-s-a-movie",
+      "file": "audio/mixkit/music4/322-life-s-a-movie.mp3",
+      "title": "Life's a Movie",
+      "artist": "Arulo",
+      "genre": "Epic Drama",
+      "mixkitId": 322,
+      "mood": [
+        "cinematic",
+        "hopeful",
+        "uplifting",
+        "payoff",
+        "drama"
+      ],
+      "energy": 2,
+      "family": "cinematic",
+      "license": "Mixkit Stock Music Free License",
+      "sound": {
+        "bpm": 105,
+        "beatPhase": 0.01,
+        "energy": 0.32,
+        "feel": "calm",
+        "duration": 121.15
+      }
     }
   ]
 }

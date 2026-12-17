@@ -38,8 +38,9 @@ does about it:
 | sound | loudness range 1.7–2.0 LU: dense and even | 5.7 LU: lines jump, the music pumps | every line is levelled (a slow leveller and a compressor) and the music only steps back a little under the voice: the plants mix 5.6 → 3.1 LU; the render logs the range (`SOUND.maxLra` 3.5) |
 | the polaroid | lies in a scene: a table with keys, a diya, silk | on a plain beige card | `block.scenePrompt` is drawn (`pictures/bNN-scene.png`) and the polaroid lands on it |
 
-Still open (not in code yet): music. The library has no cinematic score (piano and strings that rise and fall with
-the story, as in the references); the drama takes the calmest track there is.
+| music | piano and strings that rise and fall with the story | the same lo-fi track twice (the library had no score) | music pack 4 (`scripts/import_mixkit_music4.mjs`, owner said yes 17 Dec 2026): 8 human-drama piano / strings tracks from Mixkit (free licence: social media and online ads), family `cinematic`; a drama with no `"music"` takes the least-used one |
+
+Still open: the cable-print card is drawn by code on navy; the references show a cinematic AI macro of the rope.
 
 ## The voice (what makes it sound like people, measured on the five reels)
 - **Pace**: 5.5–9 letters a second on feeling lines; only the brand tag is fast (12–15). Our old narrator reads 9–10.
@@ -139,7 +140,7 @@ node factory/run.mjs drama clips <id> --beat=3     # one shot; --redo makes it a
 - Look at every clip (start, middle, end) before the render: faces, hands, cables.
 
 ## The sound
-A soft piano or warm track under the voice (`"music"`, else a warm/acoustic library track used least lately),
+A piano / strings score under the voice (`"music"`, else the least-used track of the `cinematic` family, music pack 4),
 ducked under every line (sidechain) and up in the gaps; `"music": "drop"` on a beat takes it to almost nothing (the
 mother's serious question), `"music": "swell"` lifts it (the payoff, the end card); a shimmer on `cables`, a whoosh on
 `zoom`, a hit on `flash`, a shine on the logo; -14 LUFS.

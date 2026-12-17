@@ -865,15 +865,18 @@ function hf(cwd, argv) {
   return out;
 }
 
-/** The music: drama.json "music", else a calm library track (piano / warm / acoustic) used least lately. */
+/** The music: drama.json "music", else the drama score (family "cinematic": piano and strings, as the five references
+ *  play; music pack 4) used least lately, else a calm library track (piano / warm / acoustic). Before pack 4 the
+ *  dramas kept landing on the same lo-fi track. */
 export async function pickMusic(dir, d) {
   if (d.music) return [path.resolve(dir, d.music), path.join(ROOT, d.music)].find((f) => fs.existsSync(f)) ?? null;
   const lib = readJson(path.join(ROOT, "factory", "music", "library.json"), { tracks: [] }).tracks.filter((t) => fs.existsSync(path.join(ROOT, t.file)));
   const v = await import(pathToFileURL(path.join(CODE, "scripts", "variety.mjs")).href).catch(() => null);
   const use = v?.musicUse ? v.musicUse() : {};
   const fam = (t) => t.family ?? v?.musicFamily?.(t);
+  const score = lib.filter((t) => fam(t) === "cinematic");
   const soft = lib.filter((t) => ["warm", "acoustic"].includes(fam(t)) || (t.mood ?? []).some((m) => /piano|emotional|tender|calm|warm/.test(m)));
-  const pool = (soft.length ? soft : lib).slice().sort((a, b) => (use[path.basename(a.file)] ?? 0) - (use[path.basename(b.file)] ?? 0) || (a.energy ?? 3) - (b.energy ?? 3));
+  const pool = (score.length ? score : soft.length ? soft : lib).slice().sort((a, b) => (use[path.basename(a.file)] ?? 0) - (use[path.basename(b.file)] ?? 0) || (a.energy ?? 3) - (b.energy ?? 3));
   return pool.length ? path.join(ROOT, pool[0].file) : null;
 }
 

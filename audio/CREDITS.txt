@@ -136,3 +136,13 @@ Music pack 3 (audio/mixkit/music3/, downloaded 2026-12-10, Mixkit Stock Music Fr
   1052  "Baby Yohan" by Michael Ramir C.  https://mixkit.co/free-stock-music/ (music id 1052)
 
 audio/factory-made/: notify_01, buzz_01, buzz_notify_01 synthesised by the factory with ffmpeg (12 Dec 2026); no licence needed.
+
+Music pack 4, drama score (audio/mixkit/music4/, downloaded 2026-12-17, Mixkit Stock Music Free License, no attribution required):
+  614   "Silent Descent" by Eugenio Mininni  https://mixkit.co/free-stock-music/ (music id 614)
+  22    "Piano Reflections" by Ahjay Stelino  https://mixkit.co/free-stock-music/ (music id 22)
+  601   "Skyline" by Eugenio Mininni  https://mixkit.co/free-stock-music/ (music id 601)
+  599   "Possible Dreams" by Eugenio Mininni  https://mixkit.co/free-stock-music/ (music id 599)
+  592   "Miss You" by Eugenio Mininni  https://mixkit.co/free-stock-music/ (music id 592)
+  714   "Classical 7" by Jonny S.  https://mixkit.co/free-stock-music/ (music id 714)
+  683   "Classical vibes 3" by Grigoriy Nuzhny  https://mixkit.co/free-stock-music/ (music id 683)
+  322   "Life's a Movie" by Arulo  https://mixkit.co/free-stock-music/ (music id 322)

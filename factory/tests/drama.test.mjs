@@ -7,7 +7,7 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { validateDrama, dramaPlan, dramaLines, heardLines, buildDrama, actingReport, DRAMA_BLOCKS, flatBand, dramaMotion, clipProblem, clipBrief, lookStats, gradeFor, gradeMedia, dramaLook, DRAMA_LOOK, loudnessRange } from "../../scripts/drama.mjs";
+import { validateDrama, dramaPlan, dramaLines, heardLines, buildDrama, actingReport, DRAMA_BLOCKS, flatBand, dramaMotion, clipProblem, clipBrief, lookStats, gradeFor, gradeMedia, dramaLook, DRAMA_LOOK, loudnessRange, pickMusic } from "../../scripts/drama.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const EXAMPLE = JSON.parse(fs.readFileSync(path.join(ROOT, "factory", "drama", "example.drama.json"), "utf8"));
@@ -216,6 +216,14 @@ ok("allows 2–3 % molybdenum", !check(withLine("2–3 % મોલિબ્ડ�
     ok("the loudness range is measured (a jumpy tone is uneven)", lra != null && lra > 6, String(lra));
   } catch (e) { ok("look and story checks run", false, e.stack); }
   finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+
+// 12. the drama score: piano and strings (music pack 4) before any lo-fi or pop track
+{
+  const lib = JSON.parse(fs.readFileSync(path.join(process.env.FACTORY_ROOT ?? ROOT, "factory", "music", "library.json"), "utf8")).tracks;
+  const score = lib.filter((t) => t.family === "cinematic").map((t) => path.basename(t.file));
+  if (!score.length) console.log("SKIP  the drama score: no cinematic tracks in this library (node scripts/import_mixkit_music4.mjs)");
+  else { const m = await pickMusic(os.tmpdir(), {}); ok("a drama with no music set gets a cinematic piano / strings track", m && score.includes(path.basename(m)), String(m)); }
 }
 
 const failed = results.filter((r) => !r).length;
