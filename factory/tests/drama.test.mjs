@@ -7,7 +7,7 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { validateDrama, dramaPlan, dramaLines, heardLines, buildDrama, actingReport, DRAMA_BLOCKS, flatBand, dramaMotion, clipProblem, clipBrief } from "../../scripts/drama.mjs";
+import { validateDrama, dramaPlan, dramaLines, heardLines, buildDrama, actingReport, DRAMA_BLOCKS, flatBand, dramaMotion, clipProblem, clipBrief, lookStats, gradeFor, gradeMedia, dramaLook, DRAMA_LOOK, loudnessRange } from "../../scripts/drama.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const EXAMPLE = JSON.parse(fs.readFileSync(path.join(ROOT, "factory", "drama", "example.drama.json"), "utf8"));
@@ -179,6 +179,38 @@ ok("allows 2–3 % molybdenum", !check(withLine("2–3 % મોલિબ્ડ�
     const vc = check({ ...EXAMPLE, beats: EXAMPLE.beats.map((b, k) => (k === ci ? { ...b, clip: "clips/b.mp4", behind: "ખુશ" } : b)) });
     ok("a word behind on a clip beat is kept as the title, not refused", !vc.errors.some((e) => /word behind/.test(e)) && vc.warnings.some((w) => /shows as the title/.test(w)), JSON.stringify(vc.errors));
   } catch (e) { ok("clip checks run", false, e.stack); }
+  finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+
+// 11. like the references: film light (graded, measured), a story not an interview, an even mix
+{
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "drama-look-"));
+  try {
+    // a bright daylight picture with a burnt-white sky, as the first dramas were drawn
+    const bright = path.join(tmp, "bright.png");
+    spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0xF4F1EA:s=360x640,drawbox=x=0:y=320:w=360:h=320:c=0x9C8B70:t=fill", "-frames:v", "1", bright]);
+    const st = lookStats(bright), g = gradeFor(st);
+    ok("a flat bright picture measures bright with burnt white", st.bright > 0.6 && st.light > 0.3, JSON.stringify({ b: st.bright, l: st.light }));
+    ok("the grade darkens it and no white stays burnt", g.power > 1 && g.after.bright < st.bright && g.after.light === 0, JSON.stringify(g));
+    const out = gradeMedia(tmp, bright), after = lookStats(out);
+    ok("the graded file matches the measured grade", out !== bright && Math.abs(after.bright - g.after.bright) < 0.03 && after.light === 0, JSON.stringify({ file: after.bright, plan: g.after.bright }));
+    ok("the look report flags a shot the grade cannot bring down", dramaLook(tmp).ok === (g.after.bright <= DRAMA_LOOK.maxBright), JSON.stringify(dramaLook(tmp)));
+    // the story rules
+    const ask = (q) => ({ who: Object.keys(EXAMPLE.cast)[0], line: `[curious] ${q}?` });
+    const iv = check({ ...EXAMPLE, beats: EXAMPLE.beats.map((b, k) => (k >= 2 && k <= 4 ? { ...b, say: [ask("ને જગ્યા કેટલી"), ...[].concat(b.say ?? [])] } : b)) });
+    ok("three questions after the hook read like an interview", iv.errors.some((e) => /interview/.test(e)), JSON.stringify(iv.errors));
+    const nb = check({ ...EXAMPLE, concept: { ...EXAMPLE.concept, bridge: undefined } });
+    ok("the line where the object meets the grill is required", nb.errors.some((e) => /bridge/.test(e)), JSON.stringify(nb.errors));
+    const flat = check({ ...EXAMPLE, beats: EXAMPLE.beats.map((b, k) => (k === 0 ? { ...b, prompt: "A father on a balcony in bright daylight" } : b)) });
+    ok("a picture asked in flat daylight is refused", flat.errors.some((e) => /daylight/.test(e)), JSON.stringify(flat.errors));
+    const pi = EXAMPLE.beats.findIndex((b) => b.block?.type === "polaroid");
+    if (pi >= 0) { const pl = check({ ...EXAMPLE, beats: EXAMPLE.beats.map((b, k) => (k === pi ? { ...b, block: { ...b.block, scene: undefined, scenePrompt: undefined } } : b)) }); ok("a polaroid on a plain card is flagged", pl.warnings.some((w) => /scenePrompt/.test(w)), JSON.stringify(pl.warnings)); }
+    // the even mix: a tone that jumps 20 dB has a wide range
+    const jumpy = path.join(tmp, "jumpy.wav");
+    spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=300:d=20", "-af", "volume='if(lt(mod(t,8),4),1,0.1)':eval=frame", jumpy]);
+    const lra = loudnessRange(jumpy);
+    ok("the loudness range is measured (a jumpy tone is uneven)", lra != null && lra > 6, String(lra));
+  } catch (e) { ok("look and story checks run", false, e.stack); }
   finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 

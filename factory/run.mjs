@@ -3059,6 +3059,8 @@ async function cmdDrama() {
       await STAGE_FN.done(rid);
       // too still for the owner (the first two dramas measured 0.8–1.3 against the references' 1.5–5.7): not ready
       if (out.motion && !out.motion.ok) { const why = `too still: motion median ${out.motion.median}, strong ${Math.round(out.motion.strong * 100)} % (the references: at least ${out.motion.min.median} and ${out.motion.min.strong * 100} %): more camera moves, cuts, words and light (DRAMA.md, Living pictures)`; setMeta(rid, { status: "invalid", stage: "drama", problems: [why] }, why); }
+      // lit like a stock photo, not like the references (graded and still too bright or burnt white): not ready
+      if (out.look && !out.look.ok) { const why = `too bright and flat for the references' film light: ${out.look.bad.join(", ")} (graded and still over ${D.DRAMA_LOOK.maxBright} brightness or ${D.DRAMA_LOOK.maxLight * 100} % burnt white): drama draw again in low golden light (delete the picture and its clip), then render`; const m0 = readJson(path.join(d, "meta.json"), {}); setMeta(rid, { status: "invalid", stage: "drama", problems: [...(m0.status === "invalid" ? m0.problems ?? [] : []), why] }, why); }
       const m = readJson(path.join(d, "meta.json"), {});
       out = { ...out, status: m.status, files: m.files };
     }

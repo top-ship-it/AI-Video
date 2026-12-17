@@ -27,6 +27,20 @@ What each reel does, measured frame by frame and line by line: `factory/drama/LE
 7. **Length**: the references are 16–60 s; ours are 45–60 s (owner's rule). One shot per spoken phrase: a cut every
    2.5–4 s (0.2–0.3 cuts a second), every picture slowly moving.
 
+## Like the references, not like a product FAQ (owner, 17 Dec 2026: "still it is not as improved as the reference reels")
+The plants drama was measured against the five references, part by part. What was missing, and what the factory now
+does about it:
+
+| part | the references | the plants drama | the factory now |
+|---|---|---|---|
+| light | people shots 0.31–0.37 bright, 25–30 % deep shadow, 0.4–1.5 % burnt white, warm | 0.47–0.61, 0–6 % shadow, 7–17 % burnt white: daylight stock photos | every drawing asks for low golden film light (`DRAMA_LIGHT`), is measured and drawn again once if it comes back flat; every picture, layer and clip is graded toward the references (graded/, a soft film shoulder so nothing burns white, a little warmth) with dark edges; `look.json`; a reel still over 0.43 or 3 % burnt white after the grade is **invalid** (redraw that beat) |
+| story | one question after the hook; the object meets the grill in one line; one quiet heart line; numbers on cards | three spec questions in a row (gap? water?), the voice said 3 numbers | `drama check` refuses more than 2 questions after the hook ("reads like an interview"), needs `concept.bridge` (that spoken line) and a heart line ([softly], [tender], [whispers]); warns when more than 2 lines speak numbers; refuses prompts that ask for noon / daylight / overcast |
+| sound | loudness range 1.7–2.0 LU: dense and even | 5.7 LU: lines jump, the music pumps | every line is levelled (a slow leveller and a compressor) and the music only steps back a little under the voice: the plants mix 5.6 → 3.1 LU; the render logs the range (`SOUND.maxLra` 3.5) |
+| the polaroid | lies in a scene: a table with keys, a diya, silk | on a plain beige card | `block.scenePrompt` is drawn (`pictures/bNN-scene.png`) and the polaroid lands on it |
+
+Still open (not in code yet): music. The library has no cinematic score (piano and strings that rise and fall with
+the story, as in the references); the drama takes the calmest track there is.
+
 ## The voice (what makes it sound like people, measured on the five reels)
 - **Pace**: 5.5–9 letters a second on feeling lines; only the brand tag is fast (12–15). Our old narrator reads 9–10.
 - **Pitch moves** 10–15 semitones inside a line, and every line sits at its own pitch (2–4 st line to line): a call
@@ -161,7 +175,8 @@ modern homes, never looking into the lens (premium-cast rules).
 ```jsonc
 {
   "title": "…", "lang": "gujarati",               // voice language: gujarati | hindi | hinglish (captionLang: words on screen)
-  "concept": { "object": "a yellow kite", "virtue": "freedom", "hook": "…", "callback": "અંદર આવ → બહાર આવ" },
+  "concept": { "object": "a yellow kite", "virtue": "freedom", "hook": "…", "callback": "અંદર આવ → બહાર આવ",
+               "bridge": "…" },                     // the spoken line where the object meets the grill (required)
   "cast": {
     "papa":  { "voice": "WpKsBgE0IsxYU0Nt3HiW", "name": "Ravi Bhai", "note": "father, 30s, warm, quick to worry" },
     "mummy": { "voice": "1wX3DrX9Q7x2fkeiljyg", "name": "Hetalben" },
@@ -175,7 +190,7 @@ modern homes, never looking into the lens (premium-cast rules).
       "say": [ { "who": "papa", "line": "[worried, calling out] બેટા... ગાડી ત્યાં નહીં!" },
                { "who": "mummy", "line": "[gently] …", "pause": 0.5 } ],          // pause = silence before the line
       "caption": { "a": "small white lead", "b": "gold punch", "at": "low|mid|top" },
-      "block": { "type": "cables|cable-print|gap|quote|warranty|polaroid", … },  // quote: title, rows; polaroid: picture, note
+      "block": { "type": "cables|cable-print|gap|quote|warranty|polaroid", … },  // quote: title, rows; polaroid: picture, note, scenePrompt (the table it lies on)
       "music": "drop|swell", "leak": true, "hold": 0.8, "tag": "ILLUSTRATIVE VIEW",
       "behind": "ખુશ", "title": "પહેલી ભેટ", "fx": ["rays", "dust", "steam"], "light": [0.1, 0], "steam": [0.6, 0.7], "depth": false }  // living pictures
   ],

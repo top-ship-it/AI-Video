@@ -330,6 +330,9 @@ make one: the AI writes `drama.json`, `scripts/drama.mjs` does the rest the same
    grill's quality, the hook is a line said to someone, the cable proof read off the printed cable, a callback ending,
    the brand tag in a different deeper voice, then the end card). Start from `factory/drama/example.drama.json`.
    Every acted line gets an emotion tag (eleven_v3 acts them), "..." before the reveal, at least 3 feelings.
+   A story, not an interview: at most 2 questions after the hook, `concept.bridge` (the line where the object meets
+   the grill), one quiet heart line, numbers on cards not in the voice. Pictures lit low and golden (dusk, golden
+   hour, warm lamps; never noon or daylight); a polaroid gets a `scenePrompt` (DRAMA.md, Like the references).
 3. `drama check <id>` until no errors: it refuses what the reference reels said that the website does not (E35,
    steel percentages, "25 years later", "Made in India", load numbers, other warranty years).
 4. `drama draw <id>` (beats with a "prompt"), `drama voice <id>`: read `voice/acting.json` notes (flat lines,

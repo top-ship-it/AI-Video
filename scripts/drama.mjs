@@ -165,6 +165,15 @@ export function validateDrama(d, { facts = factsOf(), dir = null, timing = null 
   if (acted.length >= 4 && feel.length < 3) errors.push(`only ${feel.length} feeling(s) (${feel.join(", ")}): a story moves through at least 3 (worry → curiosity → pride → relief)`);
   for (let i = 2; i < acted.length; i++) { const t = (l) => tagsOf(l.line)[0]; if (t(acted[i]) && t(acted[i]) === t(acted[i - 1]) && t(acted[i]) === t(acted[i - 2])) { warnings.push(`three lines in a row are [${t(acted[i])}]: change the feeling`); break; } }
   if (!lines.some((l) => /\.\.\.|…/.test(l.line) || (+l.pause || 0) >= 0.5 || /\[(short |long )?pause\]/i.test(l.line))) errors.push("no pause anywhere: put \"...\" or \"pause\": 0.6 before the reveal (\"the name printed on it... Top Grills\")");
+  // the story, not an interview (the plants drama asked three spec questions in a row and read like a product FAQ):
+  // the references ask one question after the hook, tie the object to the grill in one line, and have one quiet heart line
+  const asks = acted.filter((l) => l.beat > 0 && /[?？]/.test(plain(l.line)));
+  if (asks.length > 2) errors.push(`${asks.length} questions after the hook (${asks.slice(0, 3).map((l) => `"${plain(l.line).slice(0, 22)}"`).join(", ")}): it reads like an interview. The references ask one (the mother: "who comes when we need them?") and the pictures and the proof answer it; say the rest as story`);
+  if (!c.bridge) errors.push("concept.bridge is missing: the one spoken line where the object meets the grill (\"every pin in its place… the same in the grill\")");
+  else if (!lines.some((l) => plain(l.line).includes(plain(c.bridge)) || plain(c.bridge).includes(plain(l.line)))) errors.push(`concept.bridge "${plain(c.bridge).slice(0, 30)}" is not a spoken line: copy the line where the object meets the grill`);
+  if (acted.length >= 4 && !acted.some((l) => tagsOf(l.line).some((t) => /soft|tender|whisper|quiet|gentl|heart|low/.test(t)))) errors.push("no heart line: one line is said low and quiet ([softly], [tender], [whispers]): the references' brother drops 5–6 semitones on \"peace of mind, from me\"");
+  const nums = acted.filter((l) => /\d|મિલીમીટર|ઇંચ|વર્ષ|મીમી|इंच|साल|मिलीमीटर/.test(plain(l.line)));
+  if (nums.length > 2) warnings.push(`${nums.length} spoken lines carry numbers: the references show the numbers (cards, the cable print) and speak the feeling; keep at most 2 in the voice`);
   for (const l of lines) if (letters(l.line) > 70) warnings.push(`a long line (${letters(l.line)} letters): "${plain(l.line).slice(0, 30)}…" split it; the reels speak in short phrases`);
   // captions: the condensed line, two tiers
   beats.forEach((b, i) => {
@@ -181,6 +190,7 @@ export function validateDrama(d, { facts = factsOf(), dir = null, timing = null 
     if (b.title && [...String(b.title)].length > 16) warnings.push(`beat ${i + 1}: title "${b.title}" is long: the references use two short words`);
     if (b.title && b.caption?.b) warnings.push(`beat ${i + 1}: the title takes the gold punch's place (caption.b is not shown)`);
     if ((b.picture || b.prompt) && !b.block && !b.clip && !b.behind && !b.title) warnings.push(`beat ${i + 1}: give the shot a word, as the references do: "behind" (a person in it) or "title" (an object or a view)`);
+    if (b.prompt && FLAT_LIGHT.test(b.prompt)) errors.push(`beat ${i + 1}: the picture asks for "${b.prompt.match(FLAT_LIGHT)[0]}": the references are lit low and golden (dusk, golden hour, warm lamps); flat daylight reads as a stock photo`);
     const bw = typeof b.behind === "object" ? b.behind?.text : b.behind;
     if (bw && String(bw).length > 10) warnings.push(`beat ${i + 1}: the word behind the person "${bw}" is long: one short word reads best`);
     if (bw && !b.clip && !(b.picture ?? b.block?.picture ?? b.prompt)) errors.push(`beat ${i + 1}: a word behind the person needs a picture with a person or object in it`);
@@ -190,6 +200,8 @@ export function validateDrama(d, { facts = factsOf(), dir = null, timing = null 
     if (needsPic && !pic && !b.prompt) errors.push(`beat ${i + 1} has nothing to show: a "picture", a "clip", a "prompt" for the drawing AI, a "bg" or a block`);
     if (dir && pic && !fs.existsSync(path.resolve(dir, pic)) && !fs.existsSync(path.join(ROOT, pic)) && !b.prompt) errors.push(`beat ${i + 1}: ${pic} is missing`);
     if (dir && b.clip && !fs.existsSync(path.resolve(dir, b.clip)) && !fs.existsSync(path.join(ROOT, b.clip))) errors.push(`beat ${i + 1}: ${b.clip} is missing`);
+    if (b.block?.type === "polaroid" && !b.block.scene && !b.block.scenePrompt) warnings.push(`beat ${i + 1}: the polaroid lies on a plain card; the references lay it in a scene: "scenePrompt" (a table with keys, a diya, silk…)`);
+    if (dir && b.block?.scene && !b.block.scenePrompt && !fs.existsSync(path.resolve(dir, b.block.scene))) errors.push(`beat ${i + 1}: ${b.block.scene} is missing`);
     if (b.block?.type === "warranty" && (b.block.years || b.block.numbers)) errors.push(`beat ${i + 1}: the warranty years come from facts.json, never from drama.json`);
   });
   // facts: what the reference reels said that the website does not
@@ -376,6 +388,7 @@ export function clipBrief({ picture, out, seconds, prompt = "", lines = [], gril
     `Use whatever works on this computer: your image tool (extra frames, layers, a second angle of the same scene), Python (D:/AI Video/tools/ai-venv/Scripts/python.exe has torch, OpenCV and transformers; BiRefNet ZhengPeng7/BiRefNet_lite is cached for cutting a person out), ${blender ? `Blender (${blender}, run with -b --factory-startup -P script.py), ` : ""}ffmpeg, Node.`,
     `Output: exactly ${seconds} seconds, 1080x1920, 30 fps, H.264 mp4, no sound, no text, letters, logo or watermark. Save it at: ${out}`,
     `Motion target (the owner's reference reels): measure your clip with  node "${path.join(CODE, "scripts", "drama.mjs")}" motion "${out}"  : the median must be at least ${DRAMA_MOTION_MIN.median} and strong at least ${DRAMA_MOTION_MIN.strong} (a slow push-in on a still measures about 1.0 and 0). Make more of the scene move until it passes; never by shaking, flashing or warping.`,
+    `Keep the picture's low, warm light: never brighten it or wash it out (the reels are graded darker afterwards). Keep your scripts, frames and other working files in ${path.join(path.dirname(out), "work")}, not next to the reel.`,
     `Then look at frames from the start, middle and end of your clip and fix anything wrong (warped faces, blurred cables, seams, flicker) before you finish. Reply with one line: how you made it, and its motion numbers.`,
   ].filter(Boolean).join("\n\n");
 }
@@ -428,12 +441,16 @@ export function clipProblem(file, minSeconds) {
   return null;
 }
 
+/** The house light for every drawing: the references' low-key film light (DRAMA_LOOK has their numbers). */
+export const DRAMA_LIGHT = "Photoreal cinematic film still, vertical 9:16, lit low-key like a feature film: golden hour, dusk or warm lamps indoors, never midday; deep soft shadows over about a third of the frame, a warm rim light on hair and shoulders, the sky exposed for its colour (never white), shallow depth of field, 35 mm, rich warm natural colour. This light wins over any other light named above. A modern premium Indian home; one calm subject; leave quiet space in the lower third for two lines of text; no text, letters or logos in the picture; people never look into the lens.";
+export const DRAMA_DRAW_MAX = { bright: 0.5, light: 0.08 };
+const FLAT_LIGHT = /\b(noon|midday|mid-day|harsh (sun|light)|bright (day|sun|daylight)|daylight|overcast|flat light|white sky|high[- ]key)\b/i;
 export async function dramaDraw(dir, { log = console.log } = {}) {
   const d = readJson(path.join(dir, "drama.json"));
   const pc = await import(pathToFileURL(path.join(CODE, "factory", "picture-clips.mjs")).href);
   const settings = readJson(path.join(ROOT, "factory", "settings.json"), {});
   const drawer = pc.pictureDrawer ? pc.pictureDrawer(settings) : "antigravity";
-  const look = "Photoreal premium cinematic still, vertical 9:16, golden-hour or soft window light, shallow depth of field, warm but natural colour, a modern premium Indian home; one calm subject; leave quiet space in the lower third for two lines of text; no text, letters or logos in the picture; people never look into the lens.";
+  const look = DRAMA_LIGHT;
   const grill = "The balcony grill, if visible: many thin light-grey stainless cables in a smooth clear sheath, evenly spaced, between two slim anodised aluminium tracks (one under the ceiling edge, one on the low wall). Never thick bars or a mesh.";
   let made = 0;
   const drawn = [];
@@ -444,13 +461,29 @@ export async function dramaDraw(dir, { log = console.log } = {}) {
     const refs = b.grill ? fs.readdirSync(path.join(ROOT, "factory", "house", "material")).filter((f) => /material(-cable)?\.jpg$/.test(f)).map((f) => path.join(ROOT, "factory", "house", "material", f)) : [];
     log(`draw: beat ${i + 1} (${drawer})`);
     await pc.drawPicture(`${b.prompt}\n\n${look}${b.grill ? `\n${grill}` : ""}`, out, refs, { drawer, settings });
+    // the first dramas came back as flat bright daylight (0.47–0.61, 7–17 % burnt white): measured, redrawn once
+    const st = fs.existsSync(out) ? lookStats(out) : null;
+    if (st && (st.bright > DRAMA_DRAW_MAX.bright || st.light > DRAMA_DRAW_MAX.light)) {
+      log(`draw: beat ${i + 1} came back too bright (brightness ${st.bright}, burnt white ${Math.round(st.light * 100)} %): drawing it again in low light`);
+      fs.renameSync(out, out.replace(/(\.\w+)$/, "-bright$1"));
+      await pc.drawPicture(`${b.prompt}\n\n${look}${b.grill ? `\n${grill}` : ""}\n\nYOUR LAST DRAWING OF THIS WAS TOO BRIGHT AND FLAT (like a daytime stock photo, brightness ${st.bright}, ${Math.round(st.light * 100)} % burnt white). Draw it again as a dim, moody film frame: the light low and golden or from warm lamps, a third of the frame in deep shadow, nothing white except small highlights.`, out, refs, { drawer, settings });
+    }
     drawn.push([i, rel]);
     made++;
+  }
+  // the polaroid lies in a real scene (the references: on a table with keys, a diya, silk), not on a plain card
+  for (const [i, b] of (d.beats ?? []).entries()) {
+    const k = b.block; if (k?.type !== "polaroid" || !k.scenePrompt) continue;
+    const rel = k.scene ?? `pictures/b${String(i + 1).padStart(2, "0")}-scene.png`, out = path.resolve(dir, rel);
+    if (fs.existsSync(out)) continue;
+    log(`draw: beat ${i + 1} scene for the polaroid (${drawer})`);
+    await pc.drawPicture(`${k.scenePrompt}\n\nSeen from above or at a low angle, a calm empty space in the middle of the frame (a photograph will be laid there later); nothing else in that space.\n${look}`, out, [], { drawer, settings });
+    drawn.push([i, rel, "scene"]); made++;
   }
   // drawing takes minutes: write the picture paths into drama.json as it is NOW (it may have been edited meanwhile)
   if (made) {
     const now = readJson(path.join(dir, "drama.json"));
-    for (const [i, rel] of drawn) { const b = now.beats?.[i]; if (!b) continue; if (b.block && !b.block.picture) b.block.picture = rel; else if (!b.block && !b.picture) b.picture = rel; }
+    for (const [i, rel, what] of drawn) { const b = now.beats?.[i]; if (!b) continue; if (what === "scene") { if (b.block) b.block.scene = rel; continue; } if (b.block && !b.block.picture) b.block.picture = rel; else if (!b.block && !b.picture) b.picture = rel; }
     fs.writeFileSync(path.join(dir, "drama.json"), JSON.stringify(now, null, 2));
   }
   return { drawn: made, drawer };
@@ -540,6 +573,12 @@ export function buildDrama(dir, { draft = false } = {}) {
     if (!copied.has(f)) { const name = `${copied.size}-${path.basename(f)}`; fs.copyFileSync(f, path.join(HF, "assets", "media", name)); copied.set(f, `assets/media/${name}`); }
     return copied.get(f);
   };
+  /* a beat's picture, layer or clip, graded toward the references' light (DRAMA_LOOK); "grade": false keeps it as drawn */
+  const shot = (p, parent = p) => {
+    const at = (x) => [path.resolve(dir, x), path.join(ROOT, x)].find((c) => fs.existsSync(c));
+    const f = p && at(p); if (!f) return null;
+    return asset(d.grade === false ? f : gradeMedia(dir, f, at(parent) ?? f));
+  };
   const PUB = path.join(ROOT, "motion-as-code", "app", "public", "fonts"), faces = [];
   const font = (fam, file, weight = "100 900") => {
     const f = [path.join(PUB, "extra", file), path.join(PUB, file)].find((c) => fs.existsSync(c));
@@ -572,7 +611,7 @@ export function buildDrama(dir, { draft = false } = {}) {
   P.beats.forEach((b) => {
     if (b.clip && b.behind && !b.title) b.title = typeof b.behind === "object" ? b.behind.text : b.behind;
     const id = `b${b.i}`, ov = over(b), s0 = at(b.start - ov), dur = r3(b.dur + ov), k = b.block ?? null, z = 10 + b.i * 2;
-    const pic = asset(b.picture ?? k?.picture), clip = asset(b.clip), mv = DRAMA_MOVES[clip ? "still" : b.move ?? "in"] ?? DRAMA_MOVES.in; /* a clip brings its own camera */
+    const pic = shot(b.picture ?? k?.picture), clip = shot(b.clip), mv = DRAMA_MOVES[clip ? "still" : b.move ?? "in"] ?? DRAMA_MOVES.in; /* a clip brings its own camera */
     let bg = "", layer = "";
     const moveJs = (sel, m = mv) => JS.push(`tl.fromTo("${sel}",{scale:${m[0]},xPercent:${m[2]},yPercent:${m[4]}},{scale:${m[1]},xPercent:${m[3]},yPercent:${m[5]},duration:${dur},ease:"none",immediateRender:false},${s0});`);
     if (clip) {
@@ -580,7 +619,9 @@ export function buildDrama(dir, { draft = false } = {}) {
       JS.push(`tl.fromTo("#${id}-vw",{opacity:0},{opacity:1,duration:${ov ? Math.min(ov, 0.5) : 0.01},ease:"none",immediateRender:false},${s0});tl.set("#${id}-vw",{opacity:0},${r3(b.start + b.dur + (P.beats[b.i + 1] ? over(P.beats[b.i + 1]) : 0.6))});`);
       moveJs(`#${id}-vw`);
     } else if (k?.type === "polaroid") {
-      bg = `<div class="bg beige"></div>`;
+      const scene = shot(k.scene);
+      bg = scene ? `<div class="bg" id="${id}-sc" style="background:url('${scene}') center/cover"></div><div class="vig"></div>` : `<div class="bg beige"></div>`;
+      if (scene) JS.push(`tl.fromTo("#${id}-sc",{scale:1.04},{scale:1.16,duration:${dur},ease:"none",immediateRender:false},${s0});`);
       layer = `<div class="pol" id="${id}-pol"><div class="ph" style="background-image:url('${pic}')"></div><div class="pn t" id="${id}-pn">${esc(k.note ?? "")}</div></div>`;
       JS.push(`tl.fromTo("#${id}-pol",{left:0,top:0,width:${W},height:${H},padding:0,rotation:0,backgroundColor:"rgba(251,250,246,0)",boxShadow:"0 0 0 rgba(0,0,0,0)"},{left:150,top:300,width:780,height:980,padding:"34px 34px 190px 34px",rotation:-4,backgroundColor:"rgba(251,250,246,1)",boxShadow:"0 40px 90px rgba(0,0,0,.45)",duration:1.1,ease:"power3.inOut",immediateRender:false},${at(s0 + 0.5)});`);
       JS.push(blur(`#${id}-pn`, s0 + 1.5));
@@ -630,7 +671,7 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
       /* the grill in the picture: thin cables are lost in the cutout and smeared by the fill (owner, 17 Dec 2026: "the cable
        * in image is blurred, that is bug"), so the room stays the original picture and the person moves exactly with it */
       const locked = deep && (b.depth === "locked" || b.grill || b.proof || /cable|grill|wire|\bnet\b|તાર|ગ્રીલ|ગ્રિલ/i.test(`${b.prompt ?? ""}`));
-      const bgPic = deep && !locked ? asset(ly.bg) : pic, fgPic = deep ? asset(ly.fg) : null;
+      const bgPic = deep && !locked ? shot(ly.bg, b.picture ?? k?.picture) : pic, fgPic = deep ? shot(ly.fg, b.picture ?? k?.picture) : null;
       const bw = typeof b.behind === "object" ? b.behind?.text : b.behind;
       let behind = "";
       if (bw && deep) { // one big word behind the person (the trending words-behind edit), above them by the subject's box
@@ -702,8 +743,9 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
     }
     const shade = (b.caption || b.title) && (pic || clip) && k?.type !== "polaroid" ? `<div class="shade ${b.caption?.at === "top" ? "top" : "low"}"></div>` : "";
     const tag = b.tag ? `<div class="tag">${esc(b.tag)}</div>` : "";
+    const vig = (pic || clip) && k?.type !== "polaroid" && d.grade !== false ? `<div class="vig"></div>` : ""; /* the references' dark edges */
     if (bg.includes('<div class="bokeh"></div>')) bg = bg.replace('<div class="bokeh"></div>', orbs(id, s0, dur, b.i + 31));
-    sections.push(`<section id="${id}" class="clip beat" data-start="${s0}" data-duration="${dur}" data-track-index="${b.i % 2}" style="z-index:${z}">${bg}${layer}${shade}${cap}${tag}</section>`);
+    sections.push(`<section id="${id}" class="clip beat" data-start="${s0}" data-duration="${dur}" data-track-index="${b.i % 2}" style="z-index:${z}">${bg}${layer}${vig}${shade}${cap}${tag}</section>`);
     if (b.i && b.tr === "flash") JS.push(`tl.fromTo("#fx-flash",{opacity:0},{opacity:0.9,duration:0.08,ease:"none",immediateRender:false},${at(b.start - 0.08)});tl.to("#fx-flash",{opacity:0,duration:0.35,ease:"power2.out"},${at(b.start)});`);
     if (b.i && b.tr === "white") JS.push(`tl.fromTo("#fx-flash",{opacity:0},{opacity:1,duration:0.3,ease:"power1.in",immediateRender:false},${at(b.start - 0.3)});tl.to("#fx-flash",{opacity:0,duration:0.4,ease:"power1.out"},${at(b.start)});`);
     if (b.i && b.tr === "cables") JS.push(`tl.fromTo("#fx-cab span",{scaleY:0,opacity:1},{scaleY:1,duration:0.4,stagger:0.012,ease:"power2.in",immediateRender:false},${at(b.start - 0.55)});tl.to("#fx-cab span",{opacity:0,duration:0.35,ease:"none"},${at(b.start + 0.05)});`);
@@ -743,7 +785,7 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
 .orbs{position:absolute;inset:0;overflow:hidden}.orbs i{position:absolute;border-radius:50%;background:radial-gradient(circle,rgba(240,205,120,1) 0%,rgba(233,196,106,.55) 40%,rgba(233,196,106,0) 70%)}
 .bokeh{position:absolute;inset:0;background:radial-gradient(circle at 18% 22%,rgba(233,196,106,.22) 0 22px,transparent 24px),radial-gradient(circle at 78% 30%,rgba(233,196,106,.16) 0 30px,transparent 32px),radial-gradient(circle at 62% 72%,rgba(233,196,106,.14) 0 18px,transparent 20px),radial-gradient(circle at 28% 80%,rgba(233,196,106,.12) 0 26px,transparent 28px),radial-gradient(circle at 88% 86%,rgba(233,196,106,.18) 0 14px,transparent 16px);filter:blur(3px)}
 .prism{position:absolute;left:-20%;top:-10%;width:140%;height:40%;transform:rotate(-28deg);background:linear-gradient(180deg,rgba(255,80,80,0),rgba(255,80,80,.12),rgba(255,210,80,.12),rgba(80,220,120,.12),rgba(80,140,255,.12),rgba(160,90,255,.1),rgba(160,90,255,0));filter:blur(18px)}
-.shade{position:absolute;inset:0}.shade.low{background:linear-gradient(180deg,rgba(0,0,0,0) 48%,rgba(6,9,12,.55) 66%,rgba(6,9,12,.85) 100%)}.shade.top{background:linear-gradient(180deg,rgba(6,9,12,.7) 0%,rgba(6,9,12,0) 38%)}
+.vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 88% 72% at 50% 42%,rgba(0,0,0,0) 52%,rgba(5,7,10,.5) 100%)}.shade{position:absolute;inset:0}.shade.low{background:linear-gradient(180deg,rgba(0,0,0,0) 48%,rgba(6,9,12,.55) 66%,rgba(6,9,12,.85) 100%)}.shade.top{background:linear-gradient(180deg,rgba(6,9,12,.7) 0%,rgba(6,9,12,0) 38%)}
 .cap{position:absolute;left:70px;right:70px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px}.cap.low{top:1330px}.cap.mid{top:900px}.cap.top{top:300px}.cap.side{left:430px;right:40px;top:1400px}
 .ttl{display:flex;flex-direction:column;align-items:center;gap:12px}.ttl b{font-weight:700;font-size:96px;color:#FBF7EF;line-height:1.1;text-shadow:0 3px 24px rgba(0,0,0,.55);white-space:nowrap}.ttl .rule{display:block;position:relative;width:300px;height:2px;background:linear-gradient(90deg,transparent,${gold},transparent)}.ttl .rule s{position:absolute;left:144px;top:-5px;width:12px;height:12px;border-radius:50%;background:${gold}}.ttl span{font-family:'D Sans';font-size:22px;letter-spacing:9px;color:rgba(251,247,239,.85)}
 .t{opacity:0}.ca{font-weight:500;font-size:46px;color:#F6F2EA;text-shadow:0 2px 18px rgba(0,0,0,.55);line-height:1.25}.cb{font-weight:700;font-size:60px;color:${gold};text-shadow:0 2px 20px rgba(0,0,0,.6);line-height:1.2}
@@ -831,6 +873,16 @@ export async function pickMusic(dir, d) {
   return pool.length ? path.join(ROOT, pool[0].file) : null;
 }
 
+export const SOUND = {
+  voiceChain: "dynaudnorm=f=100:g=9:p=0.9:m=10,acompressor=threshold=-24dB:ratio=4:attack=5:release=120:makeup=3", /* plants drama: 5.6 → 3.1 LU */
+  duck: "sidechaincompress=threshold=0.05:ratio=2.5:attack=30:release=500",
+  maxLra: 3.5,
+};
+/** How even the finished sound is (EBU loudness range, LU): the references 1.7–2.0. */
+export function loudnessRange(file) {
+  const r = spawnSync("ffmpeg", ["-nostats", "-i", file, "-af", "ebur128", "-f", "null", "-"], { encoding: "utf8", maxBuffer: 1 << 26 });
+  const m = String(r.stderr ?? "").split("Summary:").pop().match(/LRA:\s*([\d.]+)\s*LU/); return m ? +m[1] : null;
+}
 /** Voice on top; the music ducks under it (sidechain), comes up in the gaps, drops to almost nothing on a
  *  "music": "drop" beat (the serious question) and swells on a "swell" beat (the payoff); a shimmer or whoosh on
  *  the cuts, a shine on the logo; -14 LUFS. */
@@ -854,8 +906,10 @@ export function soundtrack(dir, plan, d, musicFile, out) {
   }
   if (hasVoice) {
     ins.push("-i", voice);
-    fx.push(`[${k}:a]aresample=48000,pan=stereo|c0=c0|c1=c0,volume=${d.voiceDb ?? 0}dB${musicFile ? ",asplit=2[vo][vsc]" : "[vo]"}`);
-    if (musicFile) fx.push("[m0][vsc]sidechaincompress=threshold=0.02:ratio=6:attack=20:release=400[m]");
+    /* the references' mix is dense and even (loudness range 1.7–2.0 LU; the first dramas 5.7–6.3): every line levelled
+     (a slow leveller, then a compressor), and the music only steps back a few dB under the voice (-28.5 under, -24/-26 alone) */
+    fx.push(`[${k}:a]aresample=48000,pan=stereo|c0=c0|c1=c0,${SOUND.voiceChain},volume=${d.voiceDb ?? 0}dB${musicFile ? ",asplit=2[vo][vsc]" : "[vo]"}`);
+    if (musicFile) fx.push(`[m0][vsc]${SOUND.duck}[m]`);
     labels.push("[vo]"); k++;
   }
   const n = {};
@@ -899,6 +953,79 @@ export function dramaMotion(file) {
   return { median, strong, ok: median >= DRAMA_MOTION_MIN.median && strong >= DRAMA_MOTION_MIN.strong, min: DRAMA_MOTION_MIN };
 }
 
+// ------------------------------------------------------------------ the cinema look (light and grade)
+/** The references' people shots measured (2 frames a second, 270×480): brightness 0.31–0.37, 25–30 % of the frame in
+ *  deep shadow, 0.4–1.5 % burnt white, warm (red over blue 0.10–0.18). The first dramas' AI shots: 0.47–0.61, 0–6 %
+ *  shadow, 7–17 % burnt white: flat daylight stock photos. Every picture and clip is graded toward the references
+ *  (a power curve for the mid-tones, a soft film shoulder so nothing burns white, a little warmth) and measured. */
+export const DRAMA_LOOK = { bright: 0.37, maxBright: 0.43, maxLight: 0.03, warm: 0.1, maxPower: 1.7, knee: 0.7, white: 0.84 };
+const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+/** Samples a picture or a clip (up to 8 frames, 90×160) → { bright, dark, light, warm, px } (px: the sampled RGB, 0–1). */
+export function lookStats(file, { frames = 8 } = {}) {
+  const vid = /\.(mp4|mov|webm|mkv)$/i.test(file);
+  const r = spawnSync("ffmpeg", ["-v", "error", "-i", file, "-vf", `${vid ? "fps=1.5," : ""}scale=90:160`, "-frames:v", String(vid ? frames : 1), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { maxBuffer: 1 << 26 });
+  const buf = r.stdout; if (!buf?.length) return null;
+  const px = new Float32Array(buf.length); for (let q = 0; q < buf.length; q++) px[q] = buf[q] / 255;
+  return { ...lookOf(px), px };
+}
+function lookOf(px, g = null) {
+  let sb = 0, dk = 0, lt = 0, wm = 0; const n = px.length / 3;
+  for (let q = 0; q < px.length; q += 3) {
+    let r = px[q], gg = px[q + 1], b = px[q + 2];
+    if (g) { r = toneOf(r * (1 + g.warm), g); gg = toneOf(gg, g); b = toneOf(b * (1 - g.warm), g); }
+    const L = lum(r, gg, b); sb += L; if (L < 0.15) dk++; if (L > 0.85) lt++; wm += r - b;
+  }
+  return { bright: r3(sb / n), dark: r3(dk / n), light: r3(lt / n), warm: r3(wm / n) };
+}
+/** The tone curve: x^power, then a soft shoulder from the knee so pure white lands on "white" (0.84), never burnt. */
+function toneOf(x, g) {
+  const y = Math.pow(Math.min(Math.max(x, 0), 1), g.power), K = g.knee ?? DRAMA_LOOK.knee, M = g.white ?? DRAMA_LOOK.white;
+  return y < K ? y : K + ((M - K) * (1 - Math.exp(-(y - K) / (M - K)))) / (1 - Math.exp(-(1 - K) / (M - K)));
+}
+/** The grade a shot needs: the power that brings its brightness to the references' (never past maxPower: a heavy
+ *  curve turns faces muddy, so a too-bright picture is better redrawn) and the warmth it lacks. */
+export function gradeFor(st) {
+  const warm = r3(Math.min(0.06, Math.max(0, (DRAMA_LOOK.warm - st.warm) * 0.8)));
+  let lo = 0.85, hi = DRAMA_LOOK.maxPower;
+  for (let q = 0; q < 18; q++) { const mid = (lo + hi) / 2; if (lookOf(st.px, { power: mid, warm }).bright > DRAMA_LOOK.bright) lo = mid; else hi = mid; }
+  const power = r3(st.bright <= DRAMA_LOOK.bright ? 1 : (lo + hi) / 2);
+  return { power, warm, after: lookOf(st.px, { power, warm }) };
+}
+/** The same curve as an ffmpeg lut (alpha kept, so the subject layer of a picture grades like its room). */
+export function gradeFilter(g) {
+  const K = g.knee ?? DRAMA_LOOK.knee, M = g.white ?? DRAMA_LOOK.white, den = (1 - Math.exp(-(1 - K) / (M - K))).toFixed(6);
+  const ch = (gain) => { const y = `pow(min(val*${(1 + gain).toFixed(4)}/255\,1)\,${g.power})`; return `'255*if(lt(${y}\,${K})\,${y}\,${K}+${(M - K).toFixed(4)}*(1-exp(-(${y}-${K})/${(M - K).toFixed(4)}))/${den})'`; };
+  return `lutrgb=r=${ch(g.warm)}:g=${ch(0)}:b=${ch(-g.warm)}`;
+}
+/** Grades one beat's picture, layer or clip into graded/ (cached by the source's time and the grade); the grade of a
+ *  layer is its picture's. Returns the graded file, or the source when ffmpeg fails. */
+export function gradeMedia(dir, src, from = src) {
+  const out = path.join(dir, "graded"), mapFile = path.join(out, "grade.json"), map = readJson(mapFile, {});
+  const key = path.relative(dir, src).replace(/\\/g, "/"), base = path.relative(dir, from).replace(/\\/g, "/");
+  let g = map[base]?.grade;
+  if (!g || map[base].mtime !== fs.statSync(from).mtimeMs) { const st = lookStats(from); if (!st) return src; const { after, ...gg } = gradeFor(st); g = gg; map[base] = { mtime: fs.statSync(from).mtimeMs, grade: g, before: (({ px, ...x }) => x)(st), after }; }
+  const vid = /\.(mp4|mov|webm|mkv)$/i.test(src), name = key.replace(/[\\/]/g, "_"), dst = path.join(out, vid ? name.replace(/\.\w+$/, ".mp4") : name.replace(/\.\w+$/, ".png"));
+  const sig = `${fs.statSync(src).mtimeMs}:${g.power}:${g.warm}`;
+  if (!(fs.existsSync(dst) && map[key]?.sig === sig)) {
+    fs.mkdirSync(out, { recursive: true });
+    const args = vid ? ["-v", "error", "-y", "-i", src, "-vf", `${gradeFilter(g)},format=yuv420p`, "-c:v", "libx264", "-crf", "15", "-preset", "medium", "-an", dst]
+      : ["-v", "error", "-y", "-i", src, "-vf", `format=rgba,${gradeFilter(g)}`, dst];
+    const r = spawnSync("ffmpeg", args, { encoding: "utf8" });
+    if (r.status !== 0) return src;
+    map[key] = { ...(map[key] ?? {}), sig };
+  }
+  if (key !== base) map[key] = { ...(map[key] ?? {}), sig };
+  fs.writeFileSync(mapFile, JSON.stringify(map, null, 2));
+  return dst;
+}
+/** The look of the graded shots, as the references were measured: ok when no shot is still too bright or burnt. */
+export function dramaLook(dir) {
+  const map = readJson(path.join(dir, "graded", "grade.json"), {});
+  const shots = Object.entries(map).filter(([, v]) => v.after).map(([k, v]) => ({ shot: k, ...v.after, power: v.grade.power }));
+  const bad = shots.filter((s) => s.bright > DRAMA_LOOK.maxBright || s.light > DRAMA_LOOK.maxLight);
+  return { shots, ok: !bad.length, bad: bad.map((s) => s.shot), target: { bright: DRAMA_LOOK.bright, maxBright: DRAMA_LOOK.maxBright, maxLight: DRAMA_LOOK.maxLight } };
+}
+
 export async function renderDrama(dir, { draft = false, log = console.log } = {}) {
   const t0 = Date.now();
   await dramaLayers(dir, { log });
@@ -915,6 +1042,8 @@ export async function renderDrama(dir, { draft = false, log = console.log } = {}
   fs.rmSync(silent, { force: true });
   const info = { out: path.relative(ROOT, out), path: out, seconds: plan.total, beats: plan.beats.length, music: music ? path.relative(ROOT, music).replace(/\\/g, "/") : null, minutes: +((Date.now() - t0) / 60000).toFixed(1) };
   log(`drama: ${info.out} · ${info.seconds} s · ${info.beats} beats · ${info.minutes} min`);
+  if (!draft && wav) { const lra = loudnessRange(wav); info.sound = { lra, ok: lra != null && lra <= SOUND.maxLra }; log(`drama: sound range ${lra} LU (the references 1.7–2.0, at most ${SOUND.maxLra})${info.sound.ok ? "" : ": UNEVEN"}`); }
+  if (!draft) { const lk = dramaLook(dir); info.look = { ok: lk.ok, bad: lk.bad }; fs.writeFileSync(path.join(dir, "look.json"), JSON.stringify(lk, null, 2)); log(`drama: look ${lk.ok ? "like the references" : `TOO BRIGHT: ${lk.bad.join(", ")} (redraw in low golden light)`}`); }
   if (!draft) { const mo = dramaMotion(path.join(dir, "drama.mp4")); if (mo) { info.motion = mo; fs.writeFileSync(path.join(dir, "motion.json"), JSON.stringify(mo, null, 2)); log(`drama: motion median ${mo.median}, strong ${Math.round(mo.strong * 100)} % (the references: at least ${DRAMA_MOTION_MIN.median} and ${DRAMA_MOTION_MIN.strong * 100} %)${mo.ok ? "" : ": TOO STILL, more motion before the owner sees it"}`); } }
   return info;
 }

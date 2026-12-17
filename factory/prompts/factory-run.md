@@ -48,7 +48,8 @@ You already start in the project folder: run commands directly (e.g. `node facto
      shot per beat that shows what the words say), then `node factory/run.mjs flow-check <reel>` until no errors.
    - Drama reels (`drama-reel`, an acted story with feelings in the voices; owner, 16 Dec 2026): follow
      factory/DRAMA.md exactly. Write `drama.json` (an everyday object that carries the grill's quality, a spoken hook,
-     the printed-cable proof, a callback ending, an emotion tag on every line) + `script.md`, then `drama check`,
+     the printed-cable proof, a callback ending, an emotion tag on every line; a story not an interview: one question
+     after the hook, a bridge line, a quiet heart line; low golden light in every picture prompt) + `script.md`, then `drama check`,
      `drama draw`, `drama voice` (read the acting notes and any line not heard as written; fix and run again),
      `drama stills` (open EVERY still and stills/draft.mp4: faces never covered, text and the word behind readable), and `drama render` (minutes, not hours).
    - Scenes follow the script: pick each scene by what its words say; show named things with the animated `icons`
