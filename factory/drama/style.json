@@ -1,0 +1,43 @@
+{
+  "about": "Numbers measured on the owner's five reference reels (16 Dec 2026); the drama recipe (factory/DRAMA.md) and scripts/drama.mjs follow them. Measured with Demucs (voice/music split), ElevenLabs Scribe (words), autocorrelation pitch, ffmpeg ebur128.",
+  "references": {
+    "r1-prism":     { "seconds": 30.2, "fps": 30, "cuts": 8,  "cutsPerSecond": 0.26, "voice": "hindi, one man", "captions": "gujarati" },
+    "r2-music-box": { "seconds": 32.0, "fps": 30, "cuts": 7,  "voice": "gujarati, one woman, ~204 Hz" },
+    "r3-gift-view": { "seconds": 16.0, "fps": 25, "cuts": 5,  "voice": "none (music + words)" },
+    "r4-gift-box":  { "seconds": 31.2, "fps": 30, "cuts": 6,  "voice": "gujarati, sister ~315 Hz + brother ~184 Hz" },
+    "r5-kite":      { "seconds": 60.0, "fps": 30, "cuts": 19, "cutsPerSecond": 0.32, "voice": "gujarati, father ~155 Hz, mother ~286 Hz, announcer ~104 Hz" }
+  },
+  "voice": {
+    "pitchRangeInLineSt": [10, 15],
+    "pitchSpreadLineToLineSt": [2, 4],
+    "lettersPerSecond": { "feeling": [5.5, 9], "brandTag": [12, 15], "ourOldNarrator": [9, 10] },
+    "pauseBeforeRevealS": [0.4, 0.8],
+    "heartLineDropSt": [5, 6],
+    "voiceOverMusicDb": [12, 13],
+    "factoryWarnsBelow": { "rangeSt": 8, "spreadSt": 1.5, "lettersPerSecond": [5, 10] },
+    "model": "eleven_v3",
+    "stability": "creative (0)",
+    "tagsThatWork": ["[worried, calling out]", "[nostalgic, slow]", "[teasing]", "[whispers]", "[laughs]", "[proud]", "[relieved]", "[softly, content]", "[serious]", "[joyful]", "[warm]"]
+  },
+  "edit": {
+    "shotSeconds": [2.5, 4],
+    "everyPictureMoves": true,
+    "transitions": { "first": "focus", "through": "zoom", "grillAppears": "cables", "intoPayoffOrEndCard": "white" },
+    "secondsPerTransition": { "cut": 0, "fade": 0.5, "focus": 0.6, "zoom": 0.5, "cables": 0.7, "flash": 0, "white": 0.6 }
+  },
+  "captions": {
+    "tiers": { "lead": { "colour": "#FFFFFF", "px": 46, "weight": 600 }, "punch": { "colour": "#E9C46A", "px": 60, "weight": 800 } },
+    "maxCharacters": { "lead": 34, "punch": 26 },
+    "y": { "low": 1330, "mid": 900, "top": 300 },
+    "neverOverAFace": true
+  },
+  "colours": { "gold": "#E9C46A", "navyTop": "#1b3149", "navy": "#0f1c2b", "navyDeep": "#09111a", "cream": "#F6F2EA", "beige": "#d9c6a5" },
+  "sound": {
+    "finalLufs": -14, "referenceLufs": [-16, -13],
+    "musicUnderVoiceDb": -28.5, "musicAloneDb": [-26, -24],
+    "musicDropGain": 0.12, "musicSwellGain": 1.9,
+    "sfx": { "cables": "shimmer", "zoom": "whoosh", "flash": "hit", "endCardLogo": "shine" }
+  },
+  "endCard": { "background": "navy (or cream with rays)", "order": ["logo (blur in + light sweep)", "tagline", "gold rule", "ask (gold)", "phone", "website", "instagram"] },
+  "notCopied": ["E35 nylon coating", "steel chemistry percentages (Cr 16.24 %, Ni 10.32 %, Mo 2.41 %, T 175)", "25 years later (lifespan)", "Made in India", "extra safety for children as a promise"]
+}

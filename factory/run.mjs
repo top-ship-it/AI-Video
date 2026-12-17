@@ -611,6 +611,7 @@ function logoOverlay(id) {
   const L = { enabled: true, file: "factory/brand/logo.png", corner: "top-right", height: 150, margin: 44, top: 70, opacity: 1, hideOnOutro: true, backdrop: false, shadow: true, ...(settings().logo ?? {}) };
   const file = path.resolve(ROOT, L.file);
   if (!L.enabled || !fs.existsSync(file)) return null;
+  if (readJson(path.join(reelDir(id), "meta.json"), {}).kind === "drama") return null; // a drama draws its own corner badge (scripts/drama.mjs)
   // a house clip edit draws its own lion + wordmark top-right (scripts/house_overlay.py): never a second logo
   const ed = readJson(path.join(reelDir(id), "edit.json"), null);
   if (ed && (ed.captions === "house" || ed.house) && ed.house?.logo !== false) return null;
@@ -985,6 +986,7 @@ async function cmdContinue(id) {
   if (!id || !fs.existsSync(reelDir(id))) throw new Error(`no reel "${id}" in factory/reels`);
   lock();
   const meta = readJson(path.join(reelDir(id), "meta.json"), {});
+  if (meta.kind === "drama") throw new Error(`"${id}" is a drama: node factory/run.mjs drama check|draw|voice|stills|render ${id} (factory/DRAMA.md)`);
   // a clip edit (your own footage) has its own steps; a motion-graphics reel the usual ones
   const STAGES = meta.kind === "clips" ? CLIP_STAGES : STAGES_MOTION, STAGE_FN = meta.kind === "clips" ? CLIP_FN : STAGE_FN_MOTION;
   const fromStage = opt("from", meta.stage && meta.stage !== "done" ? meta.stage : STAGES[0]);
@@ -2751,7 +2753,7 @@ async function cmdPlan() {
   for (const id of by("changes-requested")) T.push({ do: "fix-reel", reel: id, note: reels.find((r) => r.id === id)?.statusHistory?.at(-1)?.note ?? "" });
   // finished reels under the score target get one more round (scorecard.json + Creedom's card when there is one)
   { const sc = scoreCfg();
-    for (const r of reels.filter((x) => x.status === "ready" && x.kind !== "clips" && (x.improveRounds ?? 0) < sc.improveRounds)) {
+    for (const r of reels.filter((x) => x.status === "ready" && !["clips", "drama"].includes(x.kind) && (x.improveRounds ?? 0) < sc.improveRounds)) {
       const scores = [r.scorecard?.overall, r.creedom?.overall].filter((v) => typeof v === "number");
       if (scores.length && Math.min(...scores) < sc.target) T.push({ do: "improve-score", reel: r.id, score: Math.min(...scores), verdict: r.creedom?.verdict ?? r.scorecard?.verdict ?? "",
         how: `read factory/reels/${r.id}/scorecard.json (and creedom.json) → fix script.md / spec.json for every action item → node factory/run.mjs improve ${r.id} → continue ${r.id} --pause-after-stills → review stills → continue ${r.id}` });
@@ -2760,6 +2762,7 @@ async function cmdPlan() {
   for (const j of jobs.filter((j) => j.type === "style-clone" && (!j.status || j.status === "queued"))) T.push({ do: "analyse-style", style: j.style, how: "node factory/run.mjs queue" });
   for (const st of styles.filter((x) => x.status === "needs-claude")) T.push({ do: "write-style-pack", style: st.id });
   for (const id of by("needs-script")) T.push({ do: "write-script", reel: id });
+  for (const id of by("needs-drama", "drama-checked", "drama-voiced")) T.push({ do: "drama-reel", reel: id, how: `read factory/DRAMA.md → write or fix factory/reels/${id}/drama.json + script.md → node factory/run.mjs drama check ${id} → drama draw ${id} (beats with a prompt) → drama voice ${id} (read the acting notes and any line not heard as written; fix and run again) → drama stills ${id} (look at every still: faces never covered) → drama render ${id}` });
   // topic research (last30days): queued from the dashboard, or every research.everyDays days in the main run
   const rc = researchCfg(), rlog = researchLog(), lastR = Math.max(0, ...rlog.runs.map((r) => Date.parse(r.at) || 0));
   const openR = fs.existsSync(F("research")) ? fs.readdirSync(F("research")).filter((d) => readJson(F("research", d, "request.json"), {}).status === "needs-claude") : [];
@@ -2999,13 +3002,73 @@ function cmdResearchAdd(folder) {
     note: added.length ? `${added.length} topic(s) added switched off: the owner switches the good ones on in the dashboard (Topic bank).` : "Nothing added: fix topics.json and run research-add again." };
 }
 
+// ------------------------------------------------------------------ drama reels (factory/DRAMA.md)
+/** A new drama reel: drama-new --topic <id> [--title "..."] → factory/reels/<date>-drama-<topic>/ waiting for drama.json. */
+function cmdDramaNew() {
+  const topic = opt("topic"), title = opt("title") ?? readJson(F("topics", "topics.json"), { topics: [] }).topics.find((t) => t.id === topic)?.title ?? topic;
+  if (!topic && !title) throw new Error("usage: drama-new --topic <topic id> [--title \"...\"]");
+  let rid = `${today()}-drama-${slug(topic ?? title)}`; for (let k = 2; fs.existsSync(reelDir(rid)); k++) rid = `${today()}-drama-${slug(topic ?? title)}-${k}`;
+  fs.mkdirSync(path.join(reelDir(rid), "pictures"), { recursive: true });
+  writeJson(path.join(reelDir(rid), "meta.json"), { id: rid, kind: "drama", topic: topic ?? null, title, createdAt: now(), stage: "drama",
+    request: { note: "Drama reel (factory/DRAMA.md): an acted story with feelings in the voices. Write drama.json (concept, cast, one beat per spoken line, captions, the cable proof, the callback, the end ask) and script.md, then drama check → draw → voice → stills (look at every one) → render." } });
+  setMeta(rid, { status: "needs-drama" }, `drama reel: ${ai()} writes drama.json (factory/DRAMA.md)`);
+  return { reel: rid, status: "needs-drama", next: `write factory/reels/${rid}/drama.json + script.md, then node factory/run.mjs drama check ${rid}` };
+}
+/** drama check|draw|voice|stills|render|export <reel id or folder> [--draft] [--no-listen] */
+async function cmdDrama() {
+  const D = await import("../scripts/drama.mjs"), sub = process.argv[3], arg = process.argv[4];
+  const d = arg ? (fs.existsSync(reelDir(arg)) ? reelDir(arg) : path.resolve(arg)) : null;
+  if (!d || !fs.existsSync(path.join(d, "drama.json"))) throw new Error("usage: drama check|draw|voice|stills|render|export <reel id or folder with drama.json> [--draft] [--no-listen]");
+  const rid = path.basename(d), isReel = readJson(path.join(d, "meta.json"), {}).kind === "drama", drama = readJson(path.join(d, "drama.json"), {});
+  const check = () => D.validateDrama(drama, { dir: d, timing: D.dramaTiming(d) });
+  if (sub === "check") { const { texts, ...r } = check(); if (isReel) setMeta(rid, { status: r.errors.length ? "invalid" : "drama-checked", stage: "drama", problems: r.errors }, r.errors.length ? r.errors[0] : "drama.json checked: make the voice"); return r; }
+  if (sub === "draw") return D.dramaDraw(d);
+  if (sub === "voice") {
+    const { errors } = check();
+    if (errors.filter((e) => !/s with the acted voice|estimated before the voice/.test(e)).length) throw new Error(`fix drama.json first: ${errors.join(" · ")}`);
+    const r = await D.dramaVoice(d, { listen: !process.argv.includes("--no-listen") });
+    const after = D.validateDrama(drama, { dir: d, timing: D.dramaTiming(d) });
+    r.problems = [...(r.claimProblems ?? []), ...(r.misheard ?? []).map((h) => `${h.key} not heard as written: "${h.heard}"`), ...after.errors];
+    if (isReel) setMeta(rid, { status: r.problems.length ? "invalid" : "drama-voiced", stage: "drama", voice: { model: drama.model ?? "eleven_v3", cast: Object.fromEntries(Object.entries(drama.cast ?? {}).map(([k, v]) => [k, v.name ?? v.voice])) } }, r.problems.length ? r.problems[0] : `voice acted: ${r.seconds} s`);
+    return r;
+  }
+  if (sub === "stills") return D.dramaStills(d);
+  if (sub === "build") { const r = D.buildDrama(d); return { built: path.relative(ROOT, path.join(r.dir, "index.html")), seconds: r.plan.total }; }
+  if (sub === "render" || sub === "export") {
+    const draft = process.argv.includes("--draft");
+    if (!draft) {
+      const { errors } = check(), extra = [];
+      if (!fs.existsSync(path.join(d, "voice.mp3"))) extra.push("no acted voice yet: drama voice first");
+      if (isReel && !fs.existsSync(path.join(d, "script.md"))) extra.push("script.md is missing (## Caption, ## Hashtags, ## YouTube title, ## YouTube tags, ## Alt text)");
+      if (errors.length || extra.length) { if (isReel) setMeta(rid, { status: "invalid", stage: "drama", problems: [...errors, ...extra] }, [...errors, ...extra][0]); throw new Error([...errors, ...extra].join(" · ")); }
+    }
+    let out = sub === "render" ? await D.renderDrama(d, { draft }) : { path: path.join(d, "drama.mp4") };
+    if (isReel && !draft) { // drama.mp4 becomes the reel's master: the usual exports, post.md, then ready for the owner
+      if (!fs.existsSync(out.path)) throw new Error("drama.mp4 is missing: drama render first");
+      const secs = +(spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", out.path], { encoding: "utf8" }).stdout || 0);
+      fs.copyFileSync(out.path, path.join(d, "master.mp4"));
+      writeJson(path.join(d, "spec.json"), { kind: "drama", title: drama.title ?? readJson(path.join(d, "meta.json"), {}).title, music: out.music ?? readJson(path.join(d, "spec.json"), {}).music, language: drama.lang });
+      setMeta(rid, { durationSec: +secs.toFixed(2), stage: "export" });
+      await STAGE_FN.export(rid);
+      // credits: the drama's own makers (export writes the clip / motion credits)
+      const pm = path.join(d, "post.md"), cast = Object.values(drama.cast ?? {}).map((c) => c.name).filter(Boolean);
+      if (fs.existsSync(pm)) fs.writeFileSync(pm, fs.readFileSync(pm, "utf8").replace(/## Credits\n[\s\S]*$/, (m) => `${m.split("\n").slice(0, 2).join("\n")}\nVoices: ElevenLabs eleven_v3, acted (${cast.join(", ")})\nPictures: drawn by AI or the owner's photos; motion graphics: HyperFrames (factory code); sound effects: Mixkit (free licence)\n`));
+      await STAGE_FN.done(rid);
+      const m = readJson(path.join(d, "meta.json"), {});
+      out = { ...out, status: m.status, files: m.files };
+    }
+    return out;
+  }
+  throw new Error("drama: check|draw|voice|stills|build|render|export");
+}
+
 // ------------------------------------------------------------------ main
 const [cmd, id] = args;
 try {
   let out;
   if (cmd === "new") out = cmdNew();
   else if (cmd === "continue") out = await cmdContinue(id);
-  else if (cmd === "validate") { out = readJson(path.join(reelDir(id), "meta.json"), {}).kind === "clips" ? validateClips(id) : validate(id); if (out.errors.length) { console.log(JSON.stringify(out, null, 2)); process.exit(1); } }
+  else if (cmd === "validate") { const kd = readJson(path.join(reelDir(id), "meta.json"), {}).kind; out = kd === "clips" ? validateClips(id) : kd === "drama" ? await import("../scripts/drama.mjs").then((D) => D.validateDrama(readJson(path.join(reelDir(id), "drama.json"), null), { dir: reelDir(id), timing: D.dramaTiming(reelDir(id)) })) : validate(id); if (out.errors.length) { console.log(JSON.stringify(out, null, 2)); process.exit(1); } }
   else if (cmd === "clips-new") out = cmdClipsNew();
   else if (cmd === "flow-plan") out = cmdFlowPlan();
   else if (cmd === "revoice") out = cmdRevoice(id);
@@ -3063,7 +3126,9 @@ try {
   else if (cmd === "cleanup") out = cmdCleanup();
   else if (cmd === "research") out = cmdResearch();
   else if (cmd === "research-add") out = cmdResearchAdd(id);
-  else { console.log("Usage: node factory/run.mjs new|continue <id>|validate <id>|queue|status [<id>]|research [--query \"...\"]|research-add <folder>|style-analyze <style>|style-preview <style> [--reel <id>]|plan|approve-render <id>|export <id>|score <id>|improve <id>|creedom <id>|recover|cleanup [--apply]"); process.exit(2); }
+  else if (cmd === "drama-new") out = cmdDramaNew();
+  else if (cmd === "drama") out = await cmdDrama();
+  else { console.log("Usage: node factory/run.mjs new|continue <id>|validate <id>|queue|status [<id>]|research [--query \"...\"]|research-add <folder>|style-analyze <style>|style-preview <style> [--reel <id>]|plan|approve-render <id>|export <id>|score <id>|improve <id>|creedom <id>|drama-new --topic <id>|drama check|draw|voice|stills|render <id>|recover|cleanup [--apply]"); process.exit(2); }
   console.log(JSON.stringify(out, null, 2));
   process.exit(out?.status === "failed" || out?.status === "invalid" ? 1 : 0);
 } catch (e) {

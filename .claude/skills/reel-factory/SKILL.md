@@ -322,6 +322,22 @@ New topic ideas from what real buyers said online in the last 30 days. The `last
    the owner does that in the dashboard (they show a "research" chip and the links they came from).
 6. In the report: the query, what people worried about (2–3 lines), and the topics added for the owner to review.
 
+## 9. Drama reels (an acted story with feelings in the voices; format in factory/DRAMA.md)
+Learned from the owner's five reference reels (16 Dec 2026; what each does: `factory/drama/LEARNED.md`). Any AI can
+make one: the AI writes `drama.json`, `scripts/drama.mjs` does the rest the same way every time.
+1. `node factory/run.mjs drama-new --topic <id>` → `factory/reels/<date>-drama-<topic>` (status needs-drama).
+2. Write `drama.json` + `script.md` (DRAMA.md: a character speaks in the first person, an everyday object carries the
+   grill's quality, the hook is a line said to someone, the cable proof read off the printed cable, a callback ending,
+   the brand tag in a different deeper voice, then the end card). Start from `factory/drama/example.drama.json`.
+   Every acted line gets an emotion tag (eleven_v3 acts them), "..." before the reveal, at least 3 feelings.
+3. `drama check <id>` until no errors: it refuses what the reference reels said that the website does not (E35,
+   steel percentages, "25 years later", "Made in India", load numbers, other warranty years).
+4. `drama draw <id>` (beats with a "prompt"), `drama voice <id>`: read `voice/acting.json` notes (flat lines,
+   too fast) and `voice/heard.json` (a line not heard as written is re-acted once by itself; if it is still wrong,
+   reword it), fix and run again.
+5. `drama stills <id>`: open every still. Faces never covered (move a caption with "at": "top" or "mid").
+6. `drama render <id>` → master.mp4 → exports + post.md, ready for the owner. Test: `node factory/tests/drama.test.mjs`.
+
 ## Never
 - Post anything anywhere. Posting is manual (the user approves in the dashboard).
 - Paste or print API keys; never ask for them in chat (they live in `.env.local`, managed in the dashboard).

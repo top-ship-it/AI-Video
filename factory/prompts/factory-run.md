@@ -46,6 +46,11 @@ You already start in the project folder: run commands directly (e.g. `node facto
      brief's story shape. Only when the owner asks for a story reel.
    - Flow reels waiting for shots (`write-flow-prompts`): follow factory/FLOW.md exactly (concept, cast, place, one
      shot per beat that shows what the words say), then `node factory/run.mjs flow-check <reel>` until no errors.
+   - Drama reels (`drama-reel`, an acted story with feelings in the voices; owner, 16 Dec 2026): follow
+     factory/DRAMA.md exactly. Write `drama.json` (an everyday object that carries the grill's quality, a spoken hook,
+     the printed-cable proof, a callback ending, an emotion tag on every line) + `script.md`, then `drama check`,
+     `drama draw`, `drama voice` (read the acting notes and any line not heard as written; fix and run again),
+     `drama stills` (open EVERY still: faces never covered, text readable), and `drama render` (minutes, not hours).
    - Scenes follow the script: pick each scene by what its words say; show named things with the animated `icons`
      scene (skill: "Scenes follow the script"). Fix every scene-match warning before approving.
    - Before approving a render, open EVERY image in `factory/reels/<reel>/stills/` and check for cut-off, overlapping or

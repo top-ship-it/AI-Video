@@ -1,0 +1,138 @@
+# Drama reels: acted stories with feelings in the voices (17 Dec 2026)
+
+Owner, 16 Dec 2026, sharing five reels: "learn this skills and hear the voice there are many things to learn from
+these all reels there are new motion graphics new concept, new style, new voice with emotions i want my reel factory
+to learn this kind of reel generation with any AI i use." This page is that skill. Any AI that runs the factory
+(Claude, Codex, Gemini, Antigravity, OpenCode, Copilot) writes `drama.json`; `scripts/drama.mjs` acts the voices,
+listens to them, draws the motion graphics and mixes the sound the same way every time.
+What each reel does, measured frame by frame and line by line: `factory/drama/LEARNED.md` (boards in
+`factory/drama/references/`, numbers in `factory/drama/style.json`). Test: `node factory/tests/drama.test.mjs`.
+
+## The formula (all five reels follow it)
+1. **A character speaks, in the first person.** A wife, a brother and sister, a father, a homeowner: never a brand
+   narrator explaining. 1–3 characters; a different, deeper voice says only the brand tag at the end.
+2. **An everyday object carries the grill's quality** (the metaphor): a glass prism (light, clarity, "a rainbow
+   without rain"), a wedding music box ("every pin in its place makes the tune" = precision), an empty-looking gift
+   box ("the gift is in the balcony" = invisible), a yellow kite (freedom). Pick an object a family owns and loves.
+3. **The hook is a line said to someone**, in the first second: a question or a call. "ભાઈ, વાસ્તુની ગિફ્ટમાં ખાલી
+   બોક્સ?" / "મીરા, બેટા, અંદર આવ." / "वर्षा बगैर मेघधनुष देख लिया है?"
+4. **The bridge**: "that's why, when we chose the grill, I looked at the cable…" → **the proof is the printed cable**:
+   "read the name printed on it… Top Grills." Every reel has this shot (the diagonal cable with
+   "TopGrills 2.5 MM SS Wire 316", a pause before the name). Then two short proof lines: equal gap between every
+   cable; tight fitting in both tracks (top and bottom). The long reel adds the written quotation and the warranty card.
+5. **The callback ending**: the last line answers the first. "અંદર આવ" (come in) → "બહાર આવ… જો, તારી પીળી પતંગ"
+   (come out, look, your yellow kite); "the music box tune" → "the same tune, and the two of us"; "a rainbow" →
+   "seven colours, one address… my home"; "an empty box?" → "peace of mind, from me".
+6. **The brand tag** (said, quiet and warm), then the **end card**: logo, tagline, the ask, phone, website.
+7. **Length**: the references are 16–60 s; ours are 45–60 s (owner's rule). One shot per spoken phrase: a cut every
+   2.5–4 s (0.2–0.3 cuts a second), every picture slowly moving.
+
+## The voice (what makes it sound like people, measured on the five reels)
+- **Pace**: 5.5–9 letters a second on feeling lines; only the brand tag is fast (12–15). Our old narrator reads 9–10.
+- **Pitch moves** 10–15 semitones inside a line, and every line sits at its own pitch (2–4 st line to line): a call
+  is high and loud ("મીરા, બેટા!" 230–270 Hz for a man), a memory is low and slow (140 Hz, 5.6 letters/s), the heart
+  line drops low and soft ("નિરાંત… મારા તરફથી" 109–114 Hz, quieter).
+- **Pauses** of 0.4–0.8 s split a line before the key word: "उसके ऊपर छपा नाम … Top Grills", "સાત રંગોનું એક જ
+  સરનામું … મારું ઘર". A breath of silence before the reveal is the most-used trick.
+- **Feelings change every line or two**: wonder → a small laugh → fondness → matter-of-fact → proud reveal → assured
+  proof → tender close (prism reel); teasing surprise → calm confidence → warm pride → a direct question to the viewer
+  (gift box); worried call → nostalgic memory → doubt → the mother's serious question → relief → joyful call (kite).
+- **Two or three people** talk to each other (sister/brother, father/mother); the second voice answers the first.
+- The voice sits 12–13 dB over the music; the music comes up 3–5 dB in the gaps.
+- Language: Gujarati or Hindi voice; the on-screen words can be Gujarati even under a Hindi voice (the prism reel).
+
+How the factory gets this from ElevenLabs: every line is **acted on its own** with `eleven_v3` at stability 0
+("creative") and an emotion tag at the start of the line (`[worried]`, `[teasing]`, `[whispers]`, `[laughs]`,
+`[proud]`, `[relieved]`, `[softly, content]`), then the takes are joined with the written pauses, so each line gets
+exactly its feeling and pause. `eleven_v4` ignores tags and reads flat: never for a drama. Then the factory
+**listens**: pitch, range and pace of every line against the reference numbers (`voice/acting.json`), and every line
+is transcribed and compared with what was written; a line not heard as written (v3 sometimes garbles a line under a
+heavy tag) gets a new take automatically, once (`voice/heard.json`).
+
+Voices (ElevenLabs, our account; the cast names a voice id per role): men: Ravi Bhai `WpKsBgE0IsxYU0Nt3HiW`
+(Gujarati, lively), Chinmay `3L29IUUN61xcyvsKscMy` (Gujarati, deep: good for the brand tag), Raju
+`8re6K5bW5keUyIP58qVH` (Hinglish); women: Hetalben `1wX3DrX9Q7x2fkeiljyg` (Gujarati, young, warm), Rinkal
+`EeS3BjuyIhHYwSmblUu8` (Gujarati). No child voice yet: a child is seen, not heard.
+
+## The look and the new motion graphics (`"block"` on a beat)
+- **Captions are the condensed line, two tiers**: a small white lead line, then the gold punch (bold) when it is
+  said: `"caption": { "a": "નજારો પણ રહે...", "b": "ને નિરાંત પણ." }`. Low third by default; `"at": "top"` or `"mid"`
+  when the low third would cover a face (faces are never covered: look at the stills).
+- **`cables`**: the grill drawn over a view: thin light-grey cables fall in one by one between two slim tracks, then a
+  light sheen runs across ("the view stays, the grill appears"). Also a transition: `"transition": "cables"`.
+- **`cable-print`**: the macro of the printed cable on navy with soft gold bokeh and a faint prism light: the twisted
+  strands, the dotted print running along it, "2.5 mm / SS 316" in serif (from facts.json).
+- **`gap`**: evenly spaced cables, a gold measure appears in every gap left to right, a glow runs across: "equal gap".
+- **`quote`**: the written quotation on a desk in window light; rows write in (cable SS 316, thickness 2.5 mm,
+  warranty written; or your own `rows`, facts only).
+- **`warranty`**: navy card, three gold rings draw themselves around 7 / 3 / 1 (always from facts.json: the AI never
+  writes the years), labels, the phone, "limited warranty, conditions apply".
+- **`polaroid`**: the picture shrinks into a tilted polaroid on a beige table with a handwritten line ("નિરાંત, મારા
+  તરફથી."): a memory, a gift.
+- The small lion badge in the top-right corner all through (`"bug": "logo"`, or `"wordmark"`, or `"none"`).
+- Transitions: `focus` (first shot), `zoom` (through the picture into the next), `cables`, `fade`, `flash`, `white`
+  (into the end card or a happy payoff), `cut`. `"leak": true` adds a warm light leak.
+- **End card**: navy, the logo blurs in with a light sweep, tagline, gold rule, the ask (gold), phone, website,
+  Instagram (facts.json).
+
+## The sound
+A soft piano or warm track under the voice (`"music"`, else a warm/acoustic library track used least lately),
+ducked under every line (sidechain) and up in the gaps; `"music": "drop"` on a beat takes it to almost nothing (the
+mother's serious question), `"music": "swell"` lifts it (the payoff, the end card); a shimmer on `cables`, a whoosh on
+`zoom`, a hit on `flash`, a shine on the logo; -14 LUFS.
+
+## What we do NOT copy (facts follow topgrills.in: owner, 16 Dec 2026, "Follow the website")
+`drama check` refuses each of these; the reference reels said them:
+- "E35 nylon coating": a coating code the website does not publish.
+- A steel test sheet with percentages (Cr 16.24 %, Ni 10.32 %, Mo 2.41 %, "T 175"): only facts.json numbers
+  (2–3 % molybdenum, written as words).
+- "પચીસ વર્ષ પછી પણ…" (25 years later, the same tune): reads as a lifespan promise; the website promises none.
+- "Made in India": not on the website.
+- Load numbers, "100 %", "child-proof", any warranty other than 7 / 3 / 1 years, the banned words of facts.json.
+- "Extra safety for children" is said carefully: a family feels at peace; never a promise that a child is safe.
+
+## Making one (every step is a command; any AI)
+```
+node factory/run.mjs drama-new --topic <topic id>          # → factory/reels/<date>-drama-<topic>, status needs-drama
+# write factory/reels/<id>/drama.json (below) + script.md (## Caption, ## Hashtags, ## YouTube title, ## YouTube tags, ## Alt text)
+node factory/run.mjs drama check  <id>    # the formula, the acting directions, facts, length, fresh words
+node factory/run.mjs drama draw   <id>    # beats with "prompt": drawn by Antigravity / Codex (settings.pictureClips.drawer)
+node factory/run.mjs drama voice  <id>    # acts every line, joins, listens; read actingNotes + misheard and fix
+node factory/run.mjs drama stills <id>    # one still per beat in stills/: LOOK at every one (faces, captions, text)
+node factory/run.mjs drama render <id>    # → drama.mp4 → master.mp4 → instagram.mp4, youtube.mp4, post.md, ready
+# outside a reel folder (a test): node scripts/drama.mjs check|voice|stills|render <folder>
+```
+Pictures, for any AI: a beat with `"prompt"` is drawn by the AI that can draw (Antigravity or Codex), with the drama
+look and, with `"grill": true`, our real material photo attached. When the running AI cannot draw and those are out,
+use the owner's photos, Flow clips (`"clip"`), Blender renders (factory/blender) or a code-drawn block. People: premium
+modern homes, never looking into the lens (premium-cast rules).
+
+## drama.json
+```jsonc
+{
+  "title": "…", "lang": "gujarati",               // voice language: gujarati | hindi | hinglish (captionLang: words on screen)
+  "concept": { "object": "a yellow kite", "virtue": "freedom", "hook": "…", "callback": "અંદર આવ → બહાર આવ" },
+  "cast": {
+    "papa":  { "voice": "WpKsBgE0IsxYU0Nt3HiW", "name": "Ravi Bhai", "note": "father, 30s, warm, quick to worry" },
+    "mummy": { "voice": "1wX3DrX9Q7x2fkeiljyg", "name": "Hetalben" },
+    "brand": { "voice": "3L29IUUN61xcyvsKscMy", "name": "Chinmay", "announcer": true }   // says only the brand tag
+  },
+  "model": "eleven_v3", "stability": "creative",   // creative = most feeling (the references); natural = steadier
+  "bug": "logo", "music": "audio/…mp3",            // optional
+  "beats": [                                        // 6–14 beats; a beat lasts its lines + pauses + "hold" (0.8 s)
+    { "picture": "pictures/b01.png" | "clip": "clips/x.mp4" | "bg": "navy|cream|carbon|desk|beige", "prompt": "…",
+      "move": "in|out|left|right|up|down|still", "transition": "focus|zoom|cables|fade|flash|white|cut",
+      "say": [ { "who": "papa", "line": "[worried, calling out] બેટા... ગાડી ત્યાં નહીં!" },
+               { "who": "mummy", "line": "[gently] …", "pause": 0.5 } ],          // pause = silence before the line
+      "caption": { "a": "small white lead", "b": "gold punch", "at": "low|mid|top" },
+      "block": { "type": "cables|cable-print|gap|quote|warranty|polaroid", … },  // quote: title, rows; polaroid: picture, note
+      "music": "drop|swell", "leak": true, "hold": 0.8, "tag": "ILLUSTRATIVE VIEW" }
+  ],
+  "end": { "ask": "ફ્રી સાઈટ વિઝિટ માટે કૉલ કરો", "tagline": "Premium Invisible Grills",
+           "say": [ { "who": "brand", "line": "[warm] ટોપ ગ્રિલ્સ. પ્રીમિયમ ઇન્વિઝિબલ ગ્રિલ્સ." } ] }
+}
+```
+Writing rules: one phrase per line (≤ 70 letters), an emotion tag on every acted line and at least 3 different
+feelings, "..." or a `pause` before the reveal, the brand said by a character (read off the cable), captions ≤ 34
+characters (gold line ≤ 26), fresh words every reel, the end ask on the card. A full worked example:
+`factory/drama/example.drama.json` (the toy-car test, 17 Dec 2026).

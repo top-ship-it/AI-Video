@@ -364,6 +364,17 @@ Dashboard → **AI engine** (was "Claude engine"): pick which AI makes the reels
 - Not yet tried with a real reel on Codex / Gemini / OpenCode / Copilot (none installed on 11 Dec 2026): the first run of
   each should be watched on the AI engine page. Image review quality differs per AI.
 
+## Drama reels: acted stories with feelings in the voices (17 Dec 2026)
+The owner sent five reference reels (16 Dec 2026: "new motion graphics, new concept, new style, new voice with
+emotions … with any AI"). The factory studied them (boards, transcripts, pitch/pace/pause numbers:
+`factory/drama/LEARNED.md`, `style.json`) and can now make them: the recipe is `factory/DRAMA.md`, the code
+`scripts/drama.mjs`, the commands `run.mjs drama-new` and `run.mjs drama check|draw|voice|stills|render <id>`, and the
+planner gives any AI a `drama-reel` task. New: every line acted on its own with eleven_v3 + an emotion tag and joined
+with written pauses; the factory then measures the acting (pitch range, pace) and listens (speech-to-text) and re-acts a
+garbled line; new motion blocks (cables over a view, printed-cable macro, equal-gap measure, quotation sheet, warranty
+rings from facts, polaroid); two-tier captions; navy end card; music ducked, dropped and swelled per beat, -14 LUFS.
+Test reel (17 Dec 2026): a 52 s toy-car drama, `factory/drama/references/test-toycar-1fps.jpg`.
+
 ## Tests
 - `bun factory/tests/agents.test.ts`: the AI-engine adapters (status, sign-in link + code, run commands, output of all
   five CLIs, the .cmd shim on Windows). Runs no AI.
@@ -375,6 +386,9 @@ Dashboard → **AI engine** (was "Claude engine"): pick which AI makes the reels
   the phone bottom bar and menu, 44 px taps, 16 px inputs, palette, relative links). Starts no server.
 - `node factory/tests/picture-clips.test.mjs`: clips from Antigravity pictures (camera moves, the request, when the
   dashboard draws instead of Flow, one real ffmpeg clip). Calls no AI.
+- `node factory/tests/drama.test.mjs`: drama reels (DRAMA.md): the formula and the website facts the check refuses,
+  timing from the acted voice, the listening score, the acting numbers, and the page build (with FACTORY_ROOT pointing at
+  a folder where engines/hyperframes is installed). Calls no AI.
 - `bun factory/tests/motion-cards.test.ts`: the motion cards (Creator Motion 70 skill in `.agents/skills/`, CLIPS.md
   "Motion cards"): 77 designs, the top_grills theme, the edit checks (sample words, retired looks, proof cards, overlap),
   the wiring into validate / render / face check, and one card drawn in a headless browser (skipped without one).

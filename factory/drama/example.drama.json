@@ -1,0 +1,210 @@
+{
+  "title": "Toy car (drama test)",
+  "lang": "gujarati",
+  "concept": {
+    "object": "a small red toy car at the balcony edge",
+    "virtue": "the view stays open and the mind is at peace",
+    "hook": "a father's sharp call: not there!",
+    "callback": "બેટા... ગાડી ત્યાં નહીં! → બેટા, ગાડી ત્યાં જ રમાડ!"
+  },
+  "cast": {
+    "papa": {
+      "voice": "WpKsBgE0IsxYU0Nt3HiW",
+      "name": "Ravi Bhai",
+      "gender": "male",
+      "note": "father, mid-30s, warm, quick to worry"
+    },
+    "mummy": {
+      "voice": "1wX3DrX9Q7x2fkeiljyg",
+      "name": "Hetalben",
+      "gender": "female",
+      "note": "mother, calm, practical, a smile in the voice"
+    },
+    "brand": {
+      "voice": "3L29IUUN61xcyvsKscMy",
+      "name": "Chinmay",
+      "announcer": true
+    }
+  },
+  "model": "eleven_v3",
+  "stability": "creative",
+  "bug": "logo",
+  "music": "audio/mixkit/music2/606-drawing-the-sky.mp3",
+  "beats": [
+    {
+      "picture": "pictures/shot-03.png",
+      "move": "in",
+      "transition": "focus",
+      "say": [
+        {
+          "who": "papa",
+          "line": "[shouting, worried] બેટા... ગાડી ત્યાં નહીં!"
+        }
+      ],
+      "caption": {
+        "a": "બેટા...",
+        "b": "ગાડી ત્યાં નહીં!"
+      }
+    },
+    {
+      "picture": "pictures/shot-04.png",
+      "move": "down",
+      "transition": "zoom",
+      "say": [
+        {
+          "who": "papa",
+          "line": "[quietly, tense] અગિયારમો માળ. એક નાની લાલ ગાડી... ને મારો જીવ અધ્ધર."
+        }
+      ],
+      "caption": {
+        "a": "એક નાની લાલ ગાડી...",
+        "b": "ને જીવ અધ્ધર."
+      }
+    },
+    {
+      "picture": "pictures/shot-05.png",
+      "move": "in",
+      "transition": "fade",
+      "music": "drop",
+      "say": [
+        {
+          "who": "mummy",
+          "line": "[gently, thinking] બાલ્કની બંધ કરી દઈએ?"
+        },
+        {
+          "who": "papa",
+          "line": "[sighs] તો નજારો પણ જાય.",
+          "pause": 0.5
+        }
+      ],
+      "caption": {
+        "a": "બાલ્કની બંધ કરી દઈએ?",
+        "b": "તો નજારો પણ જાય."
+      }
+    },
+    {
+      "picture": "pictures/shot-02.png",
+      "move": "out",
+      "transition": "cables",
+      "leak": true,
+      "block": {
+        "type": "cables",
+        "at": 0.3
+      },
+      "say": [
+        {
+          "who": "mummy",
+          "line": "[warmly, with a smile] નજારો પણ રહે... ને નિરાંત પણ."
+        }
+      ],
+      "caption": {
+        "a": "નજારો પણ રહે...",
+        "b": "ને નિરાંત પણ."
+      }
+    },
+    {
+      "block": {
+        "type": "cable-print"
+      },
+      "transition": "zoom",
+      "say": [
+        {
+          "who": "papa",
+          "line": "[curious, reading slowly] કેબલ પર છાપેલું નામ વાંચો..."
+        },
+        {
+          "who": "papa",
+          "line": "[proud] ટોપ ગ્રિલ્સ.",
+          "pause": 0.6
+        }
+      ],
+      "caption": {
+        "a": "કેબલ પર છાપેલું નામ",
+        "b": "ટોપ ગ્રિલ્સ"
+      }
+    },
+    {
+      "block": {
+        "type": "gap"
+      },
+      "transition": "flash",
+      "say": [
+        {
+          "who": "papa",
+          "line": "[assured] દરેક તાર વચ્ચે સરખું અંતર... ઉપર ને નીચે ચુસ્ત ફિટિંગ."
+        }
+      ],
+      "caption": {
+        "a": "દરેક તાર વચ્ચે",
+        "b": "સરખું અંતર",
+        "at": "top"
+      }
+    },
+    {
+      "block": {
+        "type": "quote"
+      },
+      "transition": "fade",
+      "say": [
+        {
+          "who": "mummy",
+          "line": "[matter-of-fact] ને ક્વોટેશનમાં બધું લખીને: કયો વાયર, કેટલી જાડાઈ."
+        }
+      ]
+    },
+    {
+      "block": {
+        "type": "warranty"
+      },
+      "transition": "fade",
+      "say": [
+        {
+          "who": "papa",
+          "line": "[confident] વોરંટી પણ લેખિતમાં."
+        }
+      ]
+    },
+    {
+      "picture": "pictures/shot-08.png",
+      "move": "in",
+      "transition": "white",
+      "music": "swell",
+      "say": [
+        {
+          "who": "papa",
+          "line": "[laughs, relieved] બેટા, ગાડી ત્યાં જ રમાડ!"
+        }
+      ],
+      "caption": {
+        "a": "બેટા,",
+        "b": "ગાડી ત્યાં જ રમાડ!",
+        "at": "top"
+      }
+    },
+    {
+      "block": {
+        "type": "polaroid",
+        "picture": "pictures/shot-09.png",
+        "note": "બાલ્કની એની, નિરાંત મારી."
+      },
+      "transition": "fade",
+      "say": [
+        {
+          "who": "papa",
+          "line": "[softly, content] હવે બાલ્કની એની... ને નિરાંત મારી."
+        }
+      ]
+    }
+  ],
+  "end": {
+    "transition": "white",
+    "ask": "ફ્રી સાઈટ વિઝિટ માટે કૉલ કરો",
+    "tagline": "Premium Invisible Grills",
+    "say": [
+      {
+        "who": "brand",
+        "line": "[warm] ટોપ ગ્રિલ્સ. પ્રીમિયમ ઇન્વિઝિબલ ગ્રિલ્સ."
+      }
+    ]
+  }
+}
