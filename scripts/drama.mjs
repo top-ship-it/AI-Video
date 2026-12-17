@@ -183,7 +183,8 @@ export function validateDrama(d, { facts = factsOf(), dir = null, timing = null 
     if ((b.picture || b.prompt) && !b.block && !b.clip && !b.behind && !b.title) warnings.push(`beat ${i + 1}: give the shot a word, as the references do: "behind" (a person in it) or "title" (an object or a view)`);
     const bw = typeof b.behind === "object" ? b.behind?.text : b.behind;
     if (bw && String(bw).length > 10) warnings.push(`beat ${i + 1}: the word behind the person "${bw}" is long: one short word reads best`);
-    if (bw && (b.clip || !(b.picture ?? b.block?.picture ?? b.prompt))) errors.push(`beat ${i + 1}: a word behind the person needs a picture with a person or object in it`);
+    if (bw && !b.clip && !(b.picture ?? b.block?.picture ?? b.prompt)) errors.push(`beat ${i + 1}: a word behind the person needs a picture with a person or object in it`);
+    if (bw && b.clip && !b.title) warnings.push(`beat ${i + 1}: a clip has no layers, so the word behind ("${bw}") shows as the title`);
     const needsPic = !b.bg && !b.clip && !["cable-print", "gap", "quote", "warranty"].includes(b.block?.type);
     const pic = b.picture ?? b.block?.picture;
     if (needsPic && !pic && !b.prompt) errors.push(`beat ${i + 1} has nothing to show: a "picture", a "clip", a "prompt" for the drawing AI, a "bg" or a block`);

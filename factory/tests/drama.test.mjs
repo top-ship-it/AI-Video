@@ -175,6 +175,9 @@ ok("allows 2–3 % molybdenum", !check(withLine("2–3 % મોલિબ્ડ�
     spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=360x640:r=30:d=7", "-vf", "scroll=h=0.01", good]);
     ok("no clip, a short clip and a wide clip are refused", /no clip/.test(clipProblem(path.join(tmp, "none.mp4"), 6)) && /too short/.test(clipProblem(short, 6)) && /9:16/.test(clipProblem(wide, 6)), [clipProblem(short, 6), clipProblem(wide, 6)].join(" | "));
     ok("a moving 9:16 clip of the right length is used", clipProblem(good, 6) === null, String(clipProblem(good, 6)));
+    const ci = EXAMPLE.beats.findIndex((b) => b.picture || b.prompt);
+    const vc = check({ ...EXAMPLE, beats: EXAMPLE.beats.map((b, k) => (k === ci ? { ...b, clip: "clips/b.mp4", behind: "ખુશ" } : b)) });
+    ok("a word behind on a clip beat is kept as the title, not refused", !vc.errors.some((e) => /word behind/.test(e)) && vc.warnings.some((w) => /shows as the title/.test(w)), JSON.stringify(vc.errors));
   } catch (e) { ok("clip checks run", false, e.stack); }
   finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
