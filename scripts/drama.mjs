@@ -558,7 +558,10 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
     } else {
       // depth: the subject drifts faster than its background (a camera moving through the room, not a flat slide)
       const ly = pic && b.depth !== false ? LAY[b.picture ?? k?.picture] : null, deep = ly && ly.share >= 0.04 && ly.share <= 0.8;
-      const bgPic = deep ? asset(ly.bg) : pic, fgPic = deep ? asset(ly.fg) : null;
+      /* the grill in the picture: thin cables are lost in the cutout and smeared by the fill (owner, 17 Dec 2026: "the cable
+       * in image is blurred, that is bug"), so the room stays the original picture and the person moves exactly with it */
+      const locked = deep && (b.depth === "locked" || b.grill || b.proof || /cable|grill|wire|\bnet\b|તાર|ગ્રીલ|ગ્રિલ/i.test(`${b.prompt ?? ""}`));
+      const bgPic = deep && !locked ? asset(ly.bg) : pic, fgPic = deep ? asset(ly.fg) : null;
       const bw = typeof b.behind === "object" ? b.behind?.text : b.behind;
       let behind = "";
       if (bw && deep) { // one big word behind the person (the trending words-behind edit), above them by the subject's box
@@ -573,8 +576,9 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
       }
       bg = `<div class="pz" id="${id}-pz"><div class="bg${b.bg ? ` ${b.bg}` : ""}" id="${id}-bg" style="${bgPic ? `background-image:url('${bgPic}')` : ""}"></div>${behind}${fgPic ? `<div class="bg" id="${id}-fg" style="background-image:url('${fgPic}')"></div>` : ""}</div>`;
       const g = (a, c) => r3(1 + (a - 1) * c);
-      if (pic || b.bg) moveJs(`#${id}-bg`, fgPic ? [mv[0], mv[1], r3(mv[2] * -0.3), r3(mv[3] * -0.3), r3(mv[4] * -0.3), r3(mv[5] * -0.3)] : mv);
-      if (fgPic) moveJs(`#${id}-fg`, [g(mv[0], 1.5), g(mv[1], 1.5), r3(mv[2] * 1.6), r3(mv[3] * 1.6), r3(mv[4] * 1.6), r3(mv[5] * 1.6)]);
+      if (pic || b.bg) moveJs(`#${id}-bg`, fgPic && !locked ? [r3(mv[0]), r3(1 + (mv[1] - 1) * 0.85), r3(mv[2] * -0.1), r3(mv[3] * -0.1), r3(mv[4] * -0.1), r3(mv[5] * -0.1)] : mv);
+      /* gentle depth: the fill behind the person only ever shows inside its soft edge */
+      if (fgPic) moveJs(`#${id}-fg`, locked ? mv : [g(mv[0], 1.15), g(mv[1], 1.15), r3(mv[2] * 1.2), r3(mv[3] * 1.2), r3(mv[4] * 1.2), r3(mv[5] * 1.2)]);
       // living light: drifting rays, dust in the sun, steam from a cup ("fx"; dust and rays come by themselves on sunlit pictures)
       const fx = new Set(b.fx ?? (pic ? [...(/sun|golden|morning|window light|sunlit/i.test(b.prompt ?? "") ? ["dust"] : []), ...(/ray|streaming|sunbeam/i.test(b.prompt ?? "") ? ["rays"] : [])] : []));
       let air = ""; /* light and dust float behind the person when the picture has depth layers: never a speck on a face */

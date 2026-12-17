@@ -134,6 +134,11 @@ ok("allows 2–3 % molybdenum", !check(withLine("2–3 % મોલિબ્ડ�
     const id = `b${i}`;
     ok("the subject is its own layer, moving faster than the background", html.includes(`id="${id}-fg"`) && new RegExp(`fromTo\\("#${id}-fg"`).test(html), "");
     ok("the word sits behind the person (between background and subject)", new RegExp(`id="${id}-bg"[\\s\\S]*?id="${id}-bh"[\\s\\S]*?id="${id}-fg"`).test(html), "");
+    ok("a picture without the grill uses the filled room behind the person", new RegExp(`id="${id}-bg" style="background-image:url\\('[^']*p-bg`).test(html), "");
+    d.beats[i].prompt = "a man holding the thin grill cable between his fingers";
+    fs.writeFileSync(path.join(tmp, "drama.json"), JSON.stringify(d));
+    const html2 = fs.readFileSync(path.join(buildDrama(tmp, { draft: true }).dir, "index.html"), "utf8");
+    ok("a picture with the grill keeps its own sharp room (no fill to smear the cables)", !new RegExp(`id="${id}-bg" style="background-image:url\\('[^']*p-bg`).test(html2) && html2.includes(`id="${id}-fg"`), "");
     ok("dust and rays float behind the person too", new RegExp(`class="rays" id="${id}-ry"[\\s\\S]*?class="dust"[\\s\\S]*?id="${id}-fg"`).test(html), "");
   } catch (e) {
     if (/gsap is missing/.test(e.message)) console.log("SKIP  living pictures build: engines/hyperframes is not installed here");
