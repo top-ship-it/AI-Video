@@ -480,7 +480,7 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
     if (b.caption) {
       const pos = b.caption.at ?? (["gap"].includes(k?.type) ? "top" : "low"), s = b.said;
       const ta = s.length ? s[0].start : b.start + 0.3, tb = b.caption.bAt != null ? b.start + +b.caption.bAt : s.length > 1 ? s.at(-1).start : s.length ? s[0].start + (s[0].end - s[0].start) * 0.5 : b.start + 0.9;
-      cap = `<div class="cap ${pos}">${b.caption.a ? `<div class="ca t" id="${id}-ca">${esc(b.caption.a)}</div>` : ""}${b.caption.b ? `<div class="cb t" id="${id}-cb">${esc(b.caption.b)}</div>` : ""}</div>`;
+      cap = `<div class="cap ${pos}${k?.type === "cable-print" && pos === "low" ? " side" : ""}">${b.caption.a ? `<div class="ca t" id="${id}-ca">${esc(b.caption.a)}</div>` : ""}${b.caption.b ? `<div class="cb t" id="${id}-cb">${esc(b.caption.b)}</div>` : ""}</div>`;
       if (b.caption.a) JS.push(blur(`#${id}-ca`, Math.max(b.start + 0.05, ta - 0.1)));
       if (b.caption.b) JS.push(blur(`#${id}-cb`, Math.max(b.start + 0.2, tb - 0.1)));
     }
@@ -525,7 +525,7 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
 .bokeh{position:absolute;inset:0;background:radial-gradient(circle at 18% 22%,rgba(233,196,106,.22) 0 22px,transparent 24px),radial-gradient(circle at 78% 30%,rgba(233,196,106,.16) 0 30px,transparent 32px),radial-gradient(circle at 62% 72%,rgba(233,196,106,.14) 0 18px,transparent 20px),radial-gradient(circle at 28% 80%,rgba(233,196,106,.12) 0 26px,transparent 28px),radial-gradient(circle at 88% 86%,rgba(233,196,106,.18) 0 14px,transparent 16px);filter:blur(3px)}
 .prism{position:absolute;left:-20%;top:-10%;width:140%;height:40%;transform:rotate(-28deg);background:linear-gradient(180deg,rgba(255,80,80,0),rgba(255,80,80,.12),rgba(255,210,80,.12),rgba(80,220,120,.12),rgba(80,140,255,.12),rgba(160,90,255,.1),rgba(160,90,255,0));filter:blur(18px)}
 .shade{position:absolute;inset:0}.shade.low{background:linear-gradient(180deg,rgba(0,0,0,0) 48%,rgba(6,9,12,.55) 66%,rgba(6,9,12,.85) 100%)}.shade.top{background:linear-gradient(180deg,rgba(6,9,12,.7) 0%,rgba(6,9,12,0) 38%)}
-.cap{position:absolute;left:70px;right:70px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px}.cap.low{top:1330px}.cap.mid{top:900px}.cap.top{top:300px}
+.cap{position:absolute;left:70px;right:70px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px}.cap.low{top:1330px}.cap.mid{top:900px}.cap.top{top:300px}.cap.side{left:430px;right:40px;top:1400px}
 .t{opacity:0}.ca{font-weight:500;font-size:46px;color:#F6F2EA;text-shadow:0 2px 18px rgba(0,0,0,.55);line-height:1.25}.cb{font-weight:700;font-size:60px;color:${gold};text-shadow:0 2px 20px rgba(0,0,0,.6);line-height:1.2}
 .tag{position:absolute;left:70px;top:1560px;font-weight:600;font-size:16px;letter-spacing:.32em;color:rgba(246,242,234,.7)}
 .cab{position:absolute;inset:0;pointer-events:none}.cab span{position:absolute;width:3px;background:linear-gradient(90deg,rgba(140,148,156,.85),rgba(246,248,250,.95) 50%,rgba(140,148,156,.85));box-shadow:0 0 5px rgba(0,0,0,.3);transform-origin:50% 0}
