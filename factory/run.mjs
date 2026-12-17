@@ -986,7 +986,7 @@ async function cmdContinue(id) {
   if (!id || !fs.existsSync(reelDir(id))) throw new Error(`no reel "${id}" in factory/reels`);
   lock();
   const meta = readJson(path.join(reelDir(id), "meta.json"), {});
-  if (meta.kind === "drama") throw new Error(`"${id}" is a drama: node factory/run.mjs drama check|draw|layers|voice|stills|render ${id} (factory/DRAMA.md)`);
+  if (meta.kind === "drama") throw new Error(`"${id}" is a drama: node factory/run.mjs drama check|draw|layers|clips|voice|stills|render ${id} (factory/DRAMA.md)`);
   // a clip edit (your own footage) has its own steps; a motion-graphics reel the usual ones
   const STAGES = meta.kind === "clips" ? CLIP_STAGES : STAGES_MOTION, STAGE_FN = meta.kind === "clips" ? CLIP_FN : STAGE_FN_MOTION;
   const fromStage = opt("from", meta.stage && meta.stage !== "done" ? meta.stage : STAGES[0]);
@@ -3014,16 +3014,17 @@ function cmdDramaNew() {
   setMeta(rid, { status: "needs-drama" }, `drama reel: ${ai()} writes drama.json (factory/DRAMA.md)`);
   return { reel: rid, status: "needs-drama", next: `write factory/reels/${rid}/drama.json + script.md, then node factory/run.mjs drama check ${rid}` };
 }
-/** drama check|draw|layers|voice|stills|render|export <reel id or folder> [--draft] [--no-listen] */
+/** drama check|draw|layers|clips|voice|stills|render|export <reel id or folder> [--draft] [--no-listen] */
 async function cmdDrama() {
   const D = await import("../scripts/drama.mjs"), sub = process.argv[3], arg = process.argv[4];
   const d = arg ? (fs.existsSync(reelDir(arg)) ? reelDir(arg) : path.resolve(arg)) : null;
-  if (!d || !fs.existsSync(path.join(d, "drama.json"))) throw new Error("usage: drama check|draw|layers|voice|stills|render|export <reel id or folder with drama.json> [--draft] [--no-listen]");
+  if (!d || !fs.existsSync(path.join(d, "drama.json"))) throw new Error("usage: drama check|draw|layers|clips|voice|stills|render|export <reel id or folder with drama.json> [--draft] [--no-listen]");
   const rid = path.basename(d), isReel = readJson(path.join(d, "meta.json"), {}).kind === "drama", drama = readJson(path.join(d, "drama.json"), {});
   const check = () => D.validateDrama(drama, { dir: d, timing: D.dramaTiming(d) });
   if (sub === "check") { const { texts, ...r } = check(); if (isReel) setMeta(rid, { status: r.errors.length ? "invalid" : "drama-checked", stage: "drama", problems: r.errors }, r.errors.length ? r.errors[0] : "drama.json checked: make the voice"); return r; }
   if (sub === "draw") return D.dramaDraw(d);
   if (sub === "layers") return D.dramaLayers(d);
+  if (sub === "clips") return D.dramaClips(d, { only: args.find((a) => /^--beat=/.test(a))?.slice(7) ?? null, redo: process.argv.includes("--redo") }); // Astra turns each picture into a moving shot
   if (sub === "voice") {
     const { errors } = check();
     if (errors.filter((e) => !/s with the acted voice|estimated before the voice/.test(e)).length) throw new Error(`fix drama.json first: ${errors.join(" · ")}`);
@@ -3062,7 +3063,7 @@ async function cmdDrama() {
     }
     return out;
   }
-  throw new Error("drama: check|draw|layers|voice|stills|build|render|export");
+  throw new Error("drama: check|draw|layers|clips|voice|stills|build|render|export");
 }
 
 // ------------------------------------------------------------------ main
@@ -3131,7 +3132,7 @@ try {
   else if (cmd === "research-add") out = cmdResearchAdd(id);
   else if (cmd === "drama-new") out = cmdDramaNew();
   else if (cmd === "drama") out = await cmdDrama();
-  else { console.log("Usage: node factory/run.mjs new|continue <id>|validate <id>|queue|status [<id>]|research [--query \"...\"]|research-add <folder>|style-analyze <style>|style-preview <style> [--reel <id>]|plan|approve-render <id>|export <id>|score <id>|improve <id>|creedom <id>|drama-new --topic <id>|drama check|draw|layers|voice|stills|render <id>|recover|cleanup [--apply]"); process.exit(2); }
+  else { console.log("Usage: node factory/run.mjs new|continue <id>|validate <id>|queue|status [<id>]|research [--query \"...\"]|research-add <folder>|style-analyze <style>|style-preview <style> [--reel <id>]|plan|approve-render <id>|export <id>|score <id>|improve <id>|creedom <id>|drama-new --topic <id>|drama check|draw|layers|clips|voice|stills|render <id>|recover|cleanup [--apply]"); process.exit(2); }
   console.log(JSON.stringify(out, null, 2));
   process.exit(out?.status === "failed" || out?.status === "invalid" ? 1 : 0);
 } catch (e) {

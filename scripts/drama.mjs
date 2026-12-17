@@ -360,6 +360,73 @@ export async function dramaVoice(dir, { listen = true, retakes = 1, log = consol
 export const dramaTiming = (dir) => readJson(path.join(dir, "voice", "lines.json"), null)?.timing ?? null;
 
 // ------------------------------------------------------------------ draw: missing pictures by the AI that can draw
+// ------------------------------------------------------------------ clips: Astra turns each picture into a moving shot
+/** The brief Astra (Codex, GPT-6.3-Astra, the owner's ChatGPT plan) gets for one shot. Owner, 17 Dec 2026: "factory
+ *  should make them in astra" (the five references are moving film; our animated stills were "like 5/10"). */
+export function clipBrief({ picture, out, seconds, prompt = "", lines = [], grill = false, blender = "" }) {
+  return [
+    `Make one short film shot from this picture: a real-looking moving video clip, as if a camera filmed this moment.`,
+    `The picture (start from it, keep it exactly: the same people, faces, clothes, home and light): ${picture}`,
+    prompt ? `What the picture shows: ${prompt}` : "",
+    lines.length ? `What is said over this shot (for the feeling only; put NO words in the video): ${lines.join(" / ")}` : "",
+    `Make it move like film, not a slideshow: things in the scene move as they would (a hand turns, hair and leaves stir in the breeze, light flickers through leaves, steam rises, kites and birds drift, water drops roll), and the camera moves too (a slow push-in, a small orbit with parallax, a rack focus). Just panning or zooming the still is not enough: something IN the scene must move.`,
+    `Faces: keep every face exactly as in the picture and natural; never warp, morph or re-draw a face, eyes or hands (if moving a face would look wrong, keep the face still and move the camera, hair, light and background instead).`,
+    grill ? `The grill is our product: thin light-grey stainless cables, evenly spaced, perfectly straight and sharp from end to end; never blurred, bent, doubled or smeared.` : "",
+    `Use whatever works on this computer: your image tool (extra frames, layers, a second angle of the same scene), Python (D:/AI Video/tools/ai-venv/Scripts/python.exe has torch, OpenCV and transformers; BiRefNet ZhengPeng7/BiRefNet_lite is cached for cutting a person out), ${blender ? `Blender (${blender}, run with -b --factory-startup -P script.py), ` : ""}ffmpeg, Node.`,
+    `Output: exactly ${seconds} seconds, 1080x1920, 30 fps, H.264 mp4, no sound, no text, letters, logo or watermark. Save it at: ${out}`,
+    `Motion target (the owner's reference reels): measure your clip with  node "${path.join(CODE, "scripts", "drama.mjs")}" motion "${out}"  : the median must be at least ${DRAMA_MOTION_MIN.median} and strong at least ${DRAMA_MOTION_MIN.strong} (a slow push-in on a still measures about 1.0 and 0). Make more of the scene move until it passes; never by shaking, flashing or warping.`,
+    `Then look at frames from the start, middle and end of your clip and fix anything wrong (warped faces, blurred cables, seams, flicker) before you finish. Reply with one line: how you made it, and its motion numbers.`,
+  ].filter(Boolean).join("\n\n");
+}
+
+/** Each picture beat becomes a moving clip made by the AI chosen in the dashboard (Codex: the Astra model); beats with a block stay code graphics. A clip
+ *  must be long enough, 9:16, and move at least as much as the stillest reference; then the beat plays it ("clip"). */
+export async function dramaClips(dir, { log = console.log, only = null, redo = false } = {}) {
+  const d = readJson(path.join(dir, "drama.json"));
+  const pc = await import(pathToFileURL(path.join(CODE, "factory", "picture-clips.mjs")).href);
+  const settings = readJson(path.join(ROOT, "factory", "settings.json"), {});
+  /* the AI chosen in the dashboard makes them, no other (owner, 17 Dec 2026); on Codex the Astra model unless the engine names one */
+  const agent = pc.engineAgent(settings), cfg = { timeoutMinutes: 30, ...(settings.dramaClips ?? {}) };
+  cfg.model = settings.engine?.agents?.[agent]?.model || (agent === "codex" ? cfg.model ?? "gpt-6.3-astra" : undefined);
+  const blender = ["C:/Program Files/Blender Foundation/Blender 5.3/blender.exe"].find((p) => fs.existsSync(p)) ?? "";
+  const P = dramaPlan(d, dramaTiming(dir));
+  fs.mkdirSync(path.join(dir, "clips"), { recursive: true });
+  const done = [], failed = [];
+  for (const b of P.beats) {
+    const src = d.beats[b.i];
+    if (only != null && b.i + 1 !== +only) continue;
+    if (src.block || !src.picture || (src.clip && !redo)) continue;
+    const pic = path.resolve(dir, src.picture), rel = `clips/b${String(b.i + 1).padStart(2, "0")}.mp4`, out = path.resolve(dir, rel);
+    if (!fs.existsSync(pic)) { failed.push([b.i, "no picture"]); continue; }
+    const seconds = Math.min(12, Math.ceil(b.dur + 1.2));
+    const brief = clipBrief({ picture: pic, out, seconds, prompt: src.prompt, lines: b.said.map((l) => plain(l.line ?? l.text ?? "")), grill: !!(src.grill || /cable|grill|wire|તાર/i.test(src.prompt ?? "")), blender });
+    fs.writeFileSync(out.replace(/\.mp4$/, ".brief.md"), brief);
+    log(`clips: beat ${b.i + 1} → ${pc.DRAWERS[agent]}${cfg.model ? ` (${cfg.model})` : ""}, ${seconds} s`);
+    const t0 = Date.now();
+    const r = await pc.askAgent(agent, brief, { cwd: dir, timeoutMs: cfg.timeoutMinutes * 60000, model: cfg.model, refs: [pic], settings });
+    const why = clipProblem(out, seconds - 1);
+    if (why) { failed.push([b.i, why, r.error ?? ""]); log(`clips: beat ${b.i + 1} failed: ${why}${r.error ? ` (${String(r.error).slice(0, 160)})` : ""}`); continue; }
+    fs.writeFileSync(out.replace(/\.mp4$/, ".how.txt"), `${r.text ?? ""}\n`);
+    done.push([b.i, rel]);
+    log(`clips: beat ${b.i + 1} ready in ${Math.round((Date.now() - t0) / 60000)} min: ${String(r.text ?? "").split("\n")[0].slice(0, 160)}`);
+  }
+  // making clips takes long: write them into drama.json as it is NOW
+  if (done.length) { const now = readJson(path.join(dir, "drama.json")); for (const [i, rel] of done) if (now.beats?.[i]) now.beats[i].clip = rel; fs.writeFileSync(path.join(dir, "drama.json"), JSON.stringify(now, null, 2)); }
+  return { made: done.length, failed: failed.map(([i, why]) => `beat ${i + 1}: ${why}`) };
+}
+
+/** Why a clip cannot be used (null when it can): missing, too short, not 9:16, or as still as a photo. */
+export function clipProblem(file, minSeconds) {
+  if (!fs.existsSync(file)) return "no clip was saved";
+  const pr = String(spawnSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "csv=p=0", file], { encoding: "utf8" }).stdout).trim().split(/\s+/).join(",").split(",").map(Number);
+  const [w, h, secs] = [pr[0], pr[1], pr.at(-1)];
+  if (!(secs >= minSeconds)) return `too short (${secs || 0} s, needs ${minSeconds})`;
+  if (!(w && h && Math.abs(w / h - 9 / 16) < 0.02)) return `not 9:16 (${w}x${h})`;
+  const mo = dramaMotion(file);
+  if (mo && mo.median < DRAMA_MOTION_MIN.median) return `too still (motion ${mo.median}, strong ${Math.round(mo.strong * 100)} %; needs ${DRAMA_MOTION_MIN.median})`;
+  return null;
+}
+
 export async function dramaDraw(dir, { log = console.log } = {}) {
   const d = readJson(path.join(dir, "drama.json"));
   const pc = await import(pathToFileURL(path.join(CODE, "factory", "picture-clips.mjs")).href);
@@ -502,8 +569,9 @@ export function buildDrama(dir, { draft = false } = {}) {
   const cableRow = (id, n = 26, top = 170, bottom = 150) => { let s = ""; for (let k = 0; k < n; k++) s += `<span style="left:${Math.round(30 + (k * (W - 60)) / (n - 1))}px;top:${top}px;bottom:${bottom}px"></span>`; return `<div class="cab" id="${id}"><i class="trk" style="top:${top - 16}px"></i>${s}<i class="trk" style="bottom:${bottom - 16}px"></i><div class="sheen"></div></div>`; };
 
   P.beats.forEach((b) => {
+    if (b.clip && b.behind && !b.title) b.title = typeof b.behind === "object" ? b.behind.text : b.behind;
     const id = `b${b.i}`, ov = over(b), s0 = at(b.start - ov), dur = r3(b.dur + ov), k = b.block ?? null, z = 10 + b.i * 2;
-    const pic = asset(b.picture ?? k?.picture), clip = asset(b.clip), mv = DRAMA_MOVES[b.move ?? (clip ? "still" : "in")] ?? DRAMA_MOVES.in;
+    const pic = asset(b.picture ?? k?.picture), clip = asset(b.clip), mv = DRAMA_MOVES[clip ? "still" : b.move ?? "in"] ?? DRAMA_MOVES.in; /* a clip brings its own camera */
     let bg = "", layer = "";
     const moveJs = (sel, m = mv) => JS.push(`tl.fromTo("${sel}",{scale:${m[0]},xPercent:${m[2]},yPercent:${m[4]}},{scale:${m[1]},xPercent:${m[3]},yPercent:${m[5]},duration:${dur},ease:"none",immediateRender:false},${s0});`);
     if (clip) {
@@ -865,12 +933,14 @@ export async function dramaStills(dir, { log = console.log } = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const [cmd, dd] = process.argv.slice(2);
+  if (cmd === "motion" && dd) { console.log(JSON.stringify(dramaMotion(path.resolve(dd)))); process.exit(0); }
   const dir = dd ? path.resolve(dd) : null;
-  if (!cmd || !dir || !fs.existsSync(path.join(dir, "drama.json"))) { console.log("usage: node scripts/drama.mjs check|draw|layers|voice|build|stills|render <dir with drama.json> [--draft] [--no-listen]"); process.exit(cmd ? 1 : 0); }
+  if (!cmd || !dir || !fs.existsSync(path.join(dir, "drama.json"))) { console.log("usage: node scripts/drama.mjs check|draw|layers|clips|voice|build|stills|render <dir with drama.json> [--beat=N] [--redo] [--draft] [--no-listen]"); process.exit(cmd ? 1 : 0); }
   const run = {
     check: () => { const { texts, ...r } = validateDrama(readJson(path.join(dir, "drama.json")), { dir, timing: dramaTiming(dir) }); return r; },
     draw: () => dramaDraw(dir),
     layers: () => dramaLayers(dir),
+    clips: () => dramaClips(dir, { only: process.argv.find((a) => /^--beat=/.test(a))?.slice(7) ?? null, redo: process.argv.includes("--redo") }),
     voice: () => dramaVoice(dir, { listen: !process.argv.includes("--no-listen") }),
     build: () => { const r = buildDrama(dir); return { built: path.relative(process.cwd(), path.join(r.dir, "index.html")), seconds: r.plan.total }; },
     stills: () => dramaStills(dir),

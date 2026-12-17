@@ -252,8 +252,11 @@ pan or tilt read from the shot's camera line, eased, 8 s, 1080×1920) into `clip
 go. Then the reel is `clips-uploaded` (`meta.clipSource` "antigravity-pictures") and the normal clip edit runs. The
 dashboard does it by itself when `settings.clipMaker` is `"pictures"`, or when the Flow robot stopped because the account
 has too few credits (`settings.pictureClips.enabled: false` turns it off). About 1.5 min a picture, no Flow credits, no
-API key. Antigravity has no video tool and the Gemini CLI no picture tool, so Antigravity draws whichever AI runs the
-factory; people stand still in a picture, so Flow stays first when it has credits. Test:
+API key. **Only the AI chosen in the dashboard's AI engine draws** (owner, 17 Dec 2026: "when AI is selected from AI
+engine all the factory work should be completed by that AI only"): Codex with its image tool, Antigravity with Nano
+Banana, Claude / Gemini / OpenCode / Copilot with whatever image tool they have; no other AI stands in and
+`settings.pictureClips.drawer` no longer pins one (`askAgent` in picture-clips.mjs runs any of the six headless). People
+stand still in a picture, so Flow stays first when it has credits. Test:
 `node factory/tests/picture-clips.test.mjs`.
 
 ## Topic mix: buyer topics at least every other reel (2026-12-05)

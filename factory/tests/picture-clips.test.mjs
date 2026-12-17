@@ -35,9 +35,11 @@ ok(!/reference photos/.test(pictureRequest("x", "y.png", [])), "no reference lin
 // the chosen AI draws when it can (owner, 15 Dec 2026: "everything done by that AI, not another")
 ok(pictureDrawer({ engine: { agent: "codex" } }) === "codex", "Codex chosen: Codex draws");
 ok(pictureDrawer({ engine: { agent: "antigravity" } }) === "antigravity", "Antigravity chosen: Antigravity draws");
-ok(pictureDrawer({ engine: { agent: "claude" } }) === "antigravity", "Claude cannot draw: Antigravity draws");
-ok(pictureDrawer({ engine: { agent: "gemini" } }) === "antigravity", "Gemini CLI cannot draw: Antigravity draws");
-ok(pictureDrawer({ engine: { agent: "codex" }, pictureClips: { drawer: "antigravity" } }) === "antigravity", "settings.pictureClips.drawer pins the drawer");
+ok(pictureDrawer({ engine: { agent: "claude" } }) === "claude", "Claude chosen: Claude draws (owner, 17 Dec 2026: only the chosen AI)");
+ok(pictureDrawer({ engine: { agent: "gemini" } }) === "gemini", "Gemini chosen: Gemini draws");
+ok(pictureDrawer({}) === "claude", "no engine chosen: Claude, as the dashboard");
+ok(pictureDrawer({ engine: { agent: "codex" }, pictureClips: { drawer: "antigravity" } }) === "codex", "no pin: another AI never draws for the chosen one");
+ok(/image-generation tool you have/.test(pictureRequest("x", "y.png", [], "claude")), "another engine is asked for whatever image tool it has");
 const creq = pictureRequest("A bungalow balcony.", "D:/x/pictures/shot-01.png", ["D:/house/material/material.jpg"], "codex");
 ok(/image generation tool/.test(creq) && !/Nano Banana/.test(creq), "Codex is asked for its own image tool");
 ok(/attached to this message/.test(creq), "Codex gets the reference photos attached");

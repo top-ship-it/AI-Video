@@ -7,7 +7,7 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { validateDrama, dramaPlan, dramaLines, heardLines, buildDrama, actingReport, DRAMA_BLOCKS, flatBand, dramaMotion } from "../../scripts/drama.mjs";
+import { validateDrama, dramaPlan, dramaLines, heardLines, buildDrama, actingReport, DRAMA_BLOCKS, flatBand, dramaMotion, clipProblem, clipBrief } from "../../scripts/drama.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const EXAMPLE = JSON.parse(fs.readFileSync(path.join(ROOT, "factory", "drama", "example.drama.json"), "utf8"));
@@ -160,6 +160,22 @@ ok("allows 2–3 % molybdenum", !check(withLine("2–3 % મોલિબ્ડ�
     ok("a still picture is too still", a && !a.ok, JSON.stringify(a));
     ok("a moving picture passes", b && b.ok, JSON.stringify(b));
   } catch (e) { ok("dramaMotion runs", false, e.stack); }
+  finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+
+// 10. Astra's clips: the brief asks for film, faces kept, sharp cables, no text; a clip is checked before it is used
+{
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "drama-clips-"));
+  try {
+    const brief = clipBrief({ picture: "p.png", out: "c.mp4", seconds: 7, prompt: "a man holds the grill cable", lines: ["આ જો..."], grill: true });
+    ok("the clip brief asks for movement in the scene, kept faces, sharp cables and no text", /something IN the scene must move/.test(brief) && /never warp/.test(brief) && /cables/.test(brief) && /no text/.test(brief) && /exactly 7 seconds/.test(brief), brief.slice(0, 200));
+    const wide = path.join(tmp, "wide.mp4"), short = path.join(tmp, "short.mp4"), good = path.join(tmp, "good.mp4");
+    spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=7", wide]);
+    spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=360x640:r=30:d=2", short]);
+    spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=360x640:r=30:d=7", "-vf", "scroll=h=0.01", good]);
+    ok("no clip, a short clip and a wide clip are refused", /no clip/.test(clipProblem(path.join(tmp, "none.mp4"), 6)) && /too short/.test(clipProblem(short, 6)) && /9:16/.test(clipProblem(wide, 6)), [clipProblem(short, 6), clipProblem(wide, 6)].join(" | "));
+    ok("a moving 9:16 clip of the right length is used", clipProblem(good, 6) === null, String(clipProblem(good, 6)));
+  } catch (e) { ok("clip checks run", false, e.stack); }
   finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 

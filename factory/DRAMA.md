@@ -105,6 +105,25 @@ Nothing sits still. The people and homes stay real-looking; the code makes them 
   પતંગ": one short white title, a gold rule with a dot, TOP GRILLS under it; it takes the gold punch's place).
   `drama check` warns when a picture beat has neither.
 
+## Clips by Astra (owner, 17 Dec 2026: "factory should make them in astra")
+The five references are moving film; animated stills stayed "like 5/10". So every picture beat becomes a moving
+clip made by **the AI chosen in the dashboard's AI engine**, no other (owner, 17 Dec 2026). On Codex that is **Astra**
+(model `gpt-6.3-astra`, the owner's ChatGPT plan) unless the engine names another model:
+```
+node factory/run.mjs drama clips <id>              # every picture beat without a clip (minutes per shot)
+node factory/run.mjs drama clips <id> --beat=3     # one shot; --redo makes it again
+```
+- Astra gets the drawn picture and a brief (`clips/bNN.brief.md`): a film shot, things IN the scene move (hands, hair,
+  leaves, light, steam, kites) and the camera moves; faces kept exactly; the grill's cables sharp and straight; no
+  text, logo or sound; exact length, 1080x1920, 30 fps. It may use its image tool, Python (BiRefNet), Blender, ffmpeg.
+  How it made each one is saved in `clips/bNN.how.txt`.
+- The factory refuses a clip that is missing, too short, not 9:16 or as still as a photo; a refused beat keeps its
+  picture (living picture). A clip that works goes into the beat as `"clip"`; the picture stays for a redo.
+- On a clip beat a `"behind"` word becomes the shot's title (a filmed person has no cut-out layer); captions, titles,
+  the cards, the voices and the end card are added by the factory as before. Settings: `dramaClips.model`,
+  `dramaClips.timeoutMinutes` (30).
+- Look at every clip (start, middle, end) before the render: faces, hands, cables.
+
 ## The sound
 A soft piano or warm track under the voice (`"music"`, else a warm/acoustic library track used least lately),
 ducked under every line (sidechain) and up in the gaps; `"music": "drop"` on a beat takes it to almost nothing (the
@@ -126,13 +145,14 @@ mother's serious question), `"music": "swell"` lifts it (the payoff, the end car
 node factory/run.mjs drama-new --topic <topic id>          # → factory/reels/<date>-drama-<topic>, status needs-drama
 # write factory/reels/<id>/drama.json (below) + script.md (## Caption, ## Hashtags, ## YouTube title, ## YouTube tags, ## Alt text)
 node factory/run.mjs drama check  <id>    # the formula, the acting directions, facts, length, fresh words
-node factory/run.mjs drama draw   <id>    # beats with "prompt": drawn by Antigravity / Codex (settings.pictureClips.drawer)
+node factory/run.mjs drama draw   <id>    # beats with "prompt": drawn by the AI chosen in the dashboard, no other
+node factory/run.mjs drama clips  <id>    # Astra turns every picture into a moving shot (Clips by Astra)
 node factory/run.mjs drama voice  <id>    # acts every line, joins, listens; read actingNotes + misheard and fix
 node factory/run.mjs drama stills <id>    # depth layers, then one still per beat + draft.mp4 in stills/: LOOK at every one (faces, captions, text, the word behind)
 node factory/run.mjs drama render <id>    # → drama.mp4 → master.mp4 → instagram.mp4, youtube.mp4, post.md, ready
 # outside a reel folder (a test): node scripts/drama.mjs check|layers|voice|stills|render <folder>
 ```
-Pictures, for any AI: a beat with `"prompt"` is drawn by the AI that can draw (Antigravity or Codex), with the drama
+Pictures: a beat with `"prompt"` is drawn by the AI chosen in the dashboard's AI engine, and only by it, with the drama
 look and, with `"grill": true`, our real material photo attached. When the running AI cannot draw and those are out,
 use the owner's photos, Flow clips (`"clip"`), Blender renders (factory/blender) or a code-drawn block. People: premium
 modern homes, never looking into the lens (premium-cast rules).

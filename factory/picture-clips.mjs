@@ -112,11 +112,13 @@ export function pictureSize(file) {
 }
 
 /** Which AI draws the pictures: the chosen AI when it can draw, else Antigravity. settings.pictureClips.drawer pins one. */
-export const DRAWERS = { antigravity: "Antigravity", codex: "Codex" };
+/** Every engine the dashboard offers. Owner, 17 Dec 2026: "when AI is selected from AI engine all the factory work
+ *  should be completed by that AI only": the topic, the script, the pictures, the clips when Flow has no credits. */
+export const DRAWERS = { claude: "Claude", codex: "Codex", gemini: "Gemini", antigravity: "Antigravity", opencode: "OpenCode", copilot: "Copilot" };
+/** The AI chosen in the dashboard (settings.engine.agent; Claude when none, as the dashboard). */
+export const engineAgent = (s) => (DRAWERS[s?.engine?.agent] ? s.engine.agent : "claude");
 export function pictureDrawer(s) {
-  const pin = s?.pictureClips?.drawer, a = s?.engine?.agent;
-  if (DRAWERS[pin]) return pin;
-  return DRAWERS[a] ? a : "antigravity";
+  return engineAgent(s); // no other AI draws for it, and no pin (settings.pictureClips.drawer is ignored)
 }
 
 /** What the AI is asked: one picture from the shot's Flow prompt, saved at `out`, with the reference photos. */
@@ -124,15 +126,53 @@ export function pictureRequest(prompt, out, refs = [], drawer = "antigravity") {
   return [
     drawer === "codex"
       ? "Make ONE picture with your built-in image generation tool (the imagegen skill), one generation. Do nothing else: no code, no other files."
-      : "Make ONE picture with your image-generator subagent (Nano Banana). Do nothing else: no code, no other files.",
+      : drawer === "antigravity"
+        ? "Make ONE picture with your image-generator subagent (Nano Banana). Do nothing else: no code, no other files."
+        : "Make ONE picture with the image-generation tool you have (a built-in image tool, an MCP server or a skill), one generation. If you have none, make it as photoreal as you can with the tools on this computer (Blender, Python, ffmpeg). No other files.",
     "It must be a photorealistic VERTICAL 9:16 picture (portrait, taller than wide), like one sharp frame of a real phone video: natural light, true colours, real skin texture, nothing glossy or painted.",
     "No text, captions, logos, signs or watermark anywhere in the picture.",
     refs.length && drawer === "codex" ? `The reference photos are attached to this message (also on disk: ${refs.join(" ; ")}). Keep what they show exactly (the same person's face and clothes; the real grill: thin light-grey stainless cables in a slim track).` : "",
-    refs.length && drawer !== "codex" ? `Give the image-generator these reference photos as image inputs and keep what they show exactly (the same person's face and clothes; the real grill: thin light-grey stainless cables in a slim track): ${refs.join(" ; ")}` : "",
+    refs.length && drawer !== "codex" ? `Give the image generator these reference photos as image inputs and keep what they show exactly (the same person's face and clothes; the real grill: thin light-grey stainless cables in a slim track): ${refs.join(" ; ")}` : "",
     "", "The shot (written for a video: draw its single best moment):", prompt, "",
     `Save the finished picture exactly at: ${out}  (copy it there if the ${drawer === "codex" ? "tool" : "subagent"} saves it somewhere else).`,
     "Then reply with one line only: SAVED <path> <width>x<height>, or FAILED <reason>.",
   ].filter((l) => l !== null).join("\n");
+}
+
+/** Runs the chosen engine once, headless in `cwd`, with the same switches as the dashboard's runs (agents.ts runSpec),
+ *  and returns { ok, text, error }. Codex gets `refs` attached; the others read them from disk (named in the message). */
+export function askAgent(id, message, { cwd, timeoutMs = 1800000, model, refs = [], settings = {} } = {}) {
+  const bin = settings.engine?.agents?.[id]?.bin;
+  if (id === "codex") return askCodex(message, { cwd, timeoutMs, model, refs, bin: bin || "codex" });
+  if (id === "antigravity") {
+    const b = bin || agyBin(settings);
+    if (!b) return Promise.resolve({ ok: false, error: "Google Antigravity (agy) is not installed: dashboard → Engine → Antigravity → Install, then sign in" });
+    return askAntigravity(b, message, { cwd, timeoutMs, effort: "high", model });
+  }
+  const env = { ...process.env }, m = model ? [id === "gemini" || id === "opencode" ? "-m" : "--model", model] : [];
+  const spec = {
+    claude: () => { delete env.ANTHROPIC_API_KEY; return [bin || "claude", ["-p", "--output-format", "text", "--dangerously-skip-permissions", ...m]]; },
+    gemini: () => { env.GOOGLE_GENAI_USE_GCA = "true"; env.GEMINI_CLI_TRUST_WORKSPACE = "true"; return [bin || "gemini", ["--approval-mode", "yolo", ...m]]; },
+    opencode: () => [bin || "opencode", ["run", "--auto", ...m]],
+    copilot: () => [bin || "copilot", ["--allow-all", "--no-ask-user", "--no-auto-update", "--deny-tool", "read(.env.local)", ...m]],
+  }[id];
+  if (!spec) return Promise.resolve({ ok: false, error: `unknown AI engine "${id}"` });
+  const [cmd, args] = spec();
+  return new Promise((resolve) => {
+    const win = process.platform === "win32", q = (a) => (win && /[\s&()^]/.test(a) ? `"${a}"` : a);
+    const p = spawn(cmd, win ? args.map(q) : args, { cwd, env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, shell: win });
+    let out = "", err = "";
+    const timer = setTimeout(() => { try { p.kill(); } catch {} }, timeoutMs);
+    p.stdout.on("data", (c) => { out += c; });
+    p.stderr.on("data", (c) => { err += c; });
+    p.on("error", (e) => { clearTimeout(timer); resolve({ ok: false, error: e.message }); });
+    p.on("close", (code) => {
+      clearTimeout(timer);
+      const text = out.trim().split("\n").slice(-20).join("\n");
+      resolve({ ok: code === 0, text, error: code === 0 ? null : (err.trim().split("\n").pop() || text.split("\n").pop() || `${cmd} exited ${code}`) });
+    });
+    p.stdin.end(refs.length && id !== "codex" ? `${message}\n\nFiles to look at (on disk): ${refs.join(" ; ")}` : message);
+  });
 }
 
 /** Runs agy once (one turn, headless) and returns { ok, text, error }. */
@@ -199,7 +239,7 @@ function newestCodexPicture(since) {
   return best?.f ?? null;
 }
 
-/** Asks the drawing AI (Antigravity, or Codex) for one picture; returns the picture's path (throws with the reason when there is none). */
+/** Asks the chosen AI for one picture; returns the picture's path (throws with the reason when there is none). */
 export async function drawPicture(prompt, out, refs = [], o = {}) {
   const drawer = o.drawer ?? "antigravity", who = DRAWERS[drawer] ?? drawer;
   fs.mkdirSync(path.dirname(out), { recursive: true });
@@ -209,10 +249,12 @@ export async function drawPicture(prompt, out, refs = [], o = {}) {
   if (drawer === "codex") {
     r = await askCodex(pictureRequest(prompt, out, refs, "codex"), { cwd: path.dirname(out), timeoutMs, model: o.codexModel, refs, bin: o.codexBin });
     if (!fs.existsSync(out)) { const made = newestCodexPicture(started); if (made) fs.copyFileSync(made, out); }
-  } else {
+  } else if (drawer === "antigravity") {
     const bin = o.bin ?? agyBin(o.settings);
     if (!bin) throw new Error("Google Antigravity (agy) is not installed: dashboard → Engine → Antigravity → Install, then sign in");
     r = await askAntigravity(bin, pictureRequest(prompt, out, refs), { cwd: path.dirname(out), timeoutMs, effort: o.effort, model: o.model });
+  } else {
+    r = await askAgent(drawer, pictureRequest(prompt, out, refs, drawer), { cwd: path.dirname(out), timeoutMs, model: o.settings?.engine?.agents?.[drawer]?.model || undefined, refs, settings: o.settings ?? {} });
   }
   // the picture may have been saved under another extension or name next to `out`: take the newest one
   if (!fs.existsSync(out)) {
