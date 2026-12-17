@@ -40,7 +40,17 @@ does about it:
 
 | music | piano and strings that rise and fall with the story | the same lo-fi track twice (the library had no score) | music pack 4 (`scripts/import_mixkit_music4.mjs`, owner said yes 17 Dec 2026): 8 human-drama piano / strings tracks from Mixkit (free licence: social media and online ads), family `cinematic`; a drama with no `"music"` takes the least-used one |
 
-Still open: the cable-print card is drawn by code on navy; the references show a cinematic AI macro of the rope.
+| the cable proof | a cinematic macro of the real printed cable (rim light, dark bokeh) | the cable drawn by code on navy | the cable shot (below) |
+
+### The cable shot (owner, 17 Dec 2026: "do the cable shot")
+`drama draw` makes every `cable-print` block a film shot of the real cable: the AI chosen in the dashboard draws a
+macro of ONE light-grey sheathed cable with the dotted print "TopGrills 2.5 MM SS Wire 316" (the owner's cable photos
+from factory/house/material attached; `block.prompt` changes the scene, `"shot": false` keeps the code card). Then
+the same AI **reads the print back**: a misspelt print is drawn once more, then the reel keeps the code-drawn card;
+a misprint never reaches a reel (pictures/bNN-cable-misprint*.png are kept to look at). `drama clips` moves it
+(camera and light only, the letters must not move) and reads the print again from the clip; a clip whose print
+changed is refused. The reel plays it full-frame under the "2.5 mm · SS 316" lettering (`block.picture`,
+`block.clip`).
 
 ## The voice (what makes it sound like people, measured on the five reels)
 - **Pace**: 5.5–9 letters a second on feeling lines; only the brand tag is fast (12–15). Our old narrator reads 9–10.
