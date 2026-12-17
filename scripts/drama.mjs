@@ -453,16 +453,20 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
       const ys = [wt.cableYears, wt.trackHardwareYears, wt.installationYears].filter((y) => y != null), labels = k.labels ?? L.wLabels;
       const phone = String(facts.company?.phone ?? "").replace(/^\+91\s*/, "");
       bg = `<div class="bg navy"></div><div class="bokeh"></div>`;
-      layer = `<div class="wbox"><div class="wt t" id="${id}-wt">${esc(k.title ?? L.wTitle)}</div>${k.sub ? `<div class="ws t" id="${id}-ws">${esc(k.sub)}</div>` : ""}
+      layer = `<div class="wbox" id="${id}-wb"><div class="wt t" id="${id}-wt">${esc(k.title ?? L.wTitle)}</div>${k.sub ? `<div class="ws t" id="${id}-ws">${esc(k.sub)}</div>` : ""}
 <div class="rings">${ys.map((y, q) => `<div class="ring" id="${id}-g${q}"><svg viewBox="0 0 230 230"><circle cx="115" cy="115" r="104" class="rb"/><circle cx="115" cy="115" r="104" class="ra" id="${id}-a${q}"/></svg><em>${y}</em><u>${esc(k.unit ?? L.unit)}</u><s>${esc(labels[q] ?? "")}</s></div>`).join("")}</div>
 <div class="wp t" id="${id}-wp">${esc(phone)}</div><div class="wf t" id="${id}-wf">${esc(k.fine ?? L.fine)}</div></div>`;
       // the title waits for the transition to finish (it showed over the fading quote sheet in the test)
       JS.push(blur(`#${id}-wt`, b.start + 0.1)); if (k.sub) JS.push(blur(`#${id}-ws`, b.start + 0.35));
       ys.forEach((_, q) => { JS.push(`tl.fromTo("#${id}-g${q}",{opacity:0,scale:0.85},{opacity:1,scale:1,duration:0.5,ease:"back.out(1.6)",immediateRender:false},${at(s0 + 0.9 + q * 0.4)});`); JS.push(`tl.fromTo("#${id}-a${q}",{strokeDashoffset:654},{strokeDashoffset:0,duration:1.1,ease:"power2.inOut",immediateRender:false},${at(s0 + 0.9 + q * 0.4)});`); });
       JS.push(blur(`#${id}-wp`, s0 + 2.2)); JS.push(blur(`#${id}-wf`, s0 + 2.5));
+      JS.push(`tl.fromTo("#${id}-wb",{scale:1},{scale:1.06,duration:${dur},ease:"sine.inOut",immediateRender:false},${s0});`);
     } else {
-      bg = `<div class="bg${b.bg ? ` ${b.bg}` : ""}" id="${id}-bg" style="${pic ? `background-image:url('${pic}')` : ""}"></div>`;
+      bg = `<div class="pz" id="${id}-pz"><div class="bg${b.bg ? ` ${b.bg}` : ""}" id="${id}-bg" style="${pic ? `background-image:url('${pic}')` : ""}"></div></div>`;
       if (pic || b.bg) moveJs(`#${id}-bg`);
+      // an editor's jump-zoom on the answer line: a visible change inside a long shot (the references cut every 2.5–4 s;
+      // the first real drama scored "only 0.9 visual changes per 10 s" with one picture per beat). "punch": false turns it off
+      if (pic && b.said.length > 1 && b.punch !== false) JS.push(`tl.set("#${id}-pz",{scale:${+b.punch || 1.16},transformOrigin:"50% 38%"},${at(b.said[1].start - 0.05)});`);
     }
     if (k?.type === "cables") { // the grill drawn over the view: cables fall in one by one, then a light sheen runs across
       layer += cableRow(`${id}-cab`, k.count ?? 26);
@@ -499,7 +503,7 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
     const e = P.end, ov = DRAMA_TRANSITIONS[e.tr] ?? 0.6, s0 = at(e.start - ov), dur = r3(e.dur + ov), light = e.bg === "cream";
     const phone = String(facts.company?.phone ?? "").replace(/^\+91\s*/, ""), site = facts.company?.website ?? "", ig = facts.company?.instagram ?? "";
     endHtml = `<section id="end" class="clip beat endc${light ? " light" : ""}" data-start="${s0}" data-duration="${dur}" data-track-index="2" style="z-index:${20 + P.beats.length * 2}"><div class="bg ${light ? "cream rays" : "navy"}"></div>${light ? "" : '<div class="bokeh"></div>'}
-<div class="ecol">${logo ? `<div class="elogo"><img id="end-logo" src="${logo}"><div class="shine" id="end-shine"></div></div>` : ""}<div class="t etag" id="end-tag">${esc(e.tagline ?? facts.company?.brandLine ?? "")}</div><div class="erule" id="end-rule"></div>
+<div class="ecol" id="end-col">${logo ? `<div class="elogo"><img id="end-logo" src="${logo}"><div class="shine" id="end-shine"></div></div>` : ""}<div class="t etag" id="end-tag">${esc(e.tagline ?? facts.company?.brandLine ?? "")}</div><div class="erule" id="end-rule"></div>
 <div class="t eask" id="end-ask">${esc(e.ask ?? "")}</div><div class="t ephone" id="end-phone">${esc(phone)}</div><div class="t esite" id="end-site">${esc(site)}</div><div class="t eig" id="end-ig">${esc(ig)}</div></div></section>`;
     JS.push(`tl.fromTo("#end",{opacity:0},{opacity:1,duration:${Math.min(ov, 0.6) || 0.3},ease:"none",immediateRender:false},${s0});`);
     if (e.tr === "white") JS.push(`tl.fromTo("#fx-flash",{opacity:0},{opacity:1,duration:0.35,ease:"power1.in",immediateRender:false},${at(e.start - 0.35)});tl.to("#fx-flash",{opacity:0,duration:0.5,ease:"power1.out"},${at(e.start)});`);
@@ -507,6 +511,7 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
     if (logo) JS.push(`tl.fromTo("#end-logo",{opacity:0,scale:1.18,filter:"blur(14px)"},{opacity:1,scale:1,filter:"blur(0px)",duration:1,ease:"power3.out",immediateRender:false},${ls});tl.fromTo("#end-shine",{xPercent:-120},{xPercent:120,duration:1.2,ease:"power2.inOut",immediateRender:false},${at(ls + 0.8)});`);
     JS.push(`tl.fromTo("#end-rule",{scaleX:0},{scaleX:1,duration:0.6,ease:"power2.out",immediateRender:false},${at(ls + 0.7)});`);
     ["tag", "ask", "phone", "site", "ig"].forEach((q, j) => JS.push(blur(`#end-${q}`, ls + 0.6 + j * 0.22)));
+    JS.push(`tl.fromTo("#end-col",{scale:1},{scale:1.07,duration:${dur},ease:"sine.inOut",immediateRender:false},${s0});`);
   }
   // the small logo badge the reference reels keep in a corner (not on the end card)
   const bugEnd = P.end ? P.end.start : P.total, bugKind = d.bug ?? "logo";
@@ -516,7 +521,7 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
 *{margin:0;padding:0;box-sizing:border-box}html,body{width:${W}px;height:${H}px;background:#000;overflow:hidden}
 #root{position:relative;width:${W}px;height:${H}px;overflow:hidden;background:#0d141d;font-family:'D Sans','D Guj','Nirmala UI',sans-serif;-webkit-font-smoothing:antialiased}
 .beat{position:absolute;inset:0;overflow:hidden}.vw{position:absolute;inset:0;overflow:hidden;opacity:0}.vw video{width:100%;height:100%;object-fit:cover}
-.bg{position:absolute;inset:-4%;background-size:cover;background-position:center}
+.pz{position:absolute;inset:0;overflow:hidden}.bg{position:absolute;inset:-4%;background-size:cover;background-position:center}
 .bg.navy{background:radial-gradient(120% 70% at 50% 10%,#1b3149 0%,#0f1c2b 55%,#09111a 100%)}.bg.carbon{background:linear-gradient(180deg,#1d1e21,#111214)}
 .bg.cream{background:linear-gradient(160deg,#faf6ee 0%,#efe6d6 100%)}.bg.rays::after{content:"";position:absolute;inset:0;background:repeating-conic-gradient(from 0deg at 50% 32%,rgba(255,255,255,.0) 0deg 6deg,rgba(255,255,255,.38) 6deg 9deg)}
 .bg.desk{background:linear-gradient(150deg,#4a2e18 0%,#2a1a0e 60%,#1a0f08 100%)}.bg.beige{background:radial-gradient(90% 60% at 40% 40%,#e5d2b0 0%,#cdb088 70%,#b8976c 100%)}
