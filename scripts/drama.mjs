@@ -962,7 +962,7 @@ export function dramaMotion(file) {
  *  deep shadow, 0.4–1.5 % burnt white, warm (red over blue 0.10–0.18). The first dramas' AI shots: 0.47–0.61, 0–6 %
  *  shadow, 7–17 % burnt white: flat daylight stock photos. Every picture and clip is graded toward the references
  *  (a power curve for the mid-tones, a soft film shoulder so nothing burns white, a little warmth) and measured. */
-export const DRAMA_LOOK = { bright: 0.37, maxBright: 0.43, maxLight: 0.03, warm: 0.1, maxPower: 1.7, knee: 0.7, white: 0.84 };
+export const DRAMA_LOOK = { bright: 0.37, minBright: 0.25, maxBright: 0.43, maxLight: 0.03, warm: 0.1, maxPower: 1.7, knee: 0.7, white: 0.84 };
 const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 /** Samples a picture or a clip (up to 8 frames, 90×160) → { bright, dark, light, warm, px } (px: the sampled RGB, 0–1). */
 export function lookStats(file, { frames = 8 } = {}) {
@@ -986,13 +986,16 @@ function toneOf(x, g) {
   const y = Math.pow(Math.min(Math.max(x, 0), 1), g.power), K = g.knee ?? DRAMA_LOOK.knee, M = g.white ?? DRAMA_LOOK.white;
   return y < K ? y : K + ((M - K) * (1 - Math.exp(-(y - K) / (M - K)))) / (1 - Math.exp(-(1 - K) / (M - K)));
 }
-/** The grade a shot needs: the power that brings its brightness to the references' (never past maxPower: a heavy
+/** The grade a shot needs: the power that brings its brightness to the references' (a very dark shot is lifted to
+ *  minBright, never past 0.7; a bright one is brought down, never past maxPower: a heavy
  *  curve turns faces muddy, so a too-bright picture is better redrawn) and the warmth it lacks. */
 export function gradeFor(st) {
   const warm = r3(Math.min(0.06, Math.max(0, (DRAMA_LOOK.warm - st.warm) * 0.8)));
   let lo = 0.85, hi = DRAMA_LOOK.maxPower;
   for (let q = 0; q < 18; q++) { const mid = (lo + hi) / 2; if (lookOf(st.px, { power: mid, warm }).bright > DRAMA_LOOK.bright) lo = mid; else hi = mid; }
-  const power = r3(st.bright <= DRAMA_LOOK.bright ? 1 : (lo + hi) / 2);
+  let power = r3(st.bright <= DRAMA_LOOK.bright ? 1 : (lo + hi) / 2);
+  // a night shot drawn very dark (the neighbour drama: 0.16–0.20) is lifted a little toward the references' darkest (0.30)
+  if (st.bright < DRAMA_LOOK.minBright) { let a = 0.7, z = 1; for (let q = 0; q < 18; q++) { const mid = (a + z) / 2; if (lookOf(st.px, { power: mid, warm }).bright < DRAMA_LOOK.minBright) z = mid; else a = mid; } power = r3((a + z) / 2); }
   return { power, warm, after: lookOf(st.px, { power, warm }) };
 }
 /** The same curve as an ffmpeg lut (alpha kept, so the subject layer of a picture grades like its room). */

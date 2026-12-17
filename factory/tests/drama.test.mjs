@@ -194,6 +194,10 @@ ok("allows 2–3 % molybdenum", !check(withLine("2–3 % મોલિબ્ડ�
     ok("the grade darkens it and no white stays burnt", g.power > 1 && g.after.bright < st.bright && g.after.light === 0, JSON.stringify(g));
     const out = gradeMedia(tmp, bright), after = lookStats(out);
     ok("the graded file matches the measured grade", out !== bright && Math.abs(after.bright - g.after.bright) < 0.03 && after.light === 0, JSON.stringify({ file: after.bright, plan: g.after.bright }));
+    const dark = path.join(tmp, "dark.png");
+    spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x1E1A18:s=360x640,drawbox=x=0:y=0:w=360:h=200:c=0x8A5A3C:t=fill", "-frames:v", "1", dark]);
+    const ds = lookStats(dark), dg = gradeFor(ds);
+    ok("a very dark night shot is lifted a little, not left black", dg.power < 1 && dg.after.bright > ds.bright && dg.after.bright <= DRAMA_LOOK.minBright + 0.02, JSON.stringify({ before: ds.bright, ...dg }));
     ok("the look report flags a shot the grade cannot bring down", dramaLook(tmp).ok === (g.after.bright <= DRAMA_LOOK.maxBright), JSON.stringify(dramaLook(tmp)));
     // the story rules
     const ask = (q) => ({ who: Object.keys(EXAMPLE.cast)[0], line: `[curious] ${q}?` });
