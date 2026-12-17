@@ -262,9 +262,13 @@ export function heardLines(lines, words) {
     // speech-to-text may write an English phrase in Latin letters ("Premium Invisible Grills"): another script is not a garble
     const latin = (s) => { const t = plain(s).replace(new RegExp(BRAND_SAID.source, "gi"), ""), n = (t.match(/\p{L}/gu) ?? []).length; return n ? (t.match(/[A-Za-z]/g) ?? []).length / n : 0; };
     if (got && Math.abs(latin(l.line) - latin(got)) > 0.5) return { key: l.key, who: l.who, said: plain(l.line), heard: got, score: null, note: "heard in another script" };
-    const a = pairs(norm(l.line)), b = pairs(norm(got));
-    let both = 0, na = 0, nb = 0; for (const [p, n] of a) { na += n; both += Math.min(n, b.get(p) ?? 0); } for (const n of b.values()) nb += n;
-    return { key: l.key, who: l.who, said: plain(l.line), heard: got, score: na + nb ? +((2 * both) / (na + nb)).toFixed(2) : 0 };
+    const dice = (x, y) => { const a = pairs(x), b = pairs(y); let both = 0, na = 0, nb = 0; for (const [p, n] of a) { na += n; both += Math.min(n, b.get(p) ?? 0); } for (const n of b.values()) nb += n; return na + nb ? (2 * both) / (na + nb) : 0; };
+    // a whole word can go missing while the line still scores well (v3 dropped "આકાશ" from "આકાશ એવું જ ખુલ્લું…", 0.87):
+    // every written word of 3+ letters must be heard, near enough (લેસર ~ લેઝર, માગ્યું ~ માંગ્યું)
+    const toks = (s) => plain(s).replace(new RegExp(BRAND_SAID.source, "gi"), " ").toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => (w.match(/\p{L}/gu) ?? []).length >= 3);
+    const hw = toks(got), cand = [...hw, ...hw.slice(1).map((w, i) => hw[i] + w)];
+    const missing = got ? toks(l.line).filter((w) => !cand.some((h) => dice(w, h) >= 0.5)) : [];
+    return { key: l.key, who: l.who, said: plain(l.line), heard: got, score: +dice(norm(l.line), norm(got)).toFixed(2), ...(missing.length ? { missing } : {}) };
   });
 }
 
@@ -321,7 +325,7 @@ export async function dramaVoice(dir, { listen = true, retakes = 1, log = consol
       res.heard = tr.text; res.claimProblems = vc.claimProblems(tr.text, { banned: facts.bannedWords ?? [], warrantyYears: years });
       res.brandHeard = vc.brandHeard ? vc.brandHeard(tr.text) : undefined;
       const heard = heardLines(plan.lines, tr.words ?? []);
-      res.misheard = heard.filter((h) => h.score != null && h.score < 0.5);
+      res.misheard = heard.filter((h) => h.score != null && (h.score < 0.5 || h.missing?.length));
       fs.writeFileSync(path.join(vdir, "heard.json"), JSON.stringify(heard, null, 1));
       if (res.misheard.length && retakes > 0) {
         for (const h of res.misheard) { const f = path.join(dir, timing[h.key].file); fs.rmSync(f, { force: true }); fs.rmSync(f.replace(/\.wav$/, ".mp3"), { force: true }); }

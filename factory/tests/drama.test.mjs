@@ -68,6 +68,11 @@ ok("allows 2–3 % molybdenum", !check(withLine("2–3 % મોલિબ્ડ�
   const h = heardLines(lines, words);
   ok("the brand heard in Latin letters counts as said", h[0].score >= 0.85, JSON.stringify(h[0]));
   ok("a garbled line scores low", h[1].score !== null && h[1].score < 0.5, JSON.stringify(h[1]));
+  // a dropped word with a good overall score (the first real drama, 17 Dec 2026: "આકાશ" went missing, score 0.87)
+  const d2 = heardLines([{ key: "c", who: "papa", line: "[relieved] આકાશ એવું જ ખુલ્લું... ને મન શાંત.", start: 0, end: 3 }, { key: "d", who: "papa", line: "[impressed] ને ફિટિંગ પણ લેસરથી માપીને!", start: 3, end: 6 }],
+    [["એવું", 0.1], ["જ", 0.4], ["ખુલ્લું", 0.5], ["ને", 1.6], ["મન", 1.8], ["શાંત", 2.1], ["ને", 3.1], ["ફિટિંગ", 3.3], ["પણ", 3.8], ["લેઝરથી", 4.0], ["માપીને", 4.6]].map(([text, start]) => ({ text, start, end: start + 0.3 })));
+  ok("a dropped word is caught even when the line scores well", d2[0].score >= 0.5 && d2[0].missing?.includes("આકાશ"), JSON.stringify(d2[0]));
+  ok("a spelling variant (લેસર ~ લેઝર) is not a missing word", !d2[1].missing, JSON.stringify(d2[1]));
 }
 
 // 6. acting numbers: a flat reading (one steady pitch) gets a note
