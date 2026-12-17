@@ -687,8 +687,9 @@ export function buildDrama(dir, { draft = false } = {}) {
 
   /* the exact print laid along an AI-drawn plain cable: dark dot-matrix letters, multiplied into the sheath, about a
      third of the cable's width, reading up the cable; it sits inside the picture's box so the push moves both together */
-  const printOn = (ax, print) => { const cw = ax.width * W, size = Math.round(cw * 0.3), dot = Math.max(3, Math.round(size * 0.095));
-    return `<div class="cpo" style="left:${Math.round(ax.cx * W)}px;top:${Math.round(ax.cy * H)}px;font-size:${size}px;transform:translate(-50%,-50%) rotate(${-ax.angle}deg);-webkit-mask-size:${dot}px ${dot}px">${esc(`${print}\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0`.repeat(5))}</div>`; };
+  /* placed in the picture's own box (.bg is 8 % bigger than the frame, inset -4 %), so left/top are percentages of it */
+  const printOn = (ax, print) => { const cw = ax.width * W * 1.08, size = Math.round(cw * 0.38), dot = Math.max(3, Math.round(size * 0.095));
+    return `<div class="cpo" style="left:${r3(ax.cx * 100)}%;top:${r3(ax.cy * 100)}%;font-size:${size}px;transform:translate(-50%,-50%) rotate(${-ax.angle}deg);-webkit-mask-size:${dot}px ${dot}px">${esc(`${print}\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0`.repeat(5))}</div>`; };
   const specOf = (k) => `<div class="spec t" id="b${k.__i}-spec"><b>${esc(k.big ?? `${facts.product?.cableDiameterMm ?? 2.5} mm`)}</b><small>${esc(k.small ?? "SS 316")}</small></div>`;
   P.beats.forEach((b) => {
     if (b.block) b.block.__i = b.i;

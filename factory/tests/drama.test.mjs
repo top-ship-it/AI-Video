@@ -151,7 +151,7 @@ ok("allows 2–3 % molybdenum", !check(withLine("2–3 % મોલિબ્ડ�
       d.beats[ci].block.printAxis = { angle: 56, cx: 0.5, cy: 0.5, width: 0.12, contrast: 0.26 };
       fs.writeFileSync(path.join(tmp, "drama.json"), JSON.stringify(d));
       const html4 = fs.readFileSync(path.join(buildDrama(tmp, { draft: true }).dir, "index.html"), "utf8");
-      ok("the code prints the exact words along a plain cable, turned to its angle", new RegExp(`id="b${ci}-cp"[^>]*><div class="cpo"[^>]*rotate\\(-56deg\\)[^>]*>TopGrills 2\\.5 MM SS Wire 316`).test(html4), "");
+      ok("the code prints the exact words along a plain cable, turned to its angle, placed in the picture's own box", new RegExp(`id="b${ci}-cp"[^>]*><div class="cpo" style="left:50%;top:50%;[^>]*rotate\\(-56deg\\)[^>]*>TopGrills 2\\.5 MM SS Wire 316`).test(html4), "");
     }
     ok("dust and rays float behind the person too", new RegExp(`class="rays" id="${id}-ry"[\\s\\S]*?class="dust"[\\s\\S]*?id="${id}-fg"`).test(html), "");
   } catch (e) {
