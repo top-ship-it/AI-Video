@@ -201,6 +201,7 @@ export function validateDrama(d, { facts = factsOf(), dir = null, timing = null 
     if (needsPic && !pic && !b.prompt) errors.push(`beat ${i + 1} has nothing to show: a "picture", a "clip", a "prompt" for the drawing AI, a "bg" or a block`);
     if (dir && pic && !fs.existsSync(path.resolve(dir, pic)) && !fs.existsSync(path.join(ROOT, pic)) && !b.prompt) errors.push(`beat ${i + 1}: ${pic} is missing`);
     if (dir && b.clip && !fs.existsSync(path.resolve(dir, b.clip)) && !fs.existsSync(path.join(ROOT, b.clip))) errors.push(`beat ${i + 1}: ${b.clip} is missing`);
+    if (dir && b.block?.clip && !fs.existsSync(path.resolve(dir, b.block.clip))) errors.push(`beat ${i + 1}: ${b.block.clip} is missing`);
     if (b.block?.type === "polaroid" && !b.block.scene && !b.block.scenePrompt) warnings.push(`beat ${i + 1}: the polaroid lies on a plain card; the references lay it in a scene: "scenePrompt" (a table with keys, a diya, silk…)`);
     if (dir && b.block?.scene && !b.block.scenePrompt && !fs.existsSync(path.resolve(dir, b.block.scene))) errors.push(`beat ${i + 1}: ${b.block.scene} is missing`);
     if (b.block?.type === "warranty" && (b.block.years || b.block.numbers)) errors.push(`beat ${i + 1}: the warranty years come from facts.json, never from drama.json`);
@@ -377,7 +378,7 @@ export const dramaTiming = (dir) => readJson(path.join(dir, "voice", "lines.json
 // ------------------------------------------------------------------ clips: Astra turns each picture into a moving shot
 /** The brief Astra (Codex, GPT-6.3-Astra, the owner's ChatGPT plan) gets for one shot. Owner, 17 Dec 2026: "factory
  *  should make them in astra" (the five references are moving film; our animated stills were "like 5/10"). */
-export function clipBrief({ picture, out, seconds, prompt = "", lines = [], grill = false, blender = "" }) {
+export function clipBrief({ picture, out, seconds, prompt = "", lines = [], grill = false, print = "", blender = "" }) {
   return [
     `Make one short film shot from this picture: a real-looking moving video clip, as if a camera filmed this moment.`,
     `The picture (start from it, keep it exactly: the same people, faces, clothes, home and light): ${picture}`,
@@ -385,6 +386,7 @@ export function clipBrief({ picture, out, seconds, prompt = "", lines = [], gril
     lines.length ? `What is said over this shot (for the feeling only; put NO words in the video): ${lines.join(" / ")}` : "",
     `Make it move like film, not a slideshow: things in the scene move as they would (a hand turns, hair and leaves stir in the breeze, light flickers through leaves, steam rises, kites and birds drift, water drops roll), and the camera moves too (a slow push-in, a small orbit with parallax, a rack focus). Just panning or zooming the still is not enough: something IN the scene must move.`,
     `Faces: keep every face exactly as in the picture and natural; never warp, morph or re-draw a face, eyes or hands (if moving a face would look wrong, keep the face still and move the camera, hair, light and background instead).`,
+    print ? `The dotted print on the cable reads exactly "${print}": it must stay sharp, readable and unchanged in every frame. Move the camera (a slow push along the cable, a rack focus) and the light (a warm glint sliding along the sheath, the bokeh drifting); never re-draw, warp, blur or animate the letters.` : "",
     grill ? `The grill is our product: thin light-grey stainless cables, evenly spaced, perfectly straight and sharp from end to end; never blurred, bent, doubled or smeared.` : "",
     `Use whatever works on this computer: your image tool (extra frames, layers, a second angle of the same scene), Python (D:/AI Video/tools/ai-venv/Scripts/python.exe has torch, OpenCV and transformers; BiRefNet ZhengPeng7/BiRefNet_lite is cached for cutting a person out), ${blender ? `Blender (${blender}, run with -b --factory-startup -P script.py), ` : ""}ffmpeg, Node.`,
     `Output: exactly ${seconds} seconds, 1080x1920, 30 fps, H.264 mp4, no sound, no text, letters, logo or watermark. Save it at: ${out}`,
@@ -410,23 +412,25 @@ export async function dramaClips(dir, { log = console.log, only = null, redo = f
   for (const b of P.beats) {
     const src = d.beats[b.i];
     if (only != null && b.i + 1 !== +only) continue;
-    if (src.block || !src.picture || (src.clip && !redo)) continue;
-    const pic = path.resolve(dir, src.picture), rel = `clips/b${String(b.i + 1).padStart(2, "0")}.mp4`, out = path.resolve(dir, rel);
+    const cable = src.block?.type === "cable-print" && src.block.picture;
+    if (cable ? src.block.clip && !redo : src.block || !src.picture || (src.clip && !redo)) continue;
+    const pic = path.resolve(dir, cable || src.picture), rel = `clips/b${String(b.i + 1).padStart(2, "0")}.mp4`, out = path.resolve(dir, rel);
     if (!fs.existsSync(pic)) { failed.push([b.i, "no picture"]); continue; }
     const seconds = Math.min(12, Math.ceil(b.dur + 1.2));
-    const brief = clipBrief({ picture: pic, out, seconds, prompt: src.prompt, lines: b.said.map((l) => plain(l.line ?? l.text ?? "")), grill: !!(src.grill || /cable|grill|wire|તાર/i.test(src.prompt ?? "")), blender });
+    const brief = clipBrief({ picture: pic, out, seconds, prompt: src.prompt, lines: b.said.map((l) => plain(l.line ?? l.text ?? "")), grill: !!(cable || src.grill || /cable|grill|wire|તાર/i.test(src.prompt ?? "")), print: cable ? CABLE_PRINT : "", blender });
     fs.writeFileSync(out.replace(/\.mp4$/, ".brief.md"), brief);
     log(`clips: beat ${b.i + 1} → ${pc.DRAWERS[agent]}${cfg.model ? ` (${cfg.model})` : ""}, ${seconds} s`);
     const t0 = Date.now();
     const r = await pc.askAgent(agent, brief, { cwd: dir, timeoutMs: cfg.timeoutMinutes * 60000, model: cfg.model, refs: [pic], settings });
     const why = clipProblem(out, seconds - 1);
     if (why) { failed.push([b.i, why, r.error ?? ""]); log(`clips: beat ${b.i + 1} failed: ${why}${r.error ? ` (${String(r.error).slice(0, 160)})` : ""}`); continue; }
+    if (cable) { const rp = await readPrint(out, { pc, settings, agent }); if (!rp.ok) { fs.renameSync(out, out.replace(/\.mp4$/, "-misprint.mp4")); failed.push([b.i, `the print moved or changed (reads "${rp.text}")`]); log(`clips: beat ${b.i + 1} refused: the print reads "${rp.text}"`); continue; } }
     fs.writeFileSync(out.replace(/\.mp4$/, ".how.txt"), `${r.text ?? ""}\n`);
-    done.push([b.i, rel]);
+    done.push([b.i, rel, cable]);
     log(`clips: beat ${b.i + 1} ready in ${Math.round((Date.now() - t0) / 60000)} min: ${String(r.text ?? "").split("\n")[0].slice(0, 160)}`);
   }
   // making clips takes long: write them into drama.json as it is NOW
-  if (done.length) { const now = readJson(path.join(dir, "drama.json")); for (const [i, rel] of done) if (now.beats?.[i]) now.beats[i].clip = rel; fs.writeFileSync(path.join(dir, "drama.json"), JSON.stringify(now, null, 2)); }
+  if (done.length) { const now = readJson(path.join(dir, "drama.json")); for (const [i, rel, cable] of done) { const nb = now.beats?.[i]; if (!nb) continue; if (cable && nb.block) nb.block.clip = rel; else nb.clip = rel; } fs.writeFileSync(path.join(dir, "drama.json"), JSON.stringify(now, null, 2)); }
   return { made: done.length, failed: failed.map(([i, why]) => `beat ${i + 1}: ${why}`) };
 }
 
@@ -445,6 +449,22 @@ export function clipProblem(file, minSeconds) {
 /** The house light for every drawing: the references' low-key film light (DRAMA_LOOK has their numbers). */
 export const DRAMA_LIGHT = "Photoreal cinematic film still, vertical 9:16, lit low-key like a feature film: golden hour, dusk or warm lamps indoors, never midday; deep soft shadows over about a third of the frame, a warm rim light on hair and shoulders, the sky exposed for its colour (never white), shallow depth of field, 35 mm, rich warm natural colour. This light wins over any other light named above. A modern premium Indian home; one calm subject; leave quiet space in the lower third for two lines of text; no text, letters or logos in the picture; people never look into the lens.";
 export const DRAMA_DRAW_MAX = { bright: 0.5, light: 0.08 };
+/** The cable shot: the references show the real printed cable as a cinematic macro (gold rim light, dark bokeh), not a
+ *  drawing. The AI draws it from the owner's cable photos, then reads the print back: a misprint is drawn once more,
+ *  then the reel keeps the code-drawn cable card. */
+export const CABLE_PRINT = "TopGrills 2.5 MM SS Wire 316";
+export const CABLE_SHOT = "An extreme close-up macro film shot of ONE real Top Grills cable: a light-grey stainless wire rope in a smooth clear sheath, running diagonally across the frame from lower left to upper right, sharp along its whole length, its twisted strands visible under the clear sheath. Behind it, a balcony at dusk far out of focus: warm golden bokeh lights and a deep blue-violet sky; a warm rim light runs along the top edge of the cable; deep soft shadows; 100 mm macro lens, vertical 9:16, photoreal film still.";
+const CABLE_SHOT_PRINT = `Printed on the sheath in small dark dot-matrix letters (like the attached photo of the real cable), repeated along the cable and sharp in the middle of the frame, exactly: "${CABLE_PRINT}". These letters are the only text in the picture: spell them exactly, letter for letter. No hands, no logos, no other words.`;
+const PRINT_ASK = "Look at the attached picture. Read the small dotted letters printed on the grey cable. Reply with only those letters, exactly as printed (one repeat is enough), on one line. If you cannot read any letters, reply NONE.";
+export const printOk = (text, want = CABLE_PRINT) => { const n = (x) => String(x ?? "").toUpperCase().replace(/[^A-Z0-9]/g, ""); return n(text).includes(n(want)); };
+/** The AI chosen in the dashboard reads the print on a picture (or the middle frame of a clip). */
+export async function readPrint(file, { pc, settings, agent }) {
+  let img = file;
+  if (/\.mp4$/i.test(file)) { img = file.replace(/\.mp4$/i, "-print.png"); const du = probeDur(file); spawnSync("ffmpeg", ["-v", "error", "-y", "-ss", String(r3(du / 2)), "-i", file, "-frames:v", "1", img]); }
+  const r = await pc.askAgent(agent, PRINT_ASK, { cwd: path.dirname(file), timeoutMs: 600000, refs: [img], settings });
+  const text = String(r.text ?? "").trim().split(/\r?\n/).filter(Boolean).pop() ?? "";
+  return { text, ok: printOk(text) };
+}
 const FLAT_LIGHT = /\b(noon|midday|mid-day|harsh (sun|light)|bright (day|sun|daylight)|daylight|overcast|flat light|white sky|high[- ]key)\b/i;
 export async function dramaDraw(dir, { log = console.log } = {}) {
   const d = readJson(path.join(dir, "drama.json"));
@@ -484,10 +504,27 @@ export async function dramaDraw(dir, { log = console.log } = {}) {
     await pc.drawPicture(`${k.scenePrompt}\n\nSeen from above or at a low angle, a calm empty space in the middle of the frame (a photograph will be laid there later); nothing else in that space.\n${look}`, out, [], { drawer, settings });
     drawn.push([i, rel, "scene"]); made++;
   }
+  // the cable shot: drawn from the owner's cable photos, its print read back (a misprint never reaches a reel)
+  for (const [i, b] of (d.beats ?? []).entries()) {
+    const k = b.block; if (k?.type !== "cable-print" || k.shot === false) continue;
+    const rel = k.picture ?? `pictures/b${String(i + 1).padStart(2, "0")}-cable.png`, out = path.resolve(dir, rel);
+    if (fs.existsSync(out)) continue;
+    const mat = path.join(ROOT, "factory", "house", "material"), refs = ["material-cable.jpg", "material.jpg"].map((x) => path.join(mat, x)).filter((x) => fs.existsSync(x));
+    const ask = `${k.prompt ?? CABLE_SHOT}\n\n${CABLE_SHOT_PRINT}`;
+    for (let t = 0; t < 2 && !fs.existsSync(out); t++) {
+      log(`draw: beat ${i + 1} the cable shot (${drawer})${t ? ", again" : ""}`);
+      await pc.drawPicture(t ? `${ask}\n\nYOUR LAST DRAWING MISSPELT THE PRINT. Spell it exactly: ${CABLE_PRINT}` : ask, out, refs, { drawer, settings });
+      if (!fs.existsSync(out)) break;
+      const rp = await readPrint(out, { pc, settings, agent: drawer });
+      log(`draw: beat ${i + 1} print reads "${rp.text}"${rp.ok ? "" : ` (not "${CABLE_PRINT}")`}`);
+      if (rp.ok) { drawn.push([i, rel, "cable"]); made++; } else fs.renameSync(out, out.replace(/\.png$/, `-misprint${t + 1}.png`));
+    }
+    if (!fs.existsSync(out)) log(`draw: beat ${i + 1}: no cable shot with the right print; the code-drawn cable card stays`);
+  }
   // drawing takes minutes: write the picture paths into drama.json as it is NOW (it may have been edited meanwhile)
   if (made) {
     const now = readJson(path.join(dir, "drama.json"));
-    for (const [i, rel, what] of drawn) { const b = now.beats?.[i]; if (!b) continue; if (what === "scene") { if (b.block) b.block.scene = rel; continue; } if (b.block && !b.block.picture) b.block.picture = rel; else if (!b.block && !b.picture) b.picture = rel; }
+    for (const [i, rel, what] of drawn) { const b = now.beats?.[i]; if (!b) continue; if (what === "scene") { if (b.block) b.block.scene = rel; continue; } if (what === "cable") { if (b.block) b.block.picture = rel; continue; } if (b.block && !b.block.picture) b.block.picture = rel; else if (!b.block && !b.picture) b.picture = rel; }
     fs.writeFileSync(path.join(dir, "drama.json"), JSON.stringify(now, null, 2));
   }
   return { drawn: made, drawer };
@@ -534,7 +571,7 @@ export async function dramaLayers(dir, { log = console.log } = {}) {
   const out = path.join(dir, "pictures", "layers"), mapFile = path.join(out, "layers.json"), map = readJson(mapFile, {});
   const want = [];
   for (const b of d.beats ?? []) {
-    if (b.clip || b.depth === false || b.block?.type === "polaroid") continue;
+    if (b.clip || b.depth === false || b.block?.type === "polaroid" || b.block?.type === "cable-print") continue;
     const rel = b.picture ?? b.block?.picture, f = rel ? path.resolve(dir, rel) : null;
     if (!f || !fs.existsSync(f) || want.some((w) => w[0] === rel)) continue;
     trimFlatBand(f, { log });
@@ -612,16 +649,22 @@ export function buildDrama(dir, { draft = false } = {}) {
   const blur = (sel, t, extra = "") => `tl.fromTo("${sel}",{opacity:0,y:16,filter:"blur(10px)"},{opacity:1,y:0,filter:"blur(0px)",duration:0.5,ease:"power2.out",immediateRender:false${extra}},${at(t)});`;
   const cableRow = (id, n = 26, top = 170, bottom = 150) => { let s = ""; for (let k = 0; k < n; k++) s += `<span style="left:${Math.round(30 + (k * (W - 60)) / (n - 1))}px;top:${top}px;bottom:${bottom}px"></span>`; return `<div class="cab" id="${id}"><i class="trk" style="top:${top - 16}px"></i>${s}<i class="trk" style="bottom:${bottom - 16}px"></i><div class="sheen"></div></div>`; };
 
+  const specOf = (k) => `<div class="spec t" id="b${k.__i}-spec"><b>${esc(k.big ?? `${facts.product?.cableDiameterMm ?? 2.5} mm`)}</b><small>${esc(k.small ?? "SS 316")}</small></div>`;
   P.beats.forEach((b) => {
+    if (b.block) b.block.__i = b.i;
     if (b.clip && b.behind && !b.title) b.title = typeof b.behind === "object" ? b.behind.text : b.behind;
     const id = `b${b.i}`, ov = over(b), s0 = at(b.start - ov), dur = r3(b.dur + ov), k = b.block ?? null, z = 10 + b.i * 2;
-    const pic = shot(b.picture ?? k?.picture), clip = shot(b.clip), mv = DRAMA_MOVES[clip ? "still" : b.move ?? "in"] ?? DRAMA_MOVES.in; /* a clip brings its own camera */
+    const pic = shot(b.picture ?? k?.picture), clip = shot(b.clip) ?? (k?.type === "cable-print" ? shot(k.clip) : null), mv = DRAMA_MOVES[clip ? "still" : b.move ?? "in"] ?? DRAMA_MOVES.in; /* a clip brings its own camera */
     let bg = "", layer = "";
     const moveJs = (sel, m = mv) => JS.push(`tl.fromTo("${sel}",{scale:${m[0]},xPercent:${m[2]},yPercent:${m[4]}},{scale:${m[1]},xPercent:${m[3]},yPercent:${m[5]},duration:${dur},ease:"none",immediateRender:false},${s0});`);
     if (clip) {
       wraps.push(`<div class="vw" id="${id}-vw" style="z-index:${z - 1}"><video id="${id}-v" class="clip" src="${clip}" muted playsinline data-start="${s0}" data-duration="${dur}" data-media-start="${r3(+b.in || 0)}" data-track-index="${3 + (b.i % 2)}"></video></div>`);
       JS.push(`tl.fromTo("#${id}-vw",{opacity:0},{opacity:1,duration:${ov ? Math.min(ov, 0.5) : 0.01},ease:"none",immediateRender:false},${s0});tl.set("#${id}-vw",{opacity:0},${r3(b.start + b.dur + (P.beats[b.i + 1] ? over(P.beats[b.i + 1]) : 0.6))});`);
       moveJs(`#${id}-vw`);
+      if (k?.type === "cable-print") { layer = specOf(k); JS.push(blur(`#${id}-spec`, s0 + 0.7)); }
+    } else if (k?.type === "cable-print" && pic) {
+      bg = `<div class="bg" id="${id}-cp" style="background:url('${pic}') center/cover"></div>`; layer = specOf(k);
+      JS.push(`tl.fromTo("#${id}-cp",{scale:1.04,xPercent:-2},{scale:1.22,xPercent:2,duration:${dur},ease:"none",immediateRender:false},${s0});`); JS.push(blur(`#${id}-spec`, s0 + 0.7));
     } else if (k?.type === "polaroid") {
       const scene = shot(k.scene);
       bg = scene ? `<div class="bg" id="${id}-sc" style="background:url('${scene}') center/cover"></div><div class="vig"></div>` : `<div class="bg beige"></div>`;
@@ -634,7 +677,7 @@ export function buildDrama(dir, { draft = false } = {}) {
       const print = k.print ?? "TopGrills 2.5 MM SS Wire 316";
       bg = `<div class="bg navy"></div><div class="bokeh"></div><div class="prism"></div>`;
       layer = `<div class="cpw" id="${id}-cpw"><div class="rope"><div class="strands" id="${id}-st"></div><div class="print" id="${id}-pr">${esc(`${print}       `.repeat(5))}</div><div class="gloss"></div></div></div>
-<div class="spec t" id="${id}-spec"><b>${esc(k.big ?? `${facts.product?.cableDiameterMm ?? 2.5} mm`)}</b><small>${esc(k.small ?? "SS 316")}</small></div>`;
+${specOf(k)}`;
       JS.push(`tl.fromTo("#${id}-cpw",{scale:1,rotation:-58},{scale:1.32,rotation:-54,duration:${dur},ease:"sine.inOut",immediateRender:false},${s0});`);
       JS.push(`tl.fromTo("#${id}-pr",{x:300},{x:-900,duration:${dur},ease:"none",immediateRender:false},${s0});tl.fromTo("#${id}-st",{x:0},{x:-260,duration:${dur},ease:"none",immediateRender:false},${s0});`);
       JS.push(blur(`#${id}-spec`, s0 + 0.7));

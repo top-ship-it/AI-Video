@@ -7,7 +7,7 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { validateDrama, dramaPlan, dramaLines, heardLines, buildDrama, actingReport, DRAMA_BLOCKS, flatBand, dramaMotion, clipProblem, clipBrief, lookStats, gradeFor, gradeMedia, dramaLook, DRAMA_LOOK, loudnessRange, pickMusic } from "../../scripts/drama.mjs";
+import { validateDrama, dramaPlan, dramaLines, heardLines, buildDrama, actingReport, DRAMA_BLOCKS, flatBand, dramaMotion, clipProblem, clipBrief, lookStats, gradeFor, gradeMedia, dramaLook, DRAMA_LOOK, loudnessRange, pickMusic, printOk, CABLE_PRINT } from "../../scripts/drama.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const EXAMPLE = JSON.parse(fs.readFileSync(path.join(ROOT, "factory", "drama", "example.drama.json"), "utf8"));
@@ -139,6 +139,15 @@ ok("allows 2–3 % molybdenum", !check(withLine("2–3 % મોલિબ્ડ�
     fs.writeFileSync(path.join(tmp, "drama.json"), JSON.stringify(d));
     const html2 = fs.readFileSync(path.join(buildDrama(tmp, { draft: true }).dir, "index.html"), "utf8");
     ok("a picture with the grill keeps its own sharp room (no fill to smear the cables)", !new RegExp(`id="${id}-bg" style="background-image:url\\('[^']*p-bg`).test(html2) && html2.includes(`id="${id}-fg"`), "");
+    // the cable shot: the AI close-up of the real cable under the spec, instead of the code-drawn rope
+    const ci = d.beats.findIndex((b) => b.block?.type === "cable-print");
+    if (ci >= 0) {
+      fs.copyFileSync(pic, path.join(tmp, "pictures", "cable.png"));
+      d.beats[ci] = { ...d.beats[ci], block: { ...d.beats[ci].block, picture: "pictures/cable.png" } };
+      fs.writeFileSync(path.join(tmp, "drama.json"), JSON.stringify(d));
+      const html3 = fs.readFileSync(path.join(buildDrama(tmp, { draft: true }).dir, "index.html"), "utf8");
+      ok("a cable shot replaces the drawn rope, the spec stays on top", html3.includes(`id="b${ci}-cp"`) && html3.includes(`id="b${ci}-spec"`) && !html3.includes(`id="b${ci}-cpw"`), "");
+    }
     ok("dust and rays float behind the person too", new RegExp(`class="rays" id="${id}-ry"[\\s\\S]*?class="dust"[\\s\\S]*?id="${id}-fg"`).test(html), "");
   } catch (e) {
     if (/gsap is missing/.test(e.message)) console.log("SKIP  living pictures build: engines/hyperframes is not installed here");
@@ -217,6 +226,11 @@ ok("allows 2–3 % molybdenum", !check(withLine("2–3 % મોલિબ્ડ�
   } catch (e) { ok("look and story checks run", false, e.stack); }
   finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
+
+// 13. the cable shot's print is read back: only the exact print passes
+ok("the exact print passes, even repeated or in other case", printOk("TOPGRILLS 2.5 MM SS WIRE 316 TopGrills") && printOk(CABLE_PRINT), "");
+ok("a misprint or no print is refused", !printOk("TopGrils 2.5 MM SS Wire 316") && !printOk("TopGrills 2.5 MM SS Wire 304") && !printOk("NONE"), "");
+ok("the clip brief keeps the letters still", /never re-draw, warp, blur or animate the letters/.test(clipBrief({ picture: "p.png", out: "c.mp4", seconds: 5, print: CABLE_PRINT })), "");
 
 // 12. the drama score: piano and strings (music pack 4) before any lo-fi or pop track
 {
