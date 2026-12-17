@@ -409,14 +409,14 @@ export function buildDrama(dir, { draft = false } = {}) {
       moveJs(`#${id}-vw`);
     } else if (k?.type === "polaroid") {
       bg = `<div class="bg beige"></div>`;
-      layer = `<div class="pol" id="${id}-pol"><div class="ph" style="background-image:url('${pic}')"></div><div class="pn" id="${id}-pn">${esc(k.note ?? "")}</div></div>`;
+      layer = `<div class="pol" id="${id}-pol"><div class="ph" style="background-image:url('${pic}')"></div><div class="pn t" id="${id}-pn">${esc(k.note ?? "")}</div></div>`;
       JS.push(`tl.fromTo("#${id}-pol",{left:0,top:0,width:${W},height:${H},padding:0,rotation:0,backgroundColor:"rgba(251,250,246,0)",boxShadow:"0 0 0 rgba(0,0,0,0)"},{left:150,top:300,width:780,height:980,padding:"34px 34px 190px 34px",rotation:-4,backgroundColor:"rgba(251,250,246,1)",boxShadow:"0 40px 90px rgba(0,0,0,.45)",duration:1.1,ease:"power3.inOut",immediateRender:false},${at(s0 + 0.5)});`);
       JS.push(blur(`#${id}-pn`, s0 + 1.5));
     } else if (k?.type === "cable-print") {
       const print = k.print ?? "TopGrills 2.5 MM SS Wire 316";
       bg = `<div class="bg navy"></div><div class="bokeh"></div><div class="prism"></div>`;
       layer = `<div class="cpw" id="${id}-cpw"><div class="rope"><div class="strands" id="${id}-st"></div><div class="print" id="${id}-pr">${esc(`${print}       `.repeat(5))}</div><div class="gloss"></div></div></div>
-<div class="spec" id="${id}-spec"><b>${esc(k.big ?? `${facts.product?.cableDiameterMm ?? 2.5} mm`)}</b><small>${esc(k.small ?? "SS 316")}</small></div>`;
+<div class="spec t" id="${id}-spec"><b>${esc(k.big ?? `${facts.product?.cableDiameterMm ?? 2.5} mm`)}</b><small>${esc(k.small ?? "SS 316")}</small></div>`;
       JS.push(`tl.fromTo("#${id}-cpw",{scale:1,rotation:-58},{scale:1.32,rotation:-54,duration:${dur},ease:"sine.inOut",immediateRender:false},${s0});`);
       JS.push(`tl.fromTo("#${id}-pr",{x:300},{x:-900,duration:${dur},ease:"none",immediateRender:false},${s0});tl.fromTo("#${id}-st",{x:0},{x:-260,duration:${dur},ease:"none",immediateRender:false},${s0});`);
       JS.push(blur(`#${id}-spec`, s0 + 0.7));
@@ -443,9 +443,9 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
       const ys = [wt.cableYears, wt.trackHardwareYears, wt.installationYears].filter((y) => y != null), labels = k.labels ?? L.wLabels;
       const phone = String(facts.company?.phone ?? "").replace(/^\+91\s*/, "");
       bg = `<div class="bg navy"></div><div class="bokeh"></div>`;
-      layer = `<div class="wbox"><div class="wt" id="${id}-wt">${esc(k.title ?? L.wTitle)}</div>${k.sub ? `<div class="ws" id="${id}-ws">${esc(k.sub)}</div>` : ""}
+      layer = `<div class="wbox"><div class="wt t" id="${id}-wt">${esc(k.title ?? L.wTitle)}</div>${k.sub ? `<div class="ws t" id="${id}-ws">${esc(k.sub)}</div>` : ""}
 <div class="rings">${ys.map((y, q) => `<div class="ring" id="${id}-g${q}"><svg viewBox="0 0 230 230"><circle cx="115" cy="115" r="104" class="rb"/><circle cx="115" cy="115" r="104" class="ra" id="${id}-a${q}"/></svg><em>${y}</em><u>${esc(k.unit ?? L.unit)}</u><s>${esc(labels[q] ?? "")}</s></div>`).join("")}</div>
-<div class="wp" id="${id}-wp">${esc(phone)}</div><div class="wf" id="${id}-wf">${esc(k.fine ?? L.fine)}</div></div>`;
+<div class="wp t" id="${id}-wp">${esc(phone)}</div><div class="wf t" id="${id}-wf">${esc(k.fine ?? L.fine)}</div></div>`;
       // the title waits for the transition to finish (it showed over the fading quote sheet in the test)
       JS.push(blur(`#${id}-wt`, b.start + 0.1)); if (k.sub) JS.push(blur(`#${id}-ws`, b.start + 0.35));
       ys.forEach((_, q) => { JS.push(`tl.fromTo("#${id}-g${q}",{opacity:0,scale:0.85},{opacity:1,scale:1,duration:0.5,ease:"back.out(1.6)",immediateRender:false},${at(s0 + 0.9 + q * 0.4)});`); JS.push(`tl.fromTo("#${id}-a${q}",{strokeDashoffset:654},{strokeDashoffset:0,duration:1.1,ease:"power2.inOut",immediateRender:false},${at(s0 + 0.9 + q * 0.4)});`); });
