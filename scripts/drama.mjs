@@ -29,7 +29,12 @@ const r3 = (x) => Math.round(x * 1000) / 1000;
 const factsOf = () => readJson(path.join(ROOT, "factory", "brand", "facts.json"), {});
 
 export const DRAMA_TRANSITIONS = { cut: 0, fade: 0.5, focus: 0.6, zoom: 0.5, cables: 0.7, flash: 0, white: 0.6 };
-export const DRAMA_MOVES = { in: [1, 1.12, 0, 0, 0, 0], out: [1.12, 1, 0, 0, 0, 0], left: [1.1, 1.1, 3, -3, 0, 0], right: [1.1, 1.1, -3, 3, 0, 0], up: [1.1, 1.1, 0, 0, 3, -3], down: [1.1, 1.1, 0, 0, -3, 3], still: [1.02, 1.02, 0, 0, 0, 0] };
+/** Camera moves: [scale from, to, xPercent from, to, yPercent from, to]. Bigger and steadier since 17 Dec 2026 (owner: the
+ *  first two dramas were "like 5/10", the references measured 3–4× more motion). */
+export const DRAMA_MOVES = { in: [1, 1.28, 0, 0, 0, 0], out: [1.28, 1, 0, 0, 0, 0], left: [1.18, 1.22, 5.5, -5.5, 0, 0], right: [1.18, 1.22, -5.5, 5.5, 0, 0], up: [1.18, 1.22, 0, 0, 5.5, -5.5], down: [1.18, 1.22, 0, 0, -5.5, 5.5], still: [1.05, 1.1, 0, 0, 0, 0] };
+/** The least motion among the five references (frame-to-frame change at 180×320, 15 fps: median, share of frames
+ *  over 2); a drama under it reads as a slideshow. */
+export const DRAMA_MOTION_MIN = { median: 1.4, strong: 0.35 };
 export const DRAMA_BLOCKS = ["cables", "cable-print", "gap", "quote", "warranty", "polaroid"];
 export const DRAMA_BGS = ["navy", "cream", "carbon", "desk", "beige"];
 /** Living pictures (owner, 17 Dec 2026: "factory should create motion graphics instead of just images"): light rays,
@@ -173,6 +178,9 @@ export function validateDrama(d, { facts = factsOf(), dir = null, timing = null 
     for (const x of [].concat(b.fx ?? [])) if (!DRAMA_FX.includes(x)) errors.push(`beat ${i + 1}: fx "${x}" is not one of ${DRAMA_FX.join(", ")}`);
     if ([].concat(b.fx ?? []).includes("steam") && !(Array.isArray(b.steam) && b.steam.length === 2 && b.steam.every((v) => v >= 0 && v <= 1))) errors.push(`beat ${i + 1}: fx steam needs "steam": [x, y] (0–1, where the cup is in the picture)`);
     if (b.light != null && !(Array.isArray(b.light) && b.light.length === 2 && b.light.every((v) => v >= -0.5 && v <= 1.5))) errors.push(`beat ${i + 1}: "light" is [x, y], where the light comes from (0–1, may sit just outside the picture)`);
+    if (b.title && [...String(b.title)].length > 16) warnings.push(`beat ${i + 1}: title "${b.title}" is long: the references use two short words`);
+    if (b.title && b.caption?.b) warnings.push(`beat ${i + 1}: the title takes the gold punch's place (caption.b is not shown)`);
+    if ((b.picture || b.prompt) && !b.block && !b.clip && !b.behind && !b.title) warnings.push(`beat ${i + 1}: give the shot a word, as the references do: "behind" (a person in it) or "title" (an object or a view)`);
     const bw = typeof b.behind === "object" ? b.behind?.text : b.behind;
     if (bw && String(bw).length > 10) warnings.push(`beat ${i + 1}: the word behind the person "${bw}" is long: one short word reads best`);
     if (bw && (b.clip || !(b.picture ?? b.block?.picture ?? b.prompt))) errors.push(`beat ${i + 1}: a word behind the person needs a picture with a person or object in it`);
@@ -477,6 +485,16 @@ export function buildDrama(dir, { draft = false } = {}) {
   const JS = [], sections = [], wraps = [];
   const LAY = readJson(path.join(dir, "pictures", "layers", "layers.json"), {});
   // a deterministic scatter (the same dust every render)
+  /* drifting soft gold lights on the navy cards (a still bokeh measured 0.3: the card read as a slide) */
+  const orbs = (id, s0, dur, seed) => {
+    const R = rnd(seed); let h = "";
+    for (let q = 0; q < 14; q++) {
+      const sz = Math.round(50 + R() * 170), x = Math.round(R() * W - sz / 2), y = Math.round(R() * H - sz / 2), a = r3(0.1 + R() * 0.22);
+      h += `<i id="${id}-o${q}" style="left:${x}px;top:${y}px;width:${sz}px;height:${sz}px;opacity:${a};filter:blur(${Math.round(3 + R() * 12)}px)"></i>`;
+      JS.push(`tl.fromTo("#${id}-o${q}",{x:0,y:0,scale:1},{x:${Math.round((R() - 0.5) * 440)},y:${Math.round((R() - 0.5) * 520)},scale:${r3(0.75 + R() * 0.6)},duration:${dur},ease:"none",immediateRender:false},${s0});`);
+    }
+    return `<div class="orbs">${h}</div>`;
+  };
   const rnd = (seed) => { let x = seed * 9301 + 49297; return () => ((x = (x * 9301 + 49297) % 233280) / 233280); };
   const at = (t) => r3(Math.max(0, t));
   const over = (b) => (b.i === 0 ? 0 : DRAMA_TRANSITIONS[b.tr] ?? 0);
@@ -487,7 +505,7 @@ export function buildDrama(dir, { draft = false } = {}) {
     const id = `b${b.i}`, ov = over(b), s0 = at(b.start - ov), dur = r3(b.dur + ov), k = b.block ?? null, z = 10 + b.i * 2;
     const pic = asset(b.picture ?? k?.picture), clip = asset(b.clip), mv = DRAMA_MOVES[b.move ?? (clip ? "still" : "in")] ?? DRAMA_MOVES.in;
     let bg = "", layer = "";
-    const moveJs = (sel) => JS.push(`tl.fromTo("${sel}",{scale:${mv[0]},xPercent:${mv[2]},yPercent:${mv[4]}},{scale:${mv[1]},xPercent:${mv[3]},yPercent:${mv[5]},duration:${dur},ease:"sine.inOut",immediateRender:false},${s0});`);
+    const moveJs = (sel, m = mv) => JS.push(`tl.fromTo("${sel}",{scale:${m[0]},xPercent:${m[2]},yPercent:${m[4]}},{scale:${m[1]},xPercent:${m[3]},yPercent:${m[5]},duration:${dur},ease:"none",immediateRender:false},${s0});`);
     if (clip) {
       wraps.push(`<div class="vw" id="${id}-vw" style="z-index:${z - 1}"><video id="${id}-v" class="clip" src="${clip}" muted playsinline data-start="${s0}" data-duration="${dur}" data-media-start="${r3(+b.in || 0)}" data-track-index="${3 + (b.i % 2)}"></video></div>`);
       JS.push(`tl.fromTo("#${id}-vw",{opacity:0},{opacity:1,duration:${ov ? Math.min(ov, 0.5) : 0.01},ease:"none",immediateRender:false},${s0});tl.set("#${id}-vw",{opacity:0},${r3(b.start + b.dur + (P.beats[b.i + 1] ? over(P.beats[b.i + 1]) : 0.6))});`);
@@ -497,6 +515,7 @@ export function buildDrama(dir, { draft = false } = {}) {
       layer = `<div class="pol" id="${id}-pol"><div class="ph" style="background-image:url('${pic}')"></div><div class="pn t" id="${id}-pn">${esc(k.note ?? "")}</div></div>`;
       JS.push(`tl.fromTo("#${id}-pol",{left:0,top:0,width:${W},height:${H},padding:0,rotation:0,backgroundColor:"rgba(251,250,246,0)",boxShadow:"0 0 0 rgba(0,0,0,0)"},{left:150,top:300,width:780,height:980,padding:"34px 34px 190px 34px",rotation:-4,backgroundColor:"rgba(251,250,246,1)",boxShadow:"0 40px 90px rgba(0,0,0,.45)",duration:1.1,ease:"power3.inOut",immediateRender:false},${at(s0 + 0.5)});`);
       JS.push(blur(`#${id}-pn`, s0 + 1.5));
+      if (dur > 2.2) JS.push(`tl.to("#${id}-pol",{rotation:-1,y:-40,scale:1.07,duration:${r3(dur - 1.6)},ease:"none"},${at(s0 + 1.6)});tl.fromTo("#${id}-pol .ph",{backgroundSize:"110%"},{backgroundSize:"128%",duration:${dur},ease:"none",immediateRender:false},${s0});`);
     } else if (k?.type === "cable-print") {
       const print = k.print ?? "TopGrills 2.5 MM SS Wire 316";
       bg = `<div class="bg navy"></div><div class="bokeh"></div><div class="prism"></div>`;
@@ -513,7 +532,7 @@ export function buildDrama(dir, { draft = false } = {}) {
       for (let q = 0; q < n; q++) cabs += `<span style="left:${x0 + q * step}px;top:250px;bottom:420px"></span>`;
       for (let q = 0; q < n - 1; q++) meas += `<i style="left:${x0 + q * step + 6}px;width:${step - 9}px"></i>`;
       layer = `<div class="wall" id="${id}-wall"><div class="cab"><i class="trk" style="top:234px"></i>${cabs}<i class="trk" style="bottom:404px"></i></div><div class="meas" id="${id}-m">${meas}<b id="${id}-scan"></b></div></div>`;
-      JS.push(`tl.fromTo("#${id}-wall",{scale:1.1},{scale:1,duration:${dur},ease:"sine.out",immediateRender:false},${s0});`);
+      JS.push(`tl.fromTo("#${id}-wall",{scale:1.22,rotationY:-8,transformPerspective:1400},{scale:1.12,rotationY:6,duration:${dur},ease:"none",immediateRender:false},${s0});`);
       JS.push(`tl.fromTo("#${id}-m i",{scaleX:0,opacity:0},{scaleX:1,opacity:1,duration:0.28,stagger:0.12,ease:"power2.out",immediateRender:false},${at(s0 + 0.6)});`);
       JS.push(`tl.fromTo("#${id}-scan",{x:${x0},opacity:0},{x:${x0 + (n - 1) * step},opacity:1,duration:1.6,ease:"sine.inOut",immediateRender:false},${at(s0 + 0.6)});tl.to("#${id}-scan",{opacity:0,duration:0.3},${at(s0 + 2.2)});`);
     } else if (k?.type === "quote") {
@@ -535,7 +554,7 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
       JS.push(blur(`#${id}-wt`, b.start + 0.1)); if (k.sub) JS.push(blur(`#${id}-ws`, b.start + 0.35));
       ys.forEach((_, q) => { JS.push(`tl.fromTo("#${id}-g${q}",{opacity:0,scale:0.85},{opacity:1,scale:1,duration:0.5,ease:"back.out(1.6)",immediateRender:false},${at(s0 + 0.9 + q * 0.4)});`); JS.push(`tl.fromTo("#${id}-a${q}",{strokeDashoffset:654},{strokeDashoffset:0,duration:1.1,ease:"power2.inOut",immediateRender:false},${at(s0 + 0.9 + q * 0.4)});`); });
       JS.push(blur(`#${id}-wp`, s0 + 2.2)); JS.push(blur(`#${id}-wf`, s0 + 2.5));
-      JS.push(`tl.fromTo("#${id}-wb",{scale:1},{scale:1.06,duration:${dur},ease:"sine.inOut",immediateRender:false},${s0});`);
+      JS.push(`tl.fromTo("#${id}-wb",{scale:1,rotationY:-9,transformPerspective:1600},{scale:1.08,rotationY:7,duration:${dur},ease:"none",immediateRender:false},${s0});`);
     } else {
       // depth: the subject drifts faster than its background (a camera moving through the room, not a flat slide)
       const ly = pic && b.depth !== false ? LAY[b.picture ?? k?.picture] : null, deep = ly && ly.share >= 0.04 && ly.share <= 0.8;
@@ -545,15 +564,17 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
       if (bw && deep) { // one big word behind the person (the trending words-behind edit), above them by the subject's box
         /* where the picture is free of the person (drama_layers.py word_spot), sized to that space; it may tuck a little behind them */
         const sp = ly.word ?? { y: Math.max(0.1, (ly.box?.[1] ?? 0.35) - 0.1), x0: 0.05, x1: 0.95 }, room = (sp.x1 - sp.x0 + 0.04) * W; /* the whole word must read: only its edge may tuck behind the person */
-        const letters = Math.max(2, String(bw).replace(/\p{M}/gu, "").length), em = 0.85; /* Gujarati vowel signs add no width */
-        const fsz = Math.max(110, Math.min(250, Math.round(Math.min(room, W - 120) / (letters * em)))), half = (fsz * letters * em) / 2;
-        const cx = Math.round(Math.min(W - 60 - half, Math.max(60 + half, ((sp.x0 + sp.x1) / 2) * W))), y = Math.round(Math.max(320, sp.y * H + 0.06 * H - fsz * 0.5));
-        behind = `<div class="behind" id="${id}-bh" style="top:${y}px;left:${cx - 700}px;width:1400px;font-size:${fsz}px">${esc(bw)}</div>`;
-        JS.push(`tl.fromTo("#${id}-bh",{opacity:0,scale:1.25},{opacity:1,scale:1,duration:0.8,ease:"power3.out",immediateRender:false},${at(b.start + 0.15)});tl.fromTo("#${id}-bh",{y:0},{y:-40,duration:${dur},ease:"none",immediateRender:false},${s0});`);
+        const letters = Math.max(2, String(bw).replace(/\p{Mn}/gu, "").length), em = 0.85; /* marks above or below add no width; "ો" (a spacing sign) does */
+        const fsz = Math.max(120, Math.min(300, Math.round(Math.min(room, W - 120) / (letters * em)))), half = (fsz * letters * em) / 2;
+        const want = sp.x1 >= 0.98 && sp.x0 > 0.02 ? W : sp.x0 <= 0.02 && sp.x1 < 0.98 ? 0 : ((sp.x0 + sp.x1) / 2) * W; /* free space at a frame edge: the word leans to that edge, away from the person */
+        const cx = Math.round(Math.min(W - 60 - half, Math.max(60 + half, want))), y = Math.round(Math.max(320, sp.y * H + 0.06 * H - fsz * 0.5));
+        behind = `<div class="bhw" id="${id}-bhw"><div class="behind" id="${id}-bh" style="top:${y}px;left:${cx - 700}px;width:1400px;font-size:${fsz}px">${esc(bw)}</div></div>`;
+        JS.push(`tl.fromTo("#${id}-bh",{opacity:0,rotationX:-80,transformPerspective:900,transformOrigin:"50% 100%"},{opacity:1,rotationX:0,duration:0.9,ease:"back.out(1.6)",immediateRender:false},${at(b.start + 0.15)});tl.fromTo("#${id}-bh",{y:0,scale:1},{y:-60,scale:1.08,duration:${dur},ease:"none",immediateRender:false},${s0});`);
       }
       bg = `<div class="pz" id="${id}-pz"><div class="bg${b.bg ? ` ${b.bg}` : ""}" id="${id}-bg" style="${bgPic ? `background-image:url('${bgPic}')` : ""}"></div>${behind}${fgPic ? `<div class="bg" id="${id}-fg" style="background-image:url('${fgPic}')"></div>` : ""}</div>`;
-      if (pic || b.bg) moveJs(`#${id}-bg`);
-      if (fgPic) { const g = (a, c) => r3(1 + (a - 1) * c); JS.push(`tl.fromTo("#${id}-fg",{scale:${g(mv[0], 1.7)},xPercent:${r3(mv[2] * 1.7)},yPercent:${r3(mv[4] * 1.7)}},{scale:${g(mv[1], 1.7)},xPercent:${r3(mv[3] * 1.7)},yPercent:${r3(mv[5] * 1.7)},duration:${dur},ease:"sine.inOut",immediateRender:false},${s0});`); }
+      const g = (a, c) => r3(1 + (a - 1) * c);
+      if (pic || b.bg) moveJs(`#${id}-bg`, fgPic ? [mv[0], mv[1], r3(mv[2] * -0.3), r3(mv[3] * -0.3), r3(mv[4] * -0.3), r3(mv[5] * -0.3)] : mv);
+      if (fgPic) moveJs(`#${id}-fg`, [g(mv[0], 1.5), g(mv[1], 1.5), r3(mv[2] * 1.6), r3(mv[3] * 1.6), r3(mv[4] * 1.6), r3(mv[5] * 1.6)]);
       // living light: drifting rays, dust in the sun, steam from a cup ("fx"; dust and rays come by themselves on sunlit pictures)
       const fx = new Set(b.fx ?? (pic ? [...(/sun|golden|morning|window light|sunlit/i.test(b.prompt ?? "") ? ["dust"] : []), ...(/ray|streaming|sunbeam/i.test(b.prompt ?? "") ? ["rays"] : [])] : []));
       let air = ""; /* light and dust float behind the person when the picture has depth layers: never a speck on a face */
@@ -571,7 +592,13 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
       }
       // an editor's jump-zoom on the answer line: a visible change inside a long shot (the references cut every 2.5–4 s;
       // the first real drama scored "only 0.9 visual changes per 10 s" with one picture per beat). "punch": false turns it off
-      if (pic && b.said.length > 1 && b.punch !== false) JS.push(`tl.set("#${id}-pz",{scale:${+b.punch || 1.16},transformOrigin:"50% 38%"},${at(b.said[1].start - 0.05)});`);
+      if (pic && b.punch !== false) {
+        const bx = ly?.box, fo = bx ? `${Math.round(Math.min(85, Math.max(15, ((bx[0] + bx[2]) / 2) * 100)))}% ${Math.round(Math.min(70, Math.max(20, (bx[1] + (bx[3] - bx[1]) * 0.22) * 100)))}%` : "50% 38%";
+        const cuts = b.said.slice(1).map((l) => l.start - 0.05);
+        if (!cuts.length && b.dur >= 4.5) cuts.push(b.start + b.dur * 0.5);
+        let last = b.start, k2 = 0;
+        for (const t of cuts) { if (t - last < 1.5 || b.start + b.dur - t < 1.2) continue; const sc = k2 % 2 ? 1 : +b.punch || 1.32; JS.push(`tl.set("#${id}-pz",{scale:${sc},transformOrigin:"${fo}"},${at(t)});`); if (behind) JS.push(`tl.set("#${id}-bhw",{scale:${r3(1 / sc)},transformOrigin:"${fo}"},${at(t)});`); /* the word stays where it reads */ last = t; k2++; }
+      }
     }
     if (k?.type === "cables") { // the grill drawn over the view: cables fall in one by one, then a light sheen runs across
       layer += cableRow(`${id}-cab`, k.count ?? 26);
@@ -589,12 +616,20 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
     if (b.caption) {
       const pos = b.caption.at ?? (["gap"].includes(k?.type) ? "top" : "low"), s = b.said;
       const ta = s.length ? s[0].start : b.start + 0.3, tb = b.caption.bAt != null ? b.start + +b.caption.bAt : s.length > 1 ? s.at(-1).start : s.length ? s[0].start + (s[0].end - s[0].start) * 0.5 : b.start + 0.9;
-      cap = `<div class="cap ${pos}${k?.type === "cable-print" && pos === "low" ? " side" : ""}">${b.caption.a ? `<div class="ca t" id="${id}-ca">${esc(b.caption.a)}</div>` : ""}${b.caption.b ? `<div class="cb t" id="${id}-cb">${esc(b.caption.b)}</div>` : ""}</div>`;
+      cap = `<div class="cap ${pos}${k?.type === "cable-print" && pos === "low" ? " side" : ""}">${b.caption.a ? `<div class="ca t" id="${id}-ca">${esc(b.caption.a)}</div>` : ""}${b.caption.b && !b.title ? `<div class="cb t" id="${id}-cb">${esc(b.caption.b)}</div>` : ""}</div>`;
       if (b.caption.a) JS.push(blur(`#${id}-ca`, Math.max(b.start + 0.05, ta - 0.1)));
-      if (b.caption.b) JS.push(blur(`#${id}-cb`, Math.max(b.start + 0.2, tb - 0.1)));
+      if (b.caption.b && !b.title) JS.push(blur(`#${id}-cb`, Math.max(b.start + 0.2, tb - 0.1)));
     }
-    const shade = b.caption && (pic || clip) && k?.type !== "polaroid" ? `<div class="shade ${b.caption.at === "top" ? "top" : "low"}"></div>` : "";
+    if (b.title) { // the references' shot title ("પહેલી ભેટ", "પીળી પતંગ"): it takes the gold punch's place
+      const tpos = b.caption?.at === "top" ? "top" : "low";
+      cap = cap ? cap.replace(/<\/div>$/, "") : `<div class="cap ${tpos}">`;
+      cap += `<div class="ttl t" id="${id}-tt"><b id="${id}-tb">${esc(b.title)}</b><i class="rule" id="${id}-tr"><s></s></i><span>TOP GRILLS</span></div></div>`;
+      const t0 = b.start + 0.35;
+      JS.push(`tl.fromTo("#${id}-tt",{opacity:0,filter:"blur(12px)",y:24},{opacity:1,filter:"blur(0px)",y:0,duration:0.7,ease:"power2.out",immediateRender:false},${at(t0)});tl.fromTo("#${id}-tb",{letterSpacing:"22px"},{letterSpacing:"1px",duration:1.6,ease:"power3.out",immediateRender:false},${at(t0)});tl.fromTo("#${id}-tr",{scaleX:0},{scaleX:1,duration:0.9,ease:"power2.inOut",immediateRender:false},${at(t0 + 0.3)});tl.fromTo("#${id}-tb",{scale:1},{scale:1.05,duration:${r3(Math.max(1, b.dur - 0.4))},ease:"none",immediateRender:false},${at(t0)});`);
+    }
+    const shade = (b.caption || b.title) && (pic || clip) && k?.type !== "polaroid" ? `<div class="shade ${b.caption?.at === "top" ? "top" : "low"}"></div>` : "";
     const tag = b.tag ? `<div class="tag">${esc(b.tag)}</div>` : "";
+    if (bg.includes('<div class="bokeh"></div>')) bg = bg.replace('<div class="bokeh"></div>', orbs(id, s0, dur, b.i + 31));
     sections.push(`<section id="${id}" class="clip beat" data-start="${s0}" data-duration="${dur}" data-track-index="${b.i % 2}" style="z-index:${z}">${bg}${layer}${shade}${cap}${tag}</section>`);
     if (b.i && b.tr === "flash") JS.push(`tl.fromTo("#fx-flash",{opacity:0},{opacity:0.9,duration:0.08,ease:"none",immediateRender:false},${at(b.start - 0.08)});tl.to("#fx-flash",{opacity:0,duration:0.35,ease:"power2.out"},${at(b.start)});`);
     if (b.i && b.tr === "white") JS.push(`tl.fromTo("#fx-flash",{opacity:0},{opacity:1,duration:0.3,ease:"power1.in",immediateRender:false},${at(b.start - 0.3)});tl.to("#fx-flash",{opacity:0,duration:0.4,ease:"power1.out"},${at(b.start)});`);
@@ -607,7 +642,7 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
   if (P.end) {
     const e = P.end, ov = DRAMA_TRANSITIONS[e.tr] ?? 0.6, s0 = at(e.start - ov), dur = r3(e.dur + ov), light = e.bg === "cream";
     const phone = String(facts.company?.phone ?? "").replace(/^\+91\s*/, ""), site = facts.company?.website ?? "", ig = facts.company?.instagram ?? "";
-    endHtml = `<section id="end" class="clip beat endc${light ? " light" : ""}" data-start="${s0}" data-duration="${dur}" data-track-index="2" style="z-index:${20 + P.beats.length * 2}"><div class="bg ${light ? "cream rays" : "navy"}"></div>${light ? "" : '<div class="bokeh"></div>'}
+    endHtml = `<section id="end" class="clip beat endc${light ? " light" : ""}" data-start="${s0}" data-duration="${dur}" data-track-index="2" style="z-index:${20 + P.beats.length * 2}"><div class="bg ${light ? "cream rays" : "navy"}"></div>${light ? "" : orbs("end", s0, dur, 97)}
 <div class="ecol" id="end-col">${logo ? `<div class="elogo"><img id="end-logo" src="${logo}"><div class="shine" id="end-shine"></div></div>` : ""}<div class="t etag" id="end-tag">${esc(e.tagline ?? facts.company?.brandLine ?? "")}</div><div class="erule" id="end-rule"></div>
 <div class="t eask" id="end-ask">${esc(e.ask ?? "")}</div><div class="t ephone" id="end-phone">${esc(phone)}</div><div class="t esite" id="end-site">${esc(site)}</div><div class="t eig" id="end-ig">${esc(ig)}</div></div></section>`;
     JS.push(`tl.fromTo("#end",{opacity:0},{opacity:1,duration:${Math.min(ov, 0.6) || 0.3},ease:"none",immediateRender:false},${s0});`);
@@ -626,16 +661,18 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
 *{margin:0;padding:0;box-sizing:border-box}html,body{width:${W}px;height:${H}px;background:#000;overflow:hidden}
 #root{position:relative;width:${W}px;height:${H}px;overflow:hidden;background:#0d141d;font-family:'D Sans','D Guj','Nirmala UI',sans-serif;-webkit-font-smoothing:antialiased}
 .beat{position:absolute;inset:0;overflow:hidden}.vw{position:absolute;inset:0;overflow:hidden;opacity:0}.vw video{width:100%;height:100%;object-fit:cover}
-.pz{position:absolute;inset:0;overflow:hidden}.behind{position:absolute;text-align:center;white-space:nowrap;line-height:1;font-family:'D Guj','D Sans';font-weight:800;color:#F6F2EA;letter-spacing:-2px;text-shadow:0 5px 0 rgba(0,0,0,.16),0 22px 50px rgba(0,0,0,.35)}.rays{position:absolute;inset:-30%;mix-blend-mode:screen;filter:blur(7px);pointer-events:none;-webkit-mask-image:linear-gradient(to bottom,#000 18%,rgba(0,0,0,.55) 50%,transparent 75%);mask-image:linear-gradient(to bottom,#000 18%,rgba(0,0,0,.55) 50%,transparent 75%)}.dust{position:absolute;inset:0;pointer-events:none}.dust i{position:absolute;border-radius:50%;background:radial-gradient(circle,rgba(255,246,225,1) 0%,rgba(255,236,200,.85) 45%,rgba(255,230,180,0) 100%);box-shadow:0 0 10px 2px rgba(255,232,185,.55)}.steam{position:absolute;width:0;height:0;pointer-events:none}.steam i{position:absolute;left:-45px;top:-60px;width:90px;height:120px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,255,255,.75),rgba(255,255,255,0));filter:blur(10px)}.bg{position:absolute;inset:-4%;background-size:cover;background-position:center}
+.pz{position:absolute;inset:0;overflow:hidden}.bhw{position:absolute;inset:0}.behind{position:absolute;text-align:center;white-space:nowrap;line-height:1;font-family:'D Guj','D Sans';font-weight:800;color:#FBF7EF;letter-spacing:-2px;text-shadow:1px 1px 0 #E4DACA,2px 2px 0 #D8CCB8,3px 3px 0 #CBBDA6,4px 4px 0 #BEAF95,5px 5px 0 #B1A185,6px 7px 0 #A39377,0 24px 50px rgba(0,0,0,.38)}.rays{position:absolute;inset:-30%;mix-blend-mode:screen;filter:blur(7px);pointer-events:none;-webkit-mask-image:linear-gradient(to bottom,#000 18%,rgba(0,0,0,.55) 50%,transparent 75%);mask-image:linear-gradient(to bottom,#000 18%,rgba(0,0,0,.55) 50%,transparent 75%)}.dust{position:absolute;inset:0;pointer-events:none}.dust i{position:absolute;border-radius:50%;background:radial-gradient(circle,rgba(255,246,225,1) 0%,rgba(255,236,200,.85) 45%,rgba(255,230,180,0) 100%);box-shadow:0 0 10px 2px rgba(255,232,185,.55)}.steam{position:absolute;width:0;height:0;pointer-events:none}.steam i{position:absolute;left:-45px;top:-60px;width:90px;height:120px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,255,255,.75),rgba(255,255,255,0));filter:blur(10px)}.bg{position:absolute;inset:-4%;background-size:cover;background-position:center}
 .bg.navy{background:radial-gradient(120% 70% at 50% 10%,#1b3149 0%,#0f1c2b 55%,#09111a 100%)}.bg.carbon{background:linear-gradient(180deg,#1d1e21,#111214)}
 .bg.cream{background:linear-gradient(160deg,#faf6ee 0%,#efe6d6 100%)}.bg.rays::after{content:"";position:absolute;inset:0;background:repeating-conic-gradient(from 0deg at 50% 32%,rgba(255,255,255,.0) 0deg 6deg,rgba(255,255,255,.38) 6deg 9deg)}
 .bg.desk{background:linear-gradient(150deg,#4a2e18 0%,#2a1a0e 60%,#1a0f08 100%)}.bg.beige{background:radial-gradient(90% 60% at 40% 40%,#e5d2b0 0%,#cdb088 70%,#b8976c 100%)}
 .bg.desk::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(92deg,rgba(0,0,0,0) 0 22px,rgba(0,0,0,.08) 22px 24px,rgba(255,255,255,.02) 24px 61px);opacity:.8}
 .light{position:absolute;inset:0;background:linear-gradient(118deg,rgba(255,196,120,0) 18%,rgba(255,196,120,.16) 26%,rgba(255,196,120,0) 34%,rgba(255,196,120,0) 48%,rgba(255,196,120,.13) 56%,rgba(255,196,120,0) 64%);filter:blur(14px);mix-blend-mode:screen}
+.orbs{position:absolute;inset:0;overflow:hidden}.orbs i{position:absolute;border-radius:50%;background:radial-gradient(circle,rgba(240,205,120,1) 0%,rgba(233,196,106,.55) 40%,rgba(233,196,106,0) 70%)}
 .bokeh{position:absolute;inset:0;background:radial-gradient(circle at 18% 22%,rgba(233,196,106,.22) 0 22px,transparent 24px),radial-gradient(circle at 78% 30%,rgba(233,196,106,.16) 0 30px,transparent 32px),radial-gradient(circle at 62% 72%,rgba(233,196,106,.14) 0 18px,transparent 20px),radial-gradient(circle at 28% 80%,rgba(233,196,106,.12) 0 26px,transparent 28px),radial-gradient(circle at 88% 86%,rgba(233,196,106,.18) 0 14px,transparent 16px);filter:blur(3px)}
 .prism{position:absolute;left:-20%;top:-10%;width:140%;height:40%;transform:rotate(-28deg);background:linear-gradient(180deg,rgba(255,80,80,0),rgba(255,80,80,.12),rgba(255,210,80,.12),rgba(80,220,120,.12),rgba(80,140,255,.12),rgba(160,90,255,.1),rgba(160,90,255,0));filter:blur(18px)}
 .shade{position:absolute;inset:0}.shade.low{background:linear-gradient(180deg,rgba(0,0,0,0) 48%,rgba(6,9,12,.55) 66%,rgba(6,9,12,.85) 100%)}.shade.top{background:linear-gradient(180deg,rgba(6,9,12,.7) 0%,rgba(6,9,12,0) 38%)}
 .cap{position:absolute;left:70px;right:70px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px}.cap.low{top:1330px}.cap.mid{top:900px}.cap.top{top:300px}.cap.side{left:430px;right:40px;top:1400px}
+.ttl{display:flex;flex-direction:column;align-items:center;gap:12px}.ttl b{font-weight:700;font-size:96px;color:#FBF7EF;line-height:1.1;text-shadow:0 3px 24px rgba(0,0,0,.55);white-space:nowrap}.ttl .rule{display:block;position:relative;width:300px;height:2px;background:linear-gradient(90deg,transparent,${gold},transparent)}.ttl .rule s{position:absolute;left:144px;top:-5px;width:12px;height:12px;border-radius:50%;background:${gold}}.ttl span{font-family:'D Sans';font-size:22px;letter-spacing:9px;color:rgba(251,247,239,.85)}
 .t{opacity:0}.ca{font-weight:500;font-size:46px;color:#F6F2EA;text-shadow:0 2px 18px rgba(0,0,0,.55);line-height:1.25}.cb{font-weight:700;font-size:60px;color:${gold};text-shadow:0 2px 20px rgba(0,0,0,.6);line-height:1.2}
 .tag{position:absolute;left:70px;top:1560px;font-weight:600;font-size:16px;letter-spacing:.32em;color:rgba(246,242,234,.7)}
 .cab{position:absolute;inset:0;pointer-events:none}.cab span{position:absolute;width:3px;background:linear-gradient(90deg,rgba(140,148,156,.85),rgba(246,248,250,.95) 50%,rgba(140,148,156,.85));box-shadow:0 0 5px rgba(0,0,0,.3);transform-origin:50% 0}
@@ -779,6 +816,16 @@ function loudnorm2(inp, out, I = -14, TP = -1.5, LRA = 11) {
   if (r.status !== 0) throw new Error(`loudness pass failed: ${(r.stderr ?? "").trim().split("\n").pop()}`);
 }
 
+/** How much the picture moves, measured the way the five references were (frame-to-frame change, 180×320, 15 fps;
+ *  cuts are left out). */
+export function dramaMotion(file) {
+  const r = spawnSync("ffmpeg", ["-v", "error", "-i", file, "-vf", "fps=15,scale=180:320,format=gray,tblend=all_mode=difference,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-", "-f", "null", "-"], { encoding: "utf8", maxBuffer: 1 << 26 });
+  const v = [...String(r.stdout ?? "").matchAll(/YAVG=([\d.]+)/g)].map((m) => +m[1]).filter((x) => x < 25).sort((a, b) => a - b);
+  if (!v.length) return null;
+  const median = r3(v[v.length >> 1]), strong = r3(v.filter((x) => x > 2).length / v.length);
+  return { median, strong, ok: median >= DRAMA_MOTION_MIN.median && strong >= DRAMA_MOTION_MIN.strong, min: DRAMA_MOTION_MIN };
+}
+
 export async function renderDrama(dir, { draft = false, log = console.log } = {}) {
   const t0 = Date.now();
   await dramaLayers(dir, { log });
@@ -795,6 +842,7 @@ export async function renderDrama(dir, { draft = false, log = console.log } = {}
   fs.rmSync(silent, { force: true });
   const info = { out: path.relative(ROOT, out), path: out, seconds: plan.total, beats: plan.beats.length, music: music ? path.relative(ROOT, music).replace(/\\/g, "/") : null, minutes: +((Date.now() - t0) / 60000).toFixed(1) };
   log(`drama: ${info.out} · ${info.seconds} s · ${info.beats} beats · ${info.minutes} min`);
+  if (!draft) { const mo = dramaMotion(path.join(dir, "drama.mp4")); if (mo) { info.motion = mo; fs.writeFileSync(path.join(dir, "motion.json"), JSON.stringify(mo, null, 2)); log(`drama: motion median ${mo.median}, strong ${Math.round(mo.strong * 100)} % (the references: at least ${DRAMA_MOTION_MIN.median} and ${DRAMA_MOTION_MIN.strong * 100} %)${mo.ok ? "" : ": TOO STILL, more motion before the owner sees it"}`); } }
   return info;
 }
 

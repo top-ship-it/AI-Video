@@ -3055,6 +3055,8 @@ async function cmdDrama() {
       const pm = path.join(d, "post.md"), cast = Object.values(drama.cast ?? {}).map((c) => c.name).filter(Boolean);
       if (fs.existsSync(pm)) fs.writeFileSync(pm, fs.readFileSync(pm, "utf8").replace(/## Credits\n[\s\S]*$/, (m) => `${m.split("\n").slice(0, 2).join("\n")}\nVoices: ElevenLabs eleven_v3, acted (${cast.join(", ")})\nPictures: drawn by AI or the owner's photos; motion graphics: HyperFrames (factory code); sound effects: Mixkit (free licence)\n`));
       await STAGE_FN.done(rid);
+      // too still for the owner (the first two dramas measured 0.8–1.3 against the references' 1.5–5.7): not ready
+      if (out.motion && !out.motion.ok) { const why = `too still: motion median ${out.motion.median}, strong ${Math.round(out.motion.strong * 100)} % (the references: at least ${out.motion.min.median} and ${out.motion.min.strong * 100} %): more camera moves, cuts, words and light (DRAMA.md, Living pictures)`; setMeta(rid, { status: "invalid", stage: "drama", problems: [why] }, why); }
       const m = readJson(path.join(d, "meta.json"), {});
       out = { ...out, status: m.status, files: m.files };
     }

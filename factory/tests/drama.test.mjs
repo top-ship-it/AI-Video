@@ -7,7 +7,7 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { validateDrama, dramaPlan, dramaLines, heardLines, buildDrama, actingReport, DRAMA_BLOCKS, flatBand } from "../../scripts/drama.mjs";
+import { validateDrama, dramaPlan, dramaLines, heardLines, buildDrama, actingReport, DRAMA_BLOCKS, flatBand, dramaMotion } from "../../scripts/drama.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const EXAMPLE = JSON.parse(fs.readFileSync(path.join(ROOT, "factory", "drama", "example.drama.json"), "utf8"));
@@ -139,6 +139,22 @@ ok("allows 2–3 % molybdenum", !check(withLine("2–3 % મોલિબ્ડ�
     if (/gsap is missing/.test(e.message)) console.log("SKIP  living pictures build: engines/hyperframes is not installed here");
     else ok("living pictures run", false, e.stack);
   }
+  finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+
+// 9. motion is measured like the references: a still picture fails, a moving one passes
+{
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "drama-motion-"));
+  try {
+    const still = path.join(tmp, "still.mp4"), moving = path.join(tmp, "moving.mp4");
+    const img = path.join(tmp, "one.png");
+    spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=360x640", "-frames:v", "1", img]);
+    spawnSync("ffmpeg", ["-v", "error", "-y", "-loop", "1", "-framerate", "15", "-t", "3", "-i", img, "-pix_fmt", "yuv420p", still]);
+    spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=360x640:r=15:d=3", "-vf", "scroll=h=0.01", moving]);
+    const a = dramaMotion(still), b = dramaMotion(moving);
+    ok("a still picture is too still", a && !a.ok, JSON.stringify(a));
+    ok("a moving picture passes", b && b.ok, JSON.stringify(b));
+  } catch (e) { ok("dramaMotion runs", false, e.stack); }
   finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
