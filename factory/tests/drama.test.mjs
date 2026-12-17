@@ -7,7 +7,7 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { validateDrama, dramaPlan, dramaLines, heardLines, buildDrama, actingReport, DRAMA_BLOCKS, flatBand, dramaMotion, clipProblem, clipBrief, lookStats, gradeFor, gradeMedia, dramaLook, DRAMA_LOOK, loudnessRange, pickMusic, printOk, CABLE_PRINT } from "../../scripts/drama.mjs";
+import { validateDrama, dramaPlan, dramaLines, heardLines, buildDrama, actingReport, DRAMA_BLOCKS, flatBand, dramaMotion, clipProblem, clipBrief, lookStats, gradeFor, gradeMedia, dramaLook, DRAMA_LOOK, loudnessRange, pickMusic, printOk, CABLE_PRINT, cableAxis } from "../../scripts/drama.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const EXAMPLE = JSON.parse(fs.readFileSync(path.join(ROOT, "factory", "drama", "example.drama.json"), "utf8"));
@@ -147,6 +147,11 @@ ok("allows 2–3 % molybdenum", !check(withLine("2–3 % મોલિબ્ડ�
       fs.writeFileSync(path.join(tmp, "drama.json"), JSON.stringify(d));
       const html3 = fs.readFileSync(path.join(buildDrama(tmp, { draft: true }).dir, "index.html"), "utf8");
       ok("a cable shot replaces the drawn rope, the spec stays on top", html3.includes(`id="b${ci}-cp"`) && html3.includes(`id="b${ci}-spec"`) && !html3.includes(`id="b${ci}-cpw"`), "");
+      // a plain cable (the AI misspelt the print): the code lays the exact print along it, inside the pushed picture
+      d.beats[ci].block.printAxis = { angle: 56, cx: 0.5, cy: 0.5, width: 0.12, contrast: 0.26 };
+      fs.writeFileSync(path.join(tmp, "drama.json"), JSON.stringify(d));
+      const html4 = fs.readFileSync(path.join(buildDrama(tmp, { draft: true }).dir, "index.html"), "utf8");
+      ok("the code prints the exact words along a plain cable, turned to its angle", new RegExp(`id="b${ci}-cp"[^>]*><div class="cpo"[^>]*rotate\\(-56deg\\)[^>]*>TopGrills 2\\.5 MM SS Wire 316`).test(html4), "");
     }
     ok("dust and rays float behind the person too", new RegExp(`class="rays" id="${id}-ry"[\\s\\S]*?class="dust"[\\s\\S]*?id="${id}-fg"`).test(html), "");
   } catch (e) {
@@ -230,6 +235,17 @@ ok("allows 2–3 % molybdenum", !check(withLine("2–3 % મોલિબ્ડ�
 // 13. the cable shot's print is read back: only the exact print passes
 ok("the exact print passes, even repeated or in other case", printOk("TOPGRILLS 2.5 MM SS WIRE 316 TopGrills") && printOk(CABLE_PRINT), "");
 ok("a misprint or no print is refused", !printOk("TopGrils 2.5 MM SS Wire 316") && !printOk("TopGrills 2.5 MM SS Wire 304") && !printOk("NONE"), "");
+{
+  // a synthetic macro: dark dusk, round bokeh lights, one bright cable rising at 60° a little right of centre
+  const f = path.join(os.tmpdir(), `cable-axis-${process.pid}.png`);
+  const g = `color=c=0x1a1c2c:s=540x960,format=rgb24,geq=r='if(lt(hypot(X-120,Y-700),40)+lt(hypot(X-420,Y-260),36),230,if(lt(abs((X-300)*sin(PI/3)+(Y-480)*cos(PI/3)),30),205,26))':g='if(lt(hypot(X-120,Y-700),40)+lt(hypot(X-420,Y-260),36),190,if(lt(abs((X-300)*sin(PI/3)+(Y-480)*cos(PI/3)),30),205,28))':b='if(lt(hypot(X-120,Y-700),40)+lt(hypot(X-420,Y-260),36),90,if(lt(abs((X-300)*sin(PI/3)+(Y-480)*cos(PI/3)),30),210,44))'`;
+  spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", g, "-frames:v", "1", f]);
+  const ax = fs.existsSync(f) ? cableAxis(f) : null;
+  ok("the cable is found in a macro, not the bokeh lights", ax && Math.abs(ax.angle - 60) <= 2 && Math.abs(ax.cx - 300 / 540) < 0.03 && Math.abs(ax.cy - 0.5) < 0.03 && Math.abs(ax.width - 60 / 540) < 0.03, JSON.stringify(ax));
+  spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x1a1c2c:s=540x960", "-frames:v", "1", f]);
+  ok("no cable, no axis (the code card stays)", cableAxis(f) === null, "");
+  fs.rmSync(f, { force: true });
+}
 ok("the clip brief keeps the letters still", /never re-draw, warp, blur or animate the letters/.test(clipBrief({ picture: "p.png", out: "c.mp4", seconds: 5, print: CABLE_PRINT })), "");
 
 // 12. the drama score: piano and strings (music pack 4) before any lo-fi or pop track

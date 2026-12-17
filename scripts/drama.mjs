@@ -413,6 +413,7 @@ export async function dramaClips(dir, { log = console.log, only = null, redo = f
     const src = d.beats[b.i];
     if (only != null && b.i + 1 !== +only) continue;
     const cable = src.block?.type === "cable-print" && src.block.picture;
+    if (cable && src.block.printAxis) { if (only != null) log(`clips: beat ${b.i + 1} has the print laid by code: it stays a still with a slow push`); continue; }
     if (cable ? src.block.clip && !redo : src.block || !src.picture || (src.clip && !redo)) continue;
     const pic = path.resolve(dir, cable || src.picture), rel = `clips/b${String(b.i + 1).padStart(2, "0")}.mp4`, out = path.resolve(dir, rel);
     if (!fs.existsSync(pic)) { failed.push([b.i, "no picture"]); continue; }
@@ -450,11 +451,14 @@ export function clipProblem(file, minSeconds) {
 export const DRAMA_LIGHT = "Photoreal cinematic film still, vertical 9:16, lit low-key like a feature film: golden hour, dusk or warm lamps indoors, never midday; deep soft shadows over about a third of the frame, a warm rim light on hair and shoulders, the sky exposed for its colour (never white), shallow depth of field, 35 mm, rich warm natural colour. This light wins over any other light named above. A modern premium Indian home; one calm subject; leave quiet space in the lower third for two lines of text; no text, letters or logos in the picture; people never look into the lens.";
 export const DRAMA_DRAW_MAX = { bright: 0.5, light: 0.08 };
 /** The cable shot: the references show the real printed cable as a cinematic macro (gold rim light, dark bokeh), not a
- *  drawing. The AI draws it from the owner's cable photos, then reads the print back: a misprint is drawn once more,
- *  then the reel keeps the code-drawn cable card. */
+ *  drawing. The AI draws it from the owner's cable photos, then reads the print back: a misprint is drawn once more.
+ *  AIs misspell the brand (both first tries came back "TopGrils"), so after two misprints the AI draws the same macro
+ *  with a plain sheath, the code finds the cable in it (cableAxis) and lays the exact dotted print along it; only when
+ *  no cable can be found does the reel keep the code-drawn cable card. */
 export const CABLE_PRINT = "TopGrills 2.5 MM SS Wire 316";
 export const CABLE_SHOT = "An extreme close-up macro film shot of ONE real Top Grills cable: a light-grey stainless wire rope in a smooth clear sheath, running diagonally across the frame from lower left to upper right, sharp along its whole length, its twisted strands visible under the clear sheath. Behind it, a balcony at dusk far out of focus: warm golden bokeh lights and a deep blue-violet sky; a warm rim light runs along the top edge of the cable; deep soft shadows; 100 mm macro lens, vertical 9:16, photoreal film still.";
-const CABLE_SHOT_PRINT = `Printed on the sheath in small dark dot-matrix letters (like the attached photo of the real cable), repeated along the cable and sharp in the middle of the frame, exactly: "${CABLE_PRINT}". These letters are the only text in the picture: spell them exactly, letter for letter. No hands, no logos, no other words.`;
+const CABLE_SHOT_PRINT = `Printed on the sheath in small dark dot-matrix letters (like the attached photo of the real cable), repeated along the cable and sharp in the middle of the frame, exactly: "${CABLE_PRINT}". Spell the brand letter by letter: T-o-p-G-r-i-l-l-s (G R I L L S, two L's, then s), then a space, then "2.5 MM SS Wire 316". These letters are the only text in the picture. No hands, no logos, no other words.`;
+const CABLE_SHOT_PLAIN = "The sheath is plain and clean: no letters, numbers, print or marks anywhere on the cable or in the picture. The cable crosses the whole frame from edge to edge. No hands, no logos, no words.";
 const PRINT_ASK = "Look at the attached picture. Read the small dotted letters printed on the grey cable. Reply with only those letters, exactly as printed (one repeat is enough), on one line. If you cannot read any letters, reply NONE.";
 export const printOk = (text, want = CABLE_PRINT) => { const n = (x) => String(x ?? "").toUpperCase().replace(/[^A-Z0-9]/g, ""); return n(text).includes(n(want)); };
 /** The AI chosen in the dashboard reads the print on a picture (or the middle frame of a clip). */
@@ -464,6 +468,28 @@ export async function readPrint(file, { pc, settings, agent }) {
   const r = await pc.askAgent(agent, PRINT_ASK, { cwd: path.dirname(file), timeoutMs: 600000, refs: [img], settings });
   const text = String(r.text ?? "").trim().split(/\r?\n/).filter(Boolean).pop() ?? "";
   return { text, ok: printOk(text) };
+}
+/** Where the cable lies in a macro picture: the straight bright band that crosses the frame (a line whose lower quarter
+ *  stays bright along its whole length, so round bokeh lights never win). Returns its centre and width as fractions of
+ *  the frame and its angle above the horizontal (rising to the right), or null when no clear cable is there. */
+export function cableAxis(file) {
+  const w = 180, h = 320;
+  const r = spawnSync("ffmpeg", ["-v", "error", "-i", file, "-vf", `scale=${w}:${h},format=gray`, "-frames:v", "1", "-f", "rawvideo", "-"], { maxBuffer: 1 << 24 });
+  const g = r.stdout; if (!g?.length || g.length < w * h) return null;
+  const at = (x, y) => { const xi = Math.round(x), yi = Math.round(y); return xi < 0 || yi < 0 || xi >= w || yi >= h ? -1 : g[yi * w + xi] / 255; };
+  const line = (a, o) => { const t = (a * Math.PI) / 180, dx = Math.cos(t), dy = -Math.sin(t), cx = w / 2 + Math.sin(t) * o, cy = h / 2 + Math.cos(t) * o, v = [];
+    for (let s = -400; s <= 400; s += 2) { const p = at(cx + dx * s, cy + dy * s); if (p >= 0) v.push(p); } return v; };
+  const pct = (v, q) => { if (v.length < 20) return 0; const s = [...v].sort((x, y) => x - y); return s[Math.floor(q * (s.length - 1))]; };
+  let best = null;
+  for (let a = 25; a <= 88; a++) for (let o = -110; o <= 110; o++) { const v = line(a, o); if (v.length < 120) continue; const sc = pct(v, 0.25); if (!best || sc > best.sc) best = { a, o, sc }; }
+  if (!best) return null;
+  const bg = pct([...line(best.a, best.o - 28), ...line(best.a, best.o + 28)], 0.5), half = (best.sc + bg) / 2;
+  let lo = best.o, hi = best.o;
+  while (lo > best.o - 40 && pct(line(best.a, lo - 1), 0.5) > half) lo--;
+  while (hi < best.o + 40 && pct(line(best.a, hi + 1), 0.5) > half) hi++;
+  const t = (best.a * Math.PI) / 180, mid = (lo + hi) / 2, f = (x) => +x.toFixed(4);
+  const ax = { angle: best.a, cx: f((w / 2 + Math.sin(t) * mid) / w), cy: f((h / 2 + Math.cos(t) * mid) / h), width: f((hi - lo + 1) / w), contrast: f(best.sc - bg) };
+  return ax.contrast >= 0.12 && ax.width >= 0.04 && ax.width <= 0.3 ? ax : null;
 }
 const FLAT_LIGHT = /\b(noon|midday|mid-day|harsh (sun|light)|bright (day|sun|daylight)|daylight|overcast|flat light|white sky|high[- ]key)\b/i;
 export async function dramaDraw(dir, { log = console.log } = {}) {
@@ -511,7 +537,9 @@ export async function dramaDraw(dir, { log = console.log } = {}) {
     if (fs.existsSync(out)) continue;
     const mat = path.join(ROOT, "factory", "house", "material"), refs = ["material-cable.jpg", "material.jpg"].map((x) => path.join(mat, x)).filter((x) => fs.existsSync(x));
     const ask = `${k.prompt ?? CABLE_SHOT}\n\n${CABLE_SHOT_PRINT}`;
-    for (let t = 0; t < 2 && !fs.existsSync(out); t++) {
+    // a re-run counts the misprints already drawn (each drawing costs minutes): two misprints go straight to the plain sheath
+    const tried = (fs.existsSync(path.dirname(out)) ? fs.readdirSync(path.dirname(out)) : []).filter((f) => f.startsWith(path.basename(out, ".png") + "-misprint")).length;
+    for (let t = tried; t < 2 && !fs.existsSync(out); t++) {
       log(`draw: beat ${i + 1} the cable shot (${drawer})${t ? ", again" : ""}`);
       await pc.drawPicture(t ? `${ask}\n\nYOUR LAST DRAWING MISSPELT THE PRINT. Spell it exactly: ${CABLE_PRINT}` : ask, out, refs, { drawer, settings });
       if (!fs.existsSync(out)) break;
@@ -519,12 +547,20 @@ export async function dramaDraw(dir, { log = console.log } = {}) {
       log(`draw: beat ${i + 1} print reads "${rp.text}"${rp.ok ? "" : ` (not "${CABLE_PRINT}")`}`);
       if (rp.ok) { drawn.push([i, rel, "cable"]); made++; } else fs.renameSync(out, out.replace(/\.png$/, `-misprint${t + 1}.png`));
     }
-    if (!fs.existsSync(out)) log(`draw: beat ${i + 1}: no cable shot with the right print; the code-drawn cable card stays`);
+    if (!fs.existsSync(out)) {
+      // the AI cannot spell it: the same macro with a plain sheath, and the code lays the exact print along the cable
+      log(`draw: beat ${i + 1} the cable shot with a plain sheath (${drawer}); the code will print on it`);
+      await pc.drawPicture(`${k.prompt ?? CABLE_SHOT}\n\n${CABLE_SHOT_PLAIN}`, out, refs, { drawer, settings });
+      const rp = fs.existsSync(out) ? await readPrint(out, { pc, settings, agent: drawer }) : null;
+      const ax = rp && /^(NONE)?$/i.test(rp.text.replace(/[^A-Za-z]/g, "")) ? cableAxis(out) : null;
+      if (ax) { drawn.push([i, rel, "cable", ax]); made++; log(`draw: beat ${i + 1} plain cable found at ${ax.angle}°, ${Math.round(ax.width * 100)} % wide: the code prints "${CABLE_PRINT}" on it`); }
+      else { if (fs.existsSync(out)) fs.renameSync(out, out.replace(/\.png$/, "-plain-refused.png")); log(`draw: beat ${i + 1}: ${rp && !ax && rp.text && !/^none$/i.test(rp.text) ? `the plain cable has letters on it ("${rp.text}")` : "no clear cable in the plain drawing"}; the code-drawn cable card stays`); }
+    }
   }
   // drawing takes minutes: write the picture paths into drama.json as it is NOW (it may have been edited meanwhile)
   if (made) {
     const now = readJson(path.join(dir, "drama.json"));
-    for (const [i, rel, what] of drawn) { const b = now.beats?.[i]; if (!b) continue; if (what === "scene") { if (b.block) b.block.scene = rel; continue; } if (what === "cable") { if (b.block) b.block.picture = rel; continue; } if (b.block && !b.block.picture) b.block.picture = rel; else if (!b.block && !b.picture) b.picture = rel; }
+    for (const [i, rel, what, ax] of drawn) { const b = now.beats?.[i]; if (!b) continue; if (what === "scene") { if (b.block) b.block.scene = rel; continue; } if (what === "cable") { if (b.block) { b.block.picture = rel; if (ax) b.block.printAxis = ax; else delete b.block.printAxis; } continue; } if (b.block && !b.block.picture) b.block.picture = rel; else if (!b.block && !b.picture) b.picture = rel; }
     fs.writeFileSync(path.join(dir, "drama.json"), JSON.stringify(now, null, 2));
   }
   return { drawn: made, drawer };
@@ -649,6 +685,10 @@ export function buildDrama(dir, { draft = false } = {}) {
   const blur = (sel, t, extra = "") => `tl.fromTo("${sel}",{opacity:0,y:16,filter:"blur(10px)"},{opacity:1,y:0,filter:"blur(0px)",duration:0.5,ease:"power2.out",immediateRender:false${extra}},${at(t)});`;
   const cableRow = (id, n = 26, top = 170, bottom = 150) => { let s = ""; for (let k = 0; k < n; k++) s += `<span style="left:${Math.round(30 + (k * (W - 60)) / (n - 1))}px;top:${top}px;bottom:${bottom}px"></span>`; return `<div class="cab" id="${id}"><i class="trk" style="top:${top - 16}px"></i>${s}<i class="trk" style="bottom:${bottom - 16}px"></i><div class="sheen"></div></div>`; };
 
+  /* the exact print laid along an AI-drawn plain cable: dark dot-matrix letters, multiplied into the sheath, about a
+     third of the cable's width, reading up the cable; it sits inside the picture's box so the push moves both together */
+  const printOn = (ax, print) => { const cw = ax.width * W, size = Math.round(cw * 0.3), dot = Math.max(3, Math.round(size * 0.095));
+    return `<div class="cpo" style="left:${Math.round(ax.cx * W)}px;top:${Math.round(ax.cy * H)}px;font-size:${size}px;transform:translate(-50%,-50%) rotate(${-ax.angle}deg);-webkit-mask-size:${dot}px ${dot}px">${esc(`${print}\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0`.repeat(5))}</div>`; };
   const specOf = (k) => `<div class="spec t" id="b${k.__i}-spec"><b>${esc(k.big ?? `${facts.product?.cableDiameterMm ?? 2.5} mm`)}</b><small>${esc(k.small ?? "SS 316")}</small></div>`;
   P.beats.forEach((b) => {
     if (b.block) b.block.__i = b.i;
@@ -663,7 +703,7 @@ export function buildDrama(dir, { draft = false } = {}) {
       moveJs(`#${id}-vw`);
       if (k?.type === "cable-print") { layer = specOf(k); JS.push(blur(`#${id}-spec`, s0 + 0.7)); }
     } else if (k?.type === "cable-print" && pic) {
-      bg = `<div class="bg" id="${id}-cp" style="background:url('${pic}') center/cover"></div>`; layer = specOf(k);
+      bg = `<div class="bg" id="${id}-cp" style="background:url('${pic}') center/cover">${k.printAxis ? printOn(k.printAxis, k.print ?? CABLE_PRINT) : ""}</div>`; layer = specOf(k);
       JS.push(`tl.fromTo("#${id}-cp",{scale:1.04,xPercent:-2},{scale:1.22,xPercent:2,duration:${dur},ease:"none",immediateRender:false},${s0});`); JS.push(blur(`#${id}-spec`, s0 + 0.7));
     } else if (k?.type === "polaroid") {
       const scene = shot(k.scene);
@@ -843,6 +883,7 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
 .cpw{position:absolute;left:50%;top:50%;width:2800px;height:170px;margin:-85px 0 0 -1400px}.rope{position:absolute;inset:0;border-radius:85px;overflow:hidden;background:#cdd4da;box-shadow:0 40px 70px rgba(0,0,0,.55)}
 .strands{position:absolute;left:-300px;right:-300px;top:0;bottom:0;background:repeating-linear-gradient(64deg,#f4f7f9 0 10px,#bcc4cb 10px 17px,#7c868e 17px 20px,#e1e7eb 20px 33px)}
 .print{position:absolute;left:0;top:50%;transform:translateY(-50%);white-space:nowrap;font-family:'Courier New',monospace;font-weight:700;font-size:74px;letter-spacing:.04em;color:rgba(18,24,30,.9);-webkit-mask-image:radial-gradient(circle,#000 52%,transparent 58%);-webkit-mask-size:7px 7px}
+.cpo{position:absolute;white-space:nowrap;font-family:'Courier New',monospace;font-weight:700;letter-spacing:.04em;color:rgba(20,26,34,.88);mix-blend-mode:multiply;filter:blur(.5px);-webkit-mask-image:radial-gradient(circle,#000 52%,transparent 60%)}
 .gloss{position:absolute;inset:0;border-radius:85px;background:linear-gradient(180deg,rgba(255,255,255,.6) 0%,rgba(255,255,255,0) 32%,rgba(0,0,0,0) 62%,rgba(0,0,0,.38) 100%)}
 .spec{position:absolute;left:90px;top:420px;color:#F6F2EA;opacity:0}.spec b{display:block;font-family:'D Serif',serif;font-weight:600;font-size:92px;line-height:1}.spec small{display:block;margin-top:12px;font-size:24px;letter-spacing:.3em;color:${gold}}
 .wall{position:absolute;inset:0}.meas{position:absolute;left:0;right:0;top:960px;height:30px}
