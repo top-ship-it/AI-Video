@@ -90,6 +90,20 @@ Nothing sits still. The people and homes stay real-looking; the code makes them 
 - A drawer sometimes pads a picture with a flat band (a beige floor over the bottom fifth): `drama layers` cuts it away
   and keeps the drawn one in pictures/orig/. A band over 40 % says "draw it again".
 - `drama stills` also keeps `stills/draft.mp4`: living pictures only show in motion, so watch it.
+- **Motion like the references (owner, 17 Dec 2026: the first two dramas were "like 5/10")**: the five references are AI
+  video and measured a middle frame change of 1.5–5.7 with 37–84 % strong-motion frames; our first dramas measured
+  0.8–1.3 and 20–26 %. Without Flow credits, code closes the gap:
+  - steady camera moves (no slow-down at the ends), about twice as big as before;
+  - with depth layers, the room drifts against the person (a camera circling them);
+  - a hard cut to a close-up on the person on each new spoken line (on a long single line, halfway through);
+  - drifting gold lights behind every navy card, a slow 3D turn on the gap and warranty cards;
+  - the polaroid keeps swaying after it lands.
+  `drama render` measures the finished reel (motion.json) the same way. Under the stillest reference (median 1.4,
+  35 % strong) the reel is **invalid, not ready**: add moves, cuts, words and light, then render again.
+- **A word on every shot, as in the references**: `"behind"` on a beat with a person (a big 3D word that swings in and
+  stays put through the close-up cut); `"title"` on an object or a view (like the references' "પહેલી ભેટ" and "પીળી
+  પતંગ": one short white title, a gold rule with a dot, TOP GRILLS under it; it takes the gold punch's place).
+  `drama check` warns when a picture beat has neither.
 
 ## The sound
 A soft piano or warm track under the voice (`"music"`, else a warm/acoustic library track used least lately),
@@ -143,7 +157,7 @@ modern homes, never looking into the lens (premium-cast rules).
       "caption": { "a": "small white lead", "b": "gold punch", "at": "low|mid|top" },
       "block": { "type": "cables|cable-print|gap|quote|warranty|polaroid", … },  // quote: title, rows; polaroid: picture, note
       "music": "drop|swell", "leak": true, "hold": 0.8, "tag": "ILLUSTRATIVE VIEW",
-      "behind": "ખુશ", "fx": ["rays", "dust", "steam"], "light": [0.1, 0], "steam": [0.6, 0.7], "depth": false }  // living pictures
+      "behind": "ખુશ", "title": "પહેલી ભેટ", "fx": ["rays", "dust", "steam"], "light": [0.1, 0], "steam": [0.6, 0.7], "depth": false }  // living pictures
   ],
   "end": { "ask": "ફ્રી સાઈટ વિઝિટ માટે કૉલ કરો", "tagline": "Premium Invisible Grills",
            "say": [ { "who": "brand", "line": "[warm] ટોપ ગ્રિલ્સ. પ્રીમિયમ ઇન્વિઝિબલ ગ્રિલ્સ." } ] }
