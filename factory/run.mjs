@@ -3043,6 +3043,7 @@ async function cmdDrama() {
       if (!fs.existsSync(path.join(d, "voice.mp3"))) extra.push("no acted voice yet: drama voice first");
       if (isReel && !fs.existsSync(path.join(d, "script.md"))) extra.push("script.md is missing (## Caption, ## Hashtags, ## YouTube title, ## YouTube tags, ## Alt text)");
       if (errors.length || extra.length) { if (isReel) setMeta(rid, { status: "invalid", stage: "drama", problems: [...errors, ...extra] }, [...errors, ...extra][0]); throw new Error([...errors, ...extra].join(" · ")); }
+      if (isReel) setMeta(rid, { problems: [] }); // the drama checks clean now: an earlier refusal no longer stands
     }
     let out = sub === "render" ? await D.renderDrama(d, { draft }) : { path: path.join(d, "drama.mp4") };
     if (isReel && !draft) { // drama.mp4 becomes the reel's master: the usual exports, post.md, then ready for the owner
