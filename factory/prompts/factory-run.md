@@ -50,7 +50,7 @@ You already start in the project folder: run commands directly (e.g. `node facto
      factory/DRAMA.md exactly. Write `drama.json` (an everyday object that carries the grill's quality, a spoken hook,
      the printed-cable proof, a callback ending, an emotion tag on every line) + `script.md`, then `drama check`,
      `drama draw`, `drama voice` (read the acting notes and any line not heard as written; fix and run again),
-     `drama stills` (open EVERY still: faces never covered, text readable), and `drama render` (minutes, not hours).
+     `drama stills` (open EVERY still and stills/draft.mp4: faces never covered, text and the word behind readable), and `drama render` (minutes, not hours).
    - Scenes follow the script: pick each scene by what its words say; show named things with the animated `icons`
      scene (skill: "Scenes follow the script"). Fix every scene-match warning before approving.
    - Before approving a render, open EVERY image in `factory/reels/<reel>/stills/` and check for cut-off, overlapping or

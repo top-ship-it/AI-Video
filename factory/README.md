@@ -368,7 +368,7 @@ Dashboard → **AI engine** (was "Claude engine"): pick which AI makes the reels
 The owner sent five reference reels (16 Dec 2026: "new motion graphics, new concept, new style, new voice with
 emotions … with any AI"). The factory studied them (boards, transcripts, pitch/pace/pause numbers:
 `factory/drama/LEARNED.md`, `style.json`) and can now make them: the recipe is `factory/DRAMA.md`, the code
-`scripts/drama.mjs`, the commands `run.mjs drama-new` and `run.mjs drama check|draw|voice|stills|render <id>`, and the
+`scripts/drama.mjs`, the commands `run.mjs drama-new` and `run.mjs drama check|draw|layers|voice|stills|render <id>`, and the
 planner gives any AI a `drama-reel` task. New: every line acted on its own with eleven_v3 + an emotion tag and joined
 with written pauses; the factory then measures the acting (pitch range, pace) and listens (speech-to-text) and re-acts a
 garbled line; new motion blocks (cables over a view, printed-cable macro, equal-gap measure, quotation sheet, warranty

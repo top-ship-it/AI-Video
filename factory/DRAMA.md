@@ -75,6 +75,22 @@ Voices (ElevenLabs, our account; the cast names a voice id per role): men: Ravi 
 - **End card**: navy, the logo blurs in with a light sweep, tagline, gold rule, the ask (gold), phone, website,
   Instagram (facts.json).
 
+## Living pictures (owner, 17 Dec 2026: "factory should create motion graphics instead of just images")
+Nothing sits still. The people and homes stay real-looking; the code makes them move:
+- **Depth (automatic)**: `drama layers` (it runs by itself before stills and render) cuts every picture with a clear
+  subject into the person or object and a filled background (scripts/drama_layers.py, BiRefNet, about 10 s a picture
+  on CPU, cached in pictures/layers/). The subject drifts 1.7× faster than the room, so the camera feels like it moves
+  through it (2.5D parallax). `"depth": false` on a beat keeps it flat. No tools/ai-venv: the pictures stay flat.
+- **`"behind": "ખુશ"`**: one big word behind the person (the words-behind-person edit). It goes where the picture is
+  free of them, below the logo, sized so the whole word reads; only its edge may tuck behind them. One short word.
+- **`"fx"`**: `"rays"` (slow-turning sun rays; `"light": [x, y]` says where the light comes from, 0–1, may sit just
+  outside the picture), `"dust"` (glowing motes drifting up in the sun), `"steam"` (from a cup: `"steam": [x, y]`
+  where the cup is). Rays and dust float behind the person, never as a speck on a face. Dust comes by itself when the
+  prompt says sun / golden / morning / window light; rays when it says rays / streaming / sunbeam.
+- A drawer sometimes pads a picture with a flat band (a beige floor over the bottom fifth): `drama layers` cuts it away
+  and keeps the drawn one in pictures/orig/. A band over 40 % says "draw it again".
+- `drama stills` also keeps `stills/draft.mp4`: living pictures only show in motion, so watch it.
+
 ## The sound
 A soft piano or warm track under the voice (`"music"`, else a warm/acoustic library track used least lately),
 ducked under every line (sidechain) and up in the gaps; `"music": "drop"` on a beat takes it to almost nothing (the
@@ -98,9 +114,9 @@ node factory/run.mjs drama-new --topic <topic id>          # → factory/reels/<
 node factory/run.mjs drama check  <id>    # the formula, the acting directions, facts, length, fresh words
 node factory/run.mjs drama draw   <id>    # beats with "prompt": drawn by Antigravity / Codex (settings.pictureClips.drawer)
 node factory/run.mjs drama voice  <id>    # acts every line, joins, listens; read actingNotes + misheard and fix
-node factory/run.mjs drama stills <id>    # one still per beat in stills/: LOOK at every one (faces, captions, text)
+node factory/run.mjs drama stills <id>    # depth layers, then one still per beat + draft.mp4 in stills/: LOOK at every one (faces, captions, text, the word behind)
 node factory/run.mjs drama render <id>    # → drama.mp4 → master.mp4 → instagram.mp4, youtube.mp4, post.md, ready
-# outside a reel folder (a test): node scripts/drama.mjs check|voice|stills|render <folder>
+# outside a reel folder (a test): node scripts/drama.mjs check|layers|voice|stills|render <folder>
 ```
 Pictures, for any AI: a beat with `"prompt"` is drawn by the AI that can draw (Antigravity or Codex), with the drama
 look and, with `"grill": true`, our real material photo attached. When the running AI cannot draw and those are out,
@@ -126,7 +142,8 @@ modern homes, never looking into the lens (premium-cast rules).
                { "who": "mummy", "line": "[gently] …", "pause": 0.5 } ],          // pause = silence before the line
       "caption": { "a": "small white lead", "b": "gold punch", "at": "low|mid|top" },
       "block": { "type": "cables|cable-print|gap|quote|warranty|polaroid", … },  // quote: title, rows; polaroid: picture, note
-      "music": "drop|swell", "leak": true, "hold": 0.8, "tag": "ILLUSTRATIVE VIEW" }
+      "music": "drop|swell", "leak": true, "hold": 0.8, "tag": "ILLUSTRATIVE VIEW",
+      "behind": "ખુશ", "fx": ["rays", "dust", "steam"], "light": [0.1, 0], "steam": [0.6, 0.7], "depth": false }  // living pictures
   ],
   "end": { "ask": "ફ્રી સાઈટ વિઝિટ માટે કૉલ કરો", "tagline": "Premium Invisible Grills",
            "say": [ { "who": "brand", "line": "[warm] ટોપ ગ્રિલ્સ. પ્રીમિયમ ઇન્વિઝિબલ ગ્રિલ્સ." } ] }

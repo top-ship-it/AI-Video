@@ -7,7 +7,7 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { validateDrama, dramaPlan, dramaLines, heardLines, buildDrama, actingReport, DRAMA_BLOCKS } from "../../scripts/drama.mjs";
+import { validateDrama, dramaPlan, dramaLines, heardLines, buildDrama, actingReport, DRAMA_BLOCKS, flatBand } from "../../scripts/drama.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const EXAMPLE = JSON.parse(fs.readFileSync(path.join(ROOT, "factory", "drama", "example.drama.json"), "utf8"));
@@ -107,6 +107,37 @@ ok("allows 2–3 % molybdenum", !check(withLine("2–3 % મોલિબ્ડ�
   } catch (e) {
     if (/gsap is missing/.test(e.message)) console.log("SKIP  the page build: engines/hyperframes is not installed here (run with FACTORY_ROOT=<the factory folder>)");
     else ok("buildDrama runs", false, e.stack);
+  }
+  finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+
+// 8. living pictures: a drawer's flat band is found (soft bokeh is not); depth layers, the word behind, dust, rays
+{
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "drama-alive-"));
+  try {
+    const pic = path.join(tmp, "p.png"), soft = path.join(tmp, "s.png");
+    spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=756x1060", "-f", "lavfi", "-i", "color=c=0xC8B49A:s=756x284", "-filter_complex", "[0][1]vstack", "-frames:v", "1", pic]);
+    spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x3A7A3A:s=756x1344", "-vf", "noise=alls=4:allf=t,boxblur=20", "-frames:v", "1", soft]);
+    const band = flatBand(pic);
+    ok("finds a flat band under a drawn picture", band && band[0] === 0 && Math.abs(band[1] - 1060 / 1344) < 0.04, JSON.stringify(band));
+    ok("soft bokeh is not a band", flatBand(soft) === null, JSON.stringify(flatBand(soft)));
+    const d = structuredClone(EXAMPLE), i = d.beats.findIndex((b) => b.picture && !b.block);
+    d.beats[i] = { ...d.beats[i], picture: "pictures/p.png", behind: "નિરાંત", fx: ["rays", "dust"], light: [0.1, 0] };
+    const bad = validateDrama({ ...d, beats: d.beats.map((b, k) => (k === i ? { ...b, fx: ["smoke", "steam"] } : b)) });
+    ok("refuses an unknown fx and steam without a place", bad.errors.some((e) => /smoke/.test(e)) && bad.errors.some((e) => /steam needs/.test(e)), JSON.stringify(bad.errors));
+    fs.mkdirSync(path.join(tmp, "pictures", "layers"), { recursive: true });
+    fs.copyFileSync(pic, path.join(tmp, "pictures", "p.png"));
+    for (const n of ["p-fg.png", "p-bg.png"]) fs.copyFileSync(pic, path.join(tmp, "pictures", "layers", n));
+    fs.writeFileSync(path.join(tmp, "pictures", "layers", "layers.json"), JSON.stringify({ "pictures/p.png": { fg: "pictures/layers/p-fg.png", bg: "pictures/layers/p-bg.png", share: 0.3, box: [0.3, 0.4, 0.8, 1], word: { y: 0.2, x0: 0, x1: 0.5 } } }));
+    fs.writeFileSync(path.join(tmp, "drama.json"), JSON.stringify(d));
+    const html = fs.readFileSync(path.join(buildDrama(tmp, { draft: true }).dir, "index.html"), "utf8");
+    const id = `b${i}`;
+    ok("the subject is its own layer, moving faster than the background", html.includes(`id="${id}-fg"`) && new RegExp(`fromTo\\("#${id}-fg"`).test(html), "");
+    ok("the word sits behind the person (between background and subject)", new RegExp(`id="${id}-bg"[\\s\\S]*?id="${id}-bh"[\\s\\S]*?id="${id}-fg"`).test(html), "");
+    ok("dust and rays float behind the person too", new RegExp(`class="rays" id="${id}-ry"[\\s\\S]*?class="dust"[\\s\\S]*?id="${id}-fg"`).test(html), "");
+  } catch (e) {
+    if (/gsap is missing/.test(e.message)) console.log("SKIP  living pictures build: engines/hyperframes is not installed here");
+    else ok("living pictures run", false, e.stack);
   }
   finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }

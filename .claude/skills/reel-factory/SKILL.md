@@ -335,7 +335,7 @@ make one: the AI writes `drama.json`, `scripts/drama.mjs` does the rest the same
 4. `drama draw <id>` (beats with a "prompt"), `drama voice <id>`: read `voice/acting.json` notes (flat lines,
    too fast) and `voice/heard.json` (a line not heard as written is re-acted once by itself; if it is still wrong,
    reword it), fix and run again.
-5. `drama stills <id>`: open every still. Faces never covered (move a caption with "at": "top" or "mid").
+5. `drama stills <id>`: depth layers run first; open every still and watch stills/draft.mp4. Faces never covered (move a caption with "at": "top" or "mid"); a "behind" word must read whole. Give people beats a `"behind"` word and sunny beats `"fx"` (DRAMA.md, Living pictures).
 6. `drama render <id>` → master.mp4 → exports + post.md, ready for the owner. Test: `node factory/tests/drama.test.mjs`.
 
 ## Never
