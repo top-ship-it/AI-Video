@@ -46,8 +46,13 @@ does about it:
 `drama draw` makes every `cable-print` block a film shot of the real cable: the AI chosen in the dashboard draws a
 macro of ONE light-grey sheathed cable with the dotted print "TopGrills 2.5 MM SS Wire 316" (the owner's cable photos
 from factory/house/material attached; `block.prompt` changes the scene, `"shot": false` keeps the code card). Then
-the same AI **reads the print back**: a misspelt print is drawn once more, then the reel keeps the code-drawn card;
-a misprint never reaches a reel (pictures/bNN-cable-misprint*.png are kept to look at). `drama clips` moves it
+the same AI **reads the print back**: a misspelt print is drawn once more (the brand is spelt to it letter by letter).
+AIs misspell it (the first two came back "TopGrils"), so after two misprints the AI draws **the same macro with a
+plain sheath**; the code finds the cable in it (`cableAxis`: the straight bright band across the frame, never a bokeh
+light) and **lays the exact dotted print along it** (`block.printAxis`), moving with the picture's slow push. That
+shot stays a still (a clip would move the cable away from the print). Only when no clear cable is found does the reel
+keep the code-drawn card. A misprint never reaches a reel (pictures/bNN-cable-misprint*.png are kept to look at; a
+re-run counts them and does not draw them again). `drama clips` moves an AI-printed shot
 (camera and light only, the letters must not move) and reads the print again from the clip; a clip whose print
 changed is refused. The reel plays it full-frame under the "2.5 mm · SS 316" lettering (`block.picture`,
 `block.clip`).
