@@ -32,6 +32,9 @@ export const DRAMA_TRANSITIONS = { cut: 0, fade: 0.5, focus: 0.6, zoom: 0.5, cab
 export const DRAMA_MOVES = { in: [1, 1.12, 0, 0, 0, 0], out: [1.12, 1, 0, 0, 0, 0], left: [1.1, 1.1, 3, -3, 0, 0], right: [1.1, 1.1, -3, 3, 0, 0], up: [1.1, 1.1, 0, 0, 3, -3], down: [1.1, 1.1, 0, 0, -3, 3], still: [1.02, 1.02, 0, 0, 0, 0] };
 export const DRAMA_BLOCKS = ["cables", "cable-print", "gap", "quote", "warranty", "polaroid"];
 export const DRAMA_BGS = ["navy", "cream", "carbon", "desk", "beige"];
+/** Living pictures (owner, 17 Dec 2026: "factory should create motion graphics instead of just images"): light rays,
+ *  floating dust in the sun, steam from a cup. Depth layers (the subject moving in front of its background) are automatic. */
+export const DRAMA_FX = ["rays", "dust", "steam"];
 /** What the five reference reels measured (16 Dec 2026, factory/styles/2026-12-16-drama-voice): per spoken line the
  *  pitch moves 10–15 semitones (p10→p90), letters per second 5.5–9 on feeling lines (12–15 only on the brand tag),
  *  each line sits at its own pitch (line-to-line spread 2–4 st), 0.4–0.8 s pauses before a reveal; the voice sits
@@ -167,6 +170,12 @@ export function validateDrama(d, { facts = factsOf(), dir = null, timing = null 
     if (b.transition && !(b.transition in DRAMA_TRANSITIONS)) errors.push(`beat ${i + 1}: transition "${b.transition}" is not one of ${Object.keys(DRAMA_TRANSITIONS).join(", ")}`);
     if (b.move && !(b.move in DRAMA_MOVES)) errors.push(`beat ${i + 1}: move "${b.move}"?`);
     if (b.bg && !DRAMA_BGS.includes(b.bg)) errors.push(`beat ${i + 1}: bg "${b.bg}" is not one of ${DRAMA_BGS.join(", ")}`);
+    for (const x of [].concat(b.fx ?? [])) if (!DRAMA_FX.includes(x)) errors.push(`beat ${i + 1}: fx "${x}" is not one of ${DRAMA_FX.join(", ")}`);
+    if ([].concat(b.fx ?? []).includes("steam") && !(Array.isArray(b.steam) && b.steam.length === 2 && b.steam.every((v) => v >= 0 && v <= 1))) errors.push(`beat ${i + 1}: fx steam needs "steam": [x, y] (0–1, where the cup is in the picture)`);
+    if (b.light != null && !(Array.isArray(b.light) && b.light.length === 2 && b.light.every((v) => v >= -0.5 && v <= 1.5))) errors.push(`beat ${i + 1}: "light" is [x, y], where the light comes from (0–1, may sit just outside the picture)`);
+    const bw = typeof b.behind === "object" ? b.behind?.text : b.behind;
+    if (bw && String(bw).length > 10) warnings.push(`beat ${i + 1}: the word behind the person "${bw}" is long: one short word reads best`);
+    if (bw && (b.clip || !(b.picture ?? b.block?.picture ?? b.prompt))) errors.push(`beat ${i + 1}: a word behind the person needs a picture with a person or object in it`);
     const needsPic = !b.bg && !b.clip && !["cable-print", "gap", "quote", "warranty"].includes(b.block?.type);
     const pic = b.picture ?? b.block?.picture;
     if (needsPic && !pic && !b.prompt) errors.push(`beat ${i + 1} has nothing to show: a "picture", a "clip", a "prompt" for the drawing AI, a "bg" or a block`);
@@ -371,6 +380,69 @@ export async function dramaDraw(dir, { log = console.log } = {}) {
   return { drawn: made, drawer };
 }
 
+// ------------------------------------------------------------------ depth: the subject and its background as two layers
+/** Splits every picture with a clear subject into a subject layer and a filled background (scripts/drama_layers.py,
+ *  BiRefNet) so the reel can move them at different depths. Cached in pictures/layers/ (layers.json). Without the AI
+ *  Python (tools/ai-venv) the pictures stay flat; nothing fails. */
+/** A drawer sometimes pads a picture to 9:16 with a flat band (the plants reel's b01: a beige floor over its bottom
+ *  fifth). Finds a sharp edge with a textured picture above it and a flat run below (or the same at the top);
+ *  returns [keepFrom, keepTo] as shares of the height, or null. Soft bokeh has no edge, so it is kept. */
+export function flatBand(file) {
+  const W = 72, H = 128, r = spawnSync("ffmpeg", ["-v", "error", "-i", file, "-vf", `scale=${W}:${H},format=gray`, "-f", "rawvideo", "-"], { maxBuffer: 1 << 22 });
+  const b = r.stdout; if (!b || b.length < W * H) return null;
+  const sd = [], ed = [];
+  for (let y = 0; y < H; y++) { let m = 0, v = 0, e = 0; for (let x = 0; x < W; x++) m += b[y * W + x]; m /= W; for (let x = 0; x < W; x++) { v += (b[y * W + x] - m) ** 2; if (y) e += Math.abs(b[y * W + x] - b[(y - 1) * W + x]); } sd.push(Math.sqrt(v / W)); ed.push(e / W); }
+  const flat = (a, z) => sd.slice(a, z).every((v) => v <= 8), busy = (a, z) => sd.slice(a, z).reduce((p, v) => p + v, 0) / (z - a) >= 14;
+  for (let y = Math.round(H * 0.55); y < H - 12; y++) if (ed[y] >= 12 && flat(y + 4, H) && busy(y - 12, y)) return [0, y / H];
+  for (let y = Math.round(H * 0.45); y > 12; y--) if (ed[y] >= 12 && flat(0, y - 3) && busy(y, y + 12)) return [y / H, 1];
+  return null;
+}
+
+/** Cuts a flat band away and fills the frame again from the rest (centre crop to the picture's own shape). The
+ *  drawn picture is kept in pictures/orig/. */
+export function trimFlatBand(file, { log = console.log } = {}) {
+  const band = flatBand(file); if (!band) return false;
+  const [w, h] = String(spawnSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", file], { encoding: "utf8" }).stdout).trim().split(",").map(Number);
+  const y0 = Math.round(band[0] * h), kh = Math.round((band[1] - band[0]) * h) - 4, kw = Math.round(kh * w / h);
+  if (kh < h * 0.6) { log(`drama: ${path.basename(file)} has a flat band over ${Math.round((1 - kh / h) * 100)}% of it: draw it again`); return false; }
+  const orig = path.join(path.dirname(file), "orig"); fs.mkdirSync(orig, { recursive: true });
+  const keep = path.join(orig, path.basename(file)); if (!fs.existsSync(keep)) fs.copyFileSync(file, keep);
+  const tmp = file.replace(/(\.\w+)$/, ".trim$1");
+  spawnSync("ffmpeg", ["-v", "error", "-y", "-i", keep, "-vf", `crop=${kw}:${kh}:${Math.round((w - kw) / 2)}:${y0},scale=${w}:${h}:flags=lanczos`, tmp]);
+  if (!fs.existsSync(tmp)) return false;
+  fs.renameSync(tmp, file);
+  log(`drama: ${path.basename(file)} had a flat band (${Math.round((1 - kh / h) * 100)}% of it): cut away, the drawn picture is in pictures/orig/`);
+  return true;
+}
+
+export async function dramaLayers(dir, { log = console.log } = {}) {
+  const d = readJson(path.join(dir, "drama.json"));
+  if (!d) return { layers: 0, made: 0 };
+  const out = path.join(dir, "pictures", "layers"), mapFile = path.join(out, "layers.json"), map = readJson(mapFile, {});
+  const want = [];
+  for (const b of d.beats ?? []) {
+    if (b.clip || b.depth === false || b.block?.type === "polaroid") continue;
+    const rel = b.picture ?? b.block?.picture, f = rel ? path.resolve(dir, rel) : null;
+    if (!f || !fs.existsSync(f) || want.some((w) => w[0] === rel)) continue;
+    trimFlatBand(f, { log });
+    const m = map[rel], fg = m && path.resolve(dir, m.fg), bg = m && path.resolve(dir, m.bg);
+    if (m && "word" in m && fs.existsSync(fg) && fs.existsSync(bg) && fs.statSync(fg).mtimeMs >= fs.statSync(f).mtimeMs) continue;
+    want.push([rel, f]);
+  }
+  if (!want.length) return { layers: Object.keys(map).length, made: 0 };
+  const py = [path.join(ROOT, "tools", "ai-venv", "Scripts", "python.exe"), path.join(ROOT, "tools", "ai-venv", "bin", "python")].find((p) => fs.existsSync(p));
+  if (!py) { log("drama: no tools/ai-venv, so the pictures stay flat (no depth layers)"); return { layers: Object.keys(map).length, made: 0, flat: true }; }
+  fs.mkdirSync(out, { recursive: true });
+  log(`drama: depth layers for ${want.length} picture(s) (BiRefNet)`);
+  const r = spawnSync(py, ["-I", path.join(CODE, "scripts", "drama_layers.py"), out, ...want.map((w) => w[1])], { encoding: "utf8", maxBuffer: 1 << 26, env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
+  const rows = String(r.stdout ?? "").split(/\r?\n/).filter((l) => l.startsWith("{")).map((l) => JSON.parse(l));
+  if (r.status !== 0 && !rows.length) { log(`drama: depth layers failed (${String(r.stderr ?? "").trim().split("\n").pop()}), so the pictures stay flat`); return { layers: Object.keys(map).length, made: 0, flat: true }; }
+  const rel = (p) => path.relative(dir, p).replace(/\\/g, "/");
+  for (const [k, f] of want) { const x = rows.find((y) => path.resolve(y.picture) === path.resolve(f)); if (x && !x.error) map[k] = { fg: rel(x.fg), bg: rel(x.bg), share: x.subjectShare, box: x.box, word: x.word ?? null }; }
+  fs.writeFileSync(mapFile, JSON.stringify(map, null, 2));
+  return { layers: Object.keys(map).length, made: rows.length };
+}
+
 // ------------------------------------------------------------------ build: one HyperFrames composition
 const DEF = {
   gujarati: { quote: "બાલ્કનીનું ક્વોટેશન", rows: (f) => [{ k: "કેબલ", v: "SS 316" }, { k: "જાડાઈ", v: `${f.product?.cableDiameterMm ?? 2.5} mm` }, { k: "વોરંટી", v: "લેખિત" }], wTitle: "લેખિત વોરંટી", wLabels: ["કેબલ", "ટ્રેક અને હાર્ડવેર", "ફિટિંગનું કામ"], unit: "વર્ષ", fine: "મર્યાદિત વોરંટી. શરતો લાગુ." },
@@ -403,6 +475,9 @@ export function buildDrama(dir, { draft = false } = {}) {
   const logo = asset(d.end?.logo ?? "factory/brand/logo.png");
   const gold = d.gold ?? "#E9C46A", brand = String(facts.company?.name ?? "").toUpperCase();
   const JS = [], sections = [], wraps = [];
+  const LAY = readJson(path.join(dir, "pictures", "layers", "layers.json"), {});
+  // a deterministic scatter (the same dust every render)
+  const rnd = (seed) => { let x = seed * 9301 + 49297; return () => ((x = (x * 9301 + 49297) % 233280) / 233280); };
   const at = (t) => r3(Math.max(0, t));
   const over = (b) => (b.i === 0 ? 0 : DRAMA_TRANSITIONS[b.tr] ?? 0);
   const blur = (sel, t, extra = "") => `tl.fromTo("${sel}",{opacity:0,y:16,filter:"blur(10px)"},{opacity:1,y:0,filter:"blur(0px)",duration:0.5,ease:"power2.out",immediateRender:false${extra}},${at(t)});`;
@@ -462,8 +537,38 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
       JS.push(blur(`#${id}-wp`, s0 + 2.2)); JS.push(blur(`#${id}-wf`, s0 + 2.5));
       JS.push(`tl.fromTo("#${id}-wb",{scale:1},{scale:1.06,duration:${dur},ease:"sine.inOut",immediateRender:false},${s0});`);
     } else {
-      bg = `<div class="pz" id="${id}-pz"><div class="bg${b.bg ? ` ${b.bg}` : ""}" id="${id}-bg" style="${pic ? `background-image:url('${pic}')` : ""}"></div></div>`;
+      // depth: the subject drifts faster than its background (a camera moving through the room, not a flat slide)
+      const ly = pic && b.depth !== false ? LAY[b.picture ?? k?.picture] : null, deep = ly && ly.share >= 0.04 && ly.share <= 0.8;
+      const bgPic = deep ? asset(ly.bg) : pic, fgPic = deep ? asset(ly.fg) : null;
+      const bw = typeof b.behind === "object" ? b.behind?.text : b.behind;
+      let behind = "";
+      if (bw && deep) { // one big word behind the person (the trending words-behind edit), above them by the subject's box
+        /* where the picture is free of the person (drama_layers.py word_spot), sized to that space; it may tuck a little behind them */
+        const sp = ly.word ?? { y: Math.max(0.1, (ly.box?.[1] ?? 0.35) - 0.1), x0: 0.05, x1: 0.95 }, room = (sp.x1 - sp.x0 + 0.04) * W; /* the whole word must read: only its edge may tuck behind the person */
+        const letters = Math.max(2, String(bw).replace(/\p{M}/gu, "").length), em = 0.85; /* Gujarati vowel signs add no width */
+        const fsz = Math.max(110, Math.min(250, Math.round(Math.min(room, W - 120) / (letters * em)))), half = (fsz * letters * em) / 2;
+        const cx = Math.round(Math.min(W - 60 - half, Math.max(60 + half, ((sp.x0 + sp.x1) / 2) * W))), y = Math.round(Math.max(320, sp.y * H + 0.06 * H - fsz * 0.5));
+        behind = `<div class="behind" id="${id}-bh" style="top:${y}px;left:${cx - 700}px;width:1400px;font-size:${fsz}px">${esc(bw)}</div>`;
+        JS.push(`tl.fromTo("#${id}-bh",{opacity:0,scale:1.25},{opacity:1,scale:1,duration:0.8,ease:"power3.out",immediateRender:false},${at(b.start + 0.15)});tl.fromTo("#${id}-bh",{y:0},{y:-40,duration:${dur},ease:"none",immediateRender:false},${s0});`);
+      }
+      bg = `<div class="pz" id="${id}-pz"><div class="bg${b.bg ? ` ${b.bg}` : ""}" id="${id}-bg" style="${bgPic ? `background-image:url('${bgPic}')` : ""}"></div>${behind}${fgPic ? `<div class="bg" id="${id}-fg" style="background-image:url('${fgPic}')"></div>` : ""}</div>`;
       if (pic || b.bg) moveJs(`#${id}-bg`);
+      if (fgPic) { const g = (a, c) => r3(1 + (a - 1) * c); JS.push(`tl.fromTo("#${id}-fg",{scale:${g(mv[0], 1.7)},xPercent:${r3(mv[2] * 1.7)},yPercent:${r3(mv[4] * 1.7)}},{scale:${g(mv[1], 1.7)},xPercent:${r3(mv[3] * 1.7)},yPercent:${r3(mv[5] * 1.7)},duration:${dur},ease:"sine.inOut",immediateRender:false},${s0});`); }
+      // living light: drifting rays, dust in the sun, steam from a cup ("fx"; dust and rays come by themselves on sunlit pictures)
+      const fx = new Set(b.fx ?? (pic ? [...(/sun|golden|morning|window light|sunlit/i.test(b.prompt ?? "") ? ["dust"] : []), ...(/ray|streaming|sunbeam/i.test(b.prompt ?? "") ? ["rays"] : [])] : []));
+      let air = ""; /* light and dust float behind the person when the picture has depth layers: never a speck on a face */
+      if (fx.has("rays")) { const L = Array.isArray(b.light) ? b.light : [0.85, 0.04], o = `${r3((L[0] * 100 + 30) / 1.6)}% ${r3((L[1] * 100 + 30) / 1.6)}%`; /* the rays box is 160% of the picture, so they can turn without showing an edge */ air += `<div class="rays" id="${id}-ry" style="transform-origin:${o};background:repeating-conic-gradient(from ${L[0] < 0.5 ? 100 : 190}deg at ${o},rgba(255,226,160,0) 0deg,rgba(255,226,160,.42) 3deg,rgba(255,226,160,0) 7deg,rgba(255,226,160,0) 11deg)"></div>`; JS.push(`tl.fromTo("#${id}-ry",{rotation:-4,opacity:0.45},{rotation:5,opacity:0.85,duration:${dur},ease:"sine.inOut",immediateRender:false},${s0});`); }
+      if (fx.has("dust")) {
+        const R = rnd(b.i + 7); let dots = "";
+        for (let q = 0; q < 28; q++) { const sz = r3(4 + R() * 7); dots += `<i id="${id}-d${q}" style="left:${Math.round(R() * W)}px;top:${Math.round(120 + R() * (H * 0.62))}px;width:${sz}px;height:${sz}px"></i>`; JS.push(`tl.fromTo("#${id}-d${q}",{x:0,y:0,opacity:${r3(0.25 + R() * 0.3)}},{x:${Math.round((R() - 0.5) * 120)},y:${-Math.round(80 + R() * 160)},opacity:${r3(0.6 + R() * 0.4)},duration:${dur},ease:"none",immediateRender:false},${s0});`); }
+        air += `<div class="dust">${dots}</div>`;
+      }
+      if (air) bg = fgPic ? bg.replace(`<div class="bg" id="${id}-fg"`, `${air}<div class="bg" id="${id}-fg"`) : bg + air;
+      if (fx.has("steam") && Array.isArray(b.steam)) {
+        let wisps = "";
+        for (let q = 0; q < 3; q++) { wisps += `<i id="${id}-s${q}"></i>`; for (let t = s0 + q * 0.55; t < s0 + dur - 0.4; t += 1.65) JS.push(`tl.set("#${id}-s${q}",{y:0,x:0,scale:0.6,opacity:0},${at(t)});tl.to("#${id}-s${q}",{keyframes:[{y:-70,x:${q % 2 ? 12 : -10},scale:1.1,opacity:0.32,duration:0.6},{y:-200,x:${q % 2 ? -14 : 16},scale:1.9,opacity:0,duration:1}],ease:"none"},${at(t)});`); }
+        bg += `<div class="steam" style="left:${Math.round(b.steam[0] * W)}px;top:${Math.round(b.steam[1] * H)}px">${wisps}</div>`;
+      }
       // an editor's jump-zoom on the answer line: a visible change inside a long shot (the references cut every 2.5–4 s;
       // the first real drama scored "only 0.9 visual changes per 10 s" with one picture per beat). "punch": false turns it off
       if (pic && b.said.length > 1 && b.punch !== false) JS.push(`tl.set("#${id}-pz",{scale:${+b.punch || 1.16},transformOrigin:"50% 38%"},${at(b.said[1].start - 0.05)});`);
@@ -521,7 +626,7 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
 *{margin:0;padding:0;box-sizing:border-box}html,body{width:${W}px;height:${H}px;background:#000;overflow:hidden}
 #root{position:relative;width:${W}px;height:${H}px;overflow:hidden;background:#0d141d;font-family:'D Sans','D Guj','Nirmala UI',sans-serif;-webkit-font-smoothing:antialiased}
 .beat{position:absolute;inset:0;overflow:hidden}.vw{position:absolute;inset:0;overflow:hidden;opacity:0}.vw video{width:100%;height:100%;object-fit:cover}
-.pz{position:absolute;inset:0;overflow:hidden}.bg{position:absolute;inset:-4%;background-size:cover;background-position:center}
+.pz{position:absolute;inset:0;overflow:hidden}.behind{position:absolute;text-align:center;white-space:nowrap;line-height:1;font-family:'D Guj','D Sans';font-weight:800;color:#F6F2EA;letter-spacing:-2px;text-shadow:0 5px 0 rgba(0,0,0,.16),0 22px 50px rgba(0,0,0,.35)}.rays{position:absolute;inset:-30%;mix-blend-mode:screen;filter:blur(7px);pointer-events:none;-webkit-mask-image:linear-gradient(to bottom,#000 18%,rgba(0,0,0,.55) 50%,transparent 75%);mask-image:linear-gradient(to bottom,#000 18%,rgba(0,0,0,.55) 50%,transparent 75%)}.dust{position:absolute;inset:0;pointer-events:none}.dust i{position:absolute;border-radius:50%;background:radial-gradient(circle,rgba(255,246,225,1) 0%,rgba(255,236,200,.85) 45%,rgba(255,230,180,0) 100%);box-shadow:0 0 10px 2px rgba(255,232,185,.55)}.steam{position:absolute;width:0;height:0;pointer-events:none}.steam i{position:absolute;left:-45px;top:-60px;width:90px;height:120px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,255,255,.75),rgba(255,255,255,0));filter:blur(10px)}.bg{position:absolute;inset:-4%;background-size:cover;background-position:center}
 .bg.navy{background:radial-gradient(120% 70% at 50% 10%,#1b3149 0%,#0f1c2b 55%,#09111a 100%)}.bg.carbon{background:linear-gradient(180deg,#1d1e21,#111214)}
 .bg.cream{background:linear-gradient(160deg,#faf6ee 0%,#efe6d6 100%)}.bg.rays::after{content:"";position:absolute;inset:0;background:repeating-conic-gradient(from 0deg at 50% 32%,rgba(255,255,255,.0) 0deg 6deg,rgba(255,255,255,.38) 6deg 9deg)}
 .bg.desk{background:linear-gradient(150deg,#4a2e18 0%,#2a1a0e 60%,#1a0f08 100%)}.bg.beige{background:radial-gradient(90% 60% at 40% 40%,#e5d2b0 0%,#cdb088 70%,#b8976c 100%)}
@@ -676,6 +781,7 @@ function loudnorm2(inp, out, I = -14, TP = -1.5, LRA = 11) {
 
 export async function renderDrama(dir, { draft = false, log = console.log } = {}) {
   const t0 = Date.now();
+  await dramaLayers(dir, { log });
   const { dir: HF, plan, drama: d, timing } = buildDrama(dir, { draft });
   if (!timing) log("drama: no acted voice yet (node scripts/drama.mjs voice <dir>): rendering with estimated timings and no voice");
   const silent = path.join(HF, "video.mp4");
@@ -693,24 +799,26 @@ export async function renderDrama(dir, { draft = false, log = console.log } = {}
 }
 
 export async function dramaStills(dir, { log = console.log } = {}) {
+  await dramaLayers(dir, { log });
   const { dir: HF, plan } = buildDrama(dir, { draft: true });
   const tmp = path.join(HF, "stills.mp4"), out = path.join(dir, "stills");
   hf(HF, ["render", ".", "-o", tmp, "--quality", "draft", "--fps", "15", "--quiet"]);
   fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
   const times = [...plan.beats.map((b) => r3(b.start + b.dur * 0.8)), ...(plan.end ? [r3(plan.total - 0.3)] : [])];
   times.forEach((t, k) => spawnSync("ffmpeg", ["-v", "error", "-y", "-ss", String(t), "-i", tmp, "-frames:v", "1", "-q:v", "3", path.join(out, `${String(k + 1).padStart(2, "0")}_${t.toFixed(1)}s.jpg`)]));
-  fs.rmSync(tmp, { force: true });
-  log(`drama: ${times.length} stills → ${path.relative(ROOT, out)}`);
+  fs.renameSync(tmp, path.join(out, "draft.mp4")); // the moving draft too: living pictures only show in motion
+  log(`drama: ${times.length} stills + draft.mp4 → ${path.relative(ROOT, out)}`);
   return { stills: times.length, dir: out };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const [cmd, dd] = process.argv.slice(2);
   const dir = dd ? path.resolve(dd) : null;
-  if (!cmd || !dir || !fs.existsSync(path.join(dir, "drama.json"))) { console.log("usage: node scripts/drama.mjs check|draw|voice|build|stills|render <dir with drama.json> [--draft] [--no-listen]"); process.exit(cmd ? 1 : 0); }
+  if (!cmd || !dir || !fs.existsSync(path.join(dir, "drama.json"))) { console.log("usage: node scripts/drama.mjs check|draw|layers|voice|build|stills|render <dir with drama.json> [--draft] [--no-listen]"); process.exit(cmd ? 1 : 0); }
   const run = {
     check: () => { const { texts, ...r } = validateDrama(readJson(path.join(dir, "drama.json")), { dir, timing: dramaTiming(dir) }); return r; },
     draw: () => dramaDraw(dir),
+    layers: () => dramaLayers(dir),
     voice: () => dramaVoice(dir, { listen: !process.argv.includes("--no-listen") }),
     build: () => { const r = buildDrama(dir); return { built: path.relative(process.cwd(), path.join(r.dir, "index.html")), seconds: r.plan.total }; },
     stills: () => dramaStills(dir),
