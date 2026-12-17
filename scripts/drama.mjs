@@ -190,6 +190,7 @@ export function validateDrama(d, { facts = factsOf(), dir = null, timing = null 
     if (b.title && [...String(b.title)].length > 16) warnings.push(`beat ${i + 1}: title "${b.title}" is long: the references use two short words`);
     if (b.title && b.caption?.b) warnings.push(`beat ${i + 1}: the title takes the gold punch's place (caption.b is not shown)`);
     if ((b.picture || b.prompt) && !b.block && !b.clip && !b.behind && !b.title) warnings.push(`beat ${i + 1}: give the shot a word, as the references do: "behind" (a person in it) or "title" (an object or a view)`);
+    for (const n of [].concat(b.like ?? [])) if (!Number.isInteger(n) || n < 1 || n >= i + 1) errors.push(`beat ${i + 1}: "like": ${n} must be an earlier beat (its picture is drawn first)`);
     if (b.prompt && FLAT_LIGHT.test(b.prompt)) errors.push(`beat ${i + 1}: the picture asks for "${b.prompt.match(FLAT_LIGHT)[0]}": the references are lit low and golden (dusk, golden hour, warm lamps); flat daylight reads as a stock photo`);
     const bw = typeof b.behind === "object" ? b.behind?.text : b.behind;
     if (bw && String(bw).length > 10) warnings.push(`beat ${i + 1}: the word behind the person "${bw}" is long: one short word reads best`);
@@ -459,7 +460,10 @@ export async function dramaDraw(dir, { log = console.log } = {}) {
     const rel = b.picture ?? b.block?.picture ?? `pictures/b${String(i + 1).padStart(2, "0")}.png`, out = path.resolve(dir, rel);
     if (fs.existsSync(out)) continue;
     const refs = b.grill ? fs.readdirSync(path.join(ROOT, "factory", "house", "material")).filter((f) => /material(-cable)?\.jpg$/.test(f)).map((f) => path.join(ROOT, "factory", "house", "material", f)) : [];
-    log(`draw: beat ${i + 1} (${drawer})`);
+    // the same person in every shot: "like": [1, 3] lays those beats' pictures beside the prompt (faces, clothes, home)
+    const pad = (n) => String(n).padStart(2, "0"), like = [].concat(b.like ?? []).map((n) => { const bb = d.beats[n - 1]; return bb && path.resolve(dir, bb.picture ?? bb.block?.picture ?? `pictures/b${pad(n)}.png`); }).filter((f) => f && fs.existsSync(f));
+    if (like.length) { refs.push(...like); b.prompt = `${b.prompt}\nThe attached picture(s) show the same people and home: keep every face, hair, clothes and the room exactly the same.`; }
+    log(`draw: beat ${i + 1} (${drawer})${like.length ? ` like beat ${[].concat(b.like).join(", ")}` : ""}`);
     await pc.drawPicture(`${b.prompt}\n\n${look}${b.grill ? `\n${grill}` : ""}`, out, refs, { drawer, settings });
     // the first dramas came back as flat bright daylight (0.47–0.61, 7–17 % burnt white): measured, redrawn once
     const st = fs.existsSync(out) ? lookStats(out) : null;
