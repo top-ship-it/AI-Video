@@ -351,6 +351,7 @@ export async function dramaDraw(dir, { log = console.log } = {}) {
   const look = "Photoreal premium cinematic still, vertical 9:16, golden-hour or soft window light, shallow depth of field, warm but natural colour, a modern premium Indian home; one calm subject; leave quiet space in the lower third for two lines of text; no text, letters or logos in the picture; people never look into the lens.";
   const grill = "The balcony grill, if visible: many thin light-grey stainless cables in a smooth clear sheath, evenly spaced, between two slim anodised aluminium tracks (one under the ceiling edge, one on the low wall). Never thick bars or a mesh.";
   let made = 0;
+  const drawn = [];
   for (const [i, b] of (d.beats ?? []).entries()) {
     if (!b.prompt) continue;
     const rel = b.picture ?? b.block?.picture ?? `pictures/b${String(i + 1).padStart(2, "0")}.png`, out = path.resolve(dir, rel);
@@ -358,10 +359,15 @@ export async function dramaDraw(dir, { log = console.log } = {}) {
     const refs = b.grill ? fs.readdirSync(path.join(ROOT, "factory", "house", "material")).filter((f) => /material(-cable)?\.jpg$/.test(f)).map((f) => path.join(ROOT, "factory", "house", "material", f)) : [];
     log(`draw: beat ${i + 1} (${drawer})`);
     await pc.drawPicture(`${b.prompt}\n\n${look}${b.grill ? `\n${grill}` : ""}`, out, refs, { drawer, settings });
-    if (b.block && !b.block.picture) b.block.picture = rel; else if (!b.block) b.picture = rel;
+    drawn.push([i, rel]);
     made++;
   }
-  if (made) fs.writeFileSync(path.join(dir, "drama.json"), JSON.stringify(d, null, 2));
+  // drawing takes minutes: write the picture paths into drama.json as it is NOW (it may have been edited meanwhile)
+  if (made) {
+    const now = readJson(path.join(dir, "drama.json"));
+    for (const [i, rel] of drawn) { const b = now.beats?.[i]; if (!b) continue; if (b.block && !b.block.picture) b.block.picture = rel; else if (!b.block && !b.picture) b.picture = rel; }
+    fs.writeFileSync(path.join(dir, "drama.json"), JSON.stringify(now, null, 2));
+  }
   return { drawn: made, drawer };
 }
 
