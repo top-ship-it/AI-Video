@@ -85,11 +85,46 @@ export function dramaPlan(d, timing = null) {
     const mine = lines.filter((l) => l.beat === "end");
     let c = t + 0.5;
     const said = mine.map((l, k) => { const s = c + (k ? (l.pause ?? 0.3) : 0); const e = s + lineDur(l, timing); c = e; return { ...l, start: r3(s), end: r3(e) }; });
-    const dur = r3(Math.max(+d.end.dur || 4.5, c - t + 1.4));
+    const card = dramaEndCard(null, d);
+    const dur = r3(Math.max(+d.end.dur || 4.5, c - t + 1.4, card?.seconds ?? 0));
     end = { ...d.end, start: t, dur, tr: d.end.transition ?? "white", said };
     t = r3(t + dur);
   }
   return { beats, end, total: r3(t), lines: [...beats.flatMap((b) => b.said), ...(end?.said ?? [])] };
+}
+
+/** The animated end cards (factory/house/endcards.json; owner, 12 Dec 2026: "I like all, use all one by one as a
+ *  rotate"), the same ten the clip reels use. A drama takes the next card after the newest other reel's (edit.json
+ *  house.endStyle or drama.json end.style) and pins it in drama.json end.style; "classic" keeps the drawn card. The
+ *  end lasts at least the card (6.5 s); its contacts come in during its last seconds, the ask sits below them.
+ *  With pin false (planning) nothing is written: only the length counts. */
+export function dramaEndCard(dir, d, { pin = false, log = () => {} } = {}) {
+  const m = readJson(path.join(ROOT, "factory", "house", "endcards.json"), null), st = readJson(path.join(ROOT, "factory", "settings.json"), {});
+  if (!d?.end || d.end.style === "classic" || !m?.cards?.length || st.endCards?.rotate === false) return null;
+  let id = d.end.style;
+  if (!m.cards.some((c) => c.id === id)) {
+    if (!pin) return { id: null, seconds: +(m.seconds ?? 6.5) };
+    const reels = path.join(ROOT, "factory", "reels");
+    const used = fs.readdirSync(reels).filter((r) => !r.startsWith("_") && path.resolve(reels, r) !== path.resolve(dir)).sort()
+      .map((r) => readJson(path.join(reels, r, "edit.json"), null)?.house?.endStyle ?? readJson(path.join(reels, r, "drama.json"), null)?.end?.style)
+      .filter((x) => m.cards.some((c) => c.id === x));
+    const i = used.length ? m.cards.findIndex((c) => c.id === used.at(-1)) : -1;
+    id = m.cards[(i + 1) % m.cards.length].id;
+    d.end.style = id;
+    const f = path.join(dir, "drama.json"), raw = readJson(f, {});
+    raw.end = { ...(raw.end ?? {}), style: id };
+    fs.writeFileSync(f, JSON.stringify(raw, null, 2));
+    log(`drama: end card "${id}" (the next in the rotation)`);
+  }
+  const c = m.cards.find((x) => x.id === id), file = path.join(ROOT, "factory", "house", "endcards", `${id}.mp4`);
+  if (pin && !fs.existsSync(file)) { // rendered once, then shared by every reel that gets this card
+    const py = [path.join(ROOT, "tools", "effects-venv", "Scripts", "python.exe"), path.join(ROOT, "tools", "effects-venv", "bin", "python")].find((x) => fs.existsSync(x)) ?? "python";
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    log(`drama: rendering the end card "${id}" once`);
+    const r = spawnSync(py, ["-I", path.join(ROOT, "scripts", "endcards", "render.py"), id, file], { encoding: "utf8", maxBuffer: 1 << 26, cwd: ROOT });
+    if (r.status !== 0 || !fs.existsSync(file)) { log(`drama: end card ${id} failed, the drawn card is used: ${(r.stderr || r.stdout || "").trim().split("\n").pop()}`); return null; }
+  }
+  return { id, file, seconds: +(c.seconds ?? m.seconds ?? 6.5), askY: +(m.askY ?? 0.8), dark: c.bg !== "cream" };
 }
 
 /** Every word that goes on screen (fresh-words rule) and every word that is said. */
@@ -637,9 +672,11 @@ const DEF = {
   gujarati: { quote: "બાલ્કનીનું ક્વોટેશન", rows: (f) => [{ k: "કેબલ", v: "SS 316" }, { k: "જાડાઈ", v: `${f.product?.cableDiameterMm ?? 2.5} mm` }, { k: "વોરંટી", v: "લેખિત" }], wTitle: "લેખિત વોરંટી", wLabels: ["કેબલ", "ટ્રેક અને હાર્ડવેર", "ફિટિંગનું કામ"], unit: "વર્ષ", fine: "મર્યાદિત વોરંટી. શરતો લાગુ." },
   hindi: { quote: "बालकनी का कोटेशन", rows: (f) => [{ k: "केबल", v: "SS 316" }, { k: "मोटाई", v: `${f.product?.cableDiameterMm ?? 2.5} mm` }, { k: "वारंटी", v: "लिखित" }], wTitle: "लिखित वारंटी", wLabels: ["केबल", "ट्रैक और हार्डवेयर", "फिटिंग का काम"], unit: "साल", fine: "सीमित वारंटी. शर्तें लागू." },
 };
-DEF.hinglish = DEF.hindi;
+/* Hinglish reels read in Roman letters, like their captions and the chats */
+DEF.hinglish = { quote: "Balcony ka quotation", rows: (f) => [{ k: "Cable", v: "SS 316" }, { k: "Motai", v: `${f.product?.cableDiameterMm ?? 2.5} mm` }, { k: "Warranty", v: "Likhit" }], wTitle: "Likhit warranty", wLabels: ["Cable", "Track aur hardware", "Fitting ka kaam"], unit: "saal", fine: "Seemit warranty. Sharten laagu." };
 export function buildDrama(dir, { draft = false } = {}) {
   const d = readJson(path.join(dir, "drama.json"));
+  const card = dramaEndCard(dir, d, { pin: true, log: console.log });
   const facts = factsOf(), timing = dramaTiming(dir), P = dramaPlan(d, timing);
   const L = DEF[d.captionLang ?? d.lang ?? "gujarati"] ?? DEF.gujarati;
   const HF = path.join(dir, "drama-hf");
@@ -849,6 +886,16 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
   if (P.end) {
     const e = P.end, ov = DRAMA_TRANSITIONS[e.tr] ?? 0.6, s0 = at(e.start - ov), dur = r3(e.dur + ov), light = e.bg === "cream";
     const phone = String(facts.company?.phone ?? "").replace(/^\+91\s*/, ""), site = facts.company?.website ?? "", ig = facts.company?.instagram ?? "";
+    const cardSrc = card && e.dur <= card.seconds + 0.05 ? asset(card.file) : null;
+    if (cardSrc) { // the animated card is the end: it brings the logo, the tagline and the contacts; the ask goes below them
+      const z = 20 + P.beats.length * 2;
+      wraps.push(`<div class="vw" id="end-vw" style="z-index:${z - 1}"><video id="end-v" class="clip" src="${cardSrc}" muted playsinline data-start="${at(e.start)}" data-duration="${r3(e.dur)}" data-media-start="0" data-track-index="6"></video></div>`);
+      endHtml = `<section id="end" class="clip beat endc${card.dark ? "" : " light"}" data-start="${s0}" data-duration="${dur}" data-track-index="2" style="z-index:${z}"><div class="t eask cask" id="end-ask" style="top:${Math.round(H * card.askY)}px">${esc(e.ask ?? "")}</div></section>`;
+      JS.push(`tl.fromTo("#end-vw",{opacity:0},{opacity:1,duration:0.3,ease:"none",immediateRender:false},${at(e.start)});`); /* the card plays from the end's start (the white flash covers the cut) */
+      if (e.tr === "white") JS.push(`tl.fromTo("#fx-flash",{opacity:0},{opacity:1,duration:0.35,ease:"power1.in",immediateRender:false},${at(e.start - 0.35)});tl.to("#fx-flash",{opacity:0,duration:0.5,ease:"power1.out"},${at(e.start)});`);
+      if (e.ask) JS.push(blur("#end-ask", e.start + 0.6));
+    } else {
+    if (card) console.log(`drama: the end voice runs ${e.dur} s, longer than the ${card.seconds} s end card: the drawn card is used`);
     endHtml = `<section id="end" class="clip beat endc${light ? " light" : ""}" data-start="${s0}" data-duration="${dur}" data-track-index="2" style="z-index:${20 + P.beats.length * 2}"><div class="bg ${light ? "cream rays" : "navy"}"></div>${light ? "" : orbs("end", s0, dur, 97)}
 <div class="ecol" id="end-col">${logo ? `<div class="elogo"><img id="end-logo" src="${logo}"><div class="shine" id="end-shine"></div></div>` : ""}<div class="t etag" id="end-tag">${esc(e.tagline ?? facts.company?.brandLine ?? "")}</div><div class="erule" id="end-rule"></div>
 <div class="t eask" id="end-ask">${esc(e.ask ?? "")}</div><div class="t ephone" id="end-phone">${esc(phone)}</div><div class="t esite" id="end-site">${esc(site)}</div><div class="t eig" id="end-ig">${esc(ig)}</div></div></section>`;
@@ -859,6 +906,7 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
     JS.push(`tl.fromTo("#end-rule",{scaleX:0},{scaleX:1,duration:0.6,ease:"power2.out",immediateRender:false},${at(ls + 0.7)});`);
     ["tag", "ask", "phone", "site", "ig"].forEach((q, j) => JS.push(blur(`#end-${q}`, ls + 0.6 + j * 0.22)));
     JS.push(`tl.fromTo("#end-col",{scale:1},{scale:1.07,duration:${dur},ease:"sine.inOut",immediateRender:false},${s0});`);
+    }
   }
   // the small logo badge the reference reels keep in a corner (not on the end card)
   const bugEnd = P.end ? P.end.start : P.total, bugKind = d.bug ?? "logo";
@@ -910,7 +958,7 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
 .elogo{position:relative;width:520px;height:572px;overflow:hidden}.elogo img{width:100%;height:100%;object-fit:contain;opacity:0}
 .shine{position:absolute;inset:0;background:linear-gradient(105deg,rgba(255,255,255,0) 35%,rgba(255,250,235,.6) 50%,rgba(255,255,255,0) 65%);mix-blend-mode:screen;transform:translateX(-120%)}
 .etag{font-weight:600;font-size:24px;letter-spacing:.3em;text-transform:uppercase;margin-top:30px;color:rgba(246,242,234,.8)}.light .etag{color:#6d6457}
-.erule{width:280px;height:2px;background:${gold};margin:40px 0 36px;transform:scaleX(0)}.eask{font-weight:700;font-size:46px;color:${gold}}.light .eask{color:#8a6a2e}
+.erule{width:280px;height:2px;background:${gold};margin:40px 0 36px;transform:scaleX(0)}.eask{font-weight:700;font-size:46px;color:${gold}}.light .eask{color:#8a6a2e}.cask{position:absolute;left:70px;right:70px;text-align:center;text-shadow:0 2px 18px rgba(0,0,0,.45)}.light .cask{text-shadow:none}
 .ephone{font-weight:700;font-size:88px;margin-top:22px;letter-spacing:.01em}.esite{font-weight:600;font-size:40px;margin-top:12px;opacity:0}.eig{font-weight:500;font-size:32px;margin-top:10px;color:rgba(246,242,234,.65)}.light .eig{color:#6d6457}
 #fx-flash{position:absolute;inset:0;background:#fffaf0;opacity:0;z-index:900;pointer-events:none}
 #fx-leak{position:absolute;left:-30%;top:-10%;width:160%;height:120%;opacity:0;z-index:890;pointer-events:none;background:radial-gradient(60% 45% at 50% 50%,rgba(255,190,110,.55),rgba(255,140,60,.2) 50%,rgba(255,140,60,0) 75%);mix-blend-mode:screen}

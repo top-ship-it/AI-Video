@@ -30,6 +30,10 @@ made holds the next new reel back. Clip reels are made only from clips the owner
    (come out, look, your yellow kite); "the music box tune" → "the same tune, and the two of us"; "a rainbow" →
    "seven colours, one address… my home"; "an empty box?" → "peace of mind, from me".
 6. **The brand tag** (said, quiet and warm), then the **end card**: logo, tagline, the ask, phone, website.
+   The end card is one of the ten **animated end cards** (factory/house/endcards.json, the clip reels' rotation:
+   owner, 12 Dec 2026, "use all one by one as a rotate"): `render` / `stills` pin the next one in `end.style`; the
+   end lasts at least the card (6.5 s), the ask shows below its contacts. Keep the end voice under ~5 s (a longer
+   one falls back to the drawn card); `"style": "classic"` asks for the drawn card.
 7. **Length**: the references are 16–60 s; ours are 45–60 s (owner's rule). One shot per spoken phrase: a cut every
    2.5–4 s (0.2–0.3 cuts a second), every picture slowly moving.
 
