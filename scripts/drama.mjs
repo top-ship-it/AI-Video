@@ -332,12 +332,17 @@ export function heardLines(lines, words) {
     // speech-to-text may write an English phrase in Latin letters ("Premium Invisible Grills"): another script is not a garble
     const latin = (s) => { const t = plain(s).replace(new RegExp(BRAND_SAID.source, "gi"), ""), n = (t.match(/\p{L}/gu) ?? []).length; return n ? (t.match(/[A-Za-z]/g) ?? []).length / n : 0; };
     if (got && Math.abs(latin(l.line) - latin(got)) > 0.5) return { key: l.key, who: l.who, said: plain(l.line), heard: got, score: null, note: "heard in another script" };
+    // a Hinglish line (Roman letters) comes back half in Devanagari ("Invisible grill बहुत महंगा होगा यार", 18 Dec 2026):
+    // not a garble either; the claims check on the whole transcript still runs
+    if (got && latin(l.line) > 0.8 && /[\u0900-\u0DFF]/u.test(got)) return { key: l.key, who: l.who, said: plain(l.line), heard: got, score: null, note: "heard in another script" };
     const dice = (x, y) => { const a = pairs(x), b = pairs(y); let both = 0, na = 0, nb = 0; for (const [p, n] of a) { na += n; both += Math.min(n, b.get(p) ?? 0); } for (const n of b.values()) nb += n; return na + nb ? (2 * both) / (na + nb) : 0; };
     // a whole word can go missing while the line still scores well (v3 dropped "આકાશ" from "આકાશ એવું જ ખુલ્લું…", 0.87):
     // every written word of 3+ letters must be heard, near enough (લેસર ~ લેઝર, માગ્યું ~ માંગ્યું)
     const toks = (s) => plain(s).replace(new RegExp(BRAND_SAID.source, "gi"), " ").toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => (w.match(/\p{L}/gu) ?? []).length >= 3);
     const hw = toks(got), cand = [...hw, ...hw.slice(1).map((w, i) => hw[i] + w)];
-    const missing = got ? toks(l.line).filter((w) => !cand.some((h) => dice(w, h) >= 0.5)) : [];
+    // a number said in words comes back in digits ("ek sau pachaas" → "150"): its words are not missing
+    const NUMW = /^(ek|do|teen|tin|char|chaar|paanch|panch|chhe|cheh|saat|aath|nau|das|bees|tees|chalis|pachaas|pachas|sau|so|hazaar|hazar|lakh|point|dedh|dhai|sava|saade)$/i;
+    const missing = got ? toks(l.line).filter((w) => !cand.some((h) => dice(w, h) >= 0.5) && !(/\d/.test(got) && NUMW.test(w))) : [];
     return { key: l.key, who: l.who, said: plain(l.line), heard: got, score: +dice(norm(l.line), norm(got)).toFixed(2), ...(missing.length ? { missing } : {}) };
   });
 }
