@@ -110,6 +110,10 @@ export function validateThree(shots = []) {
         if (!(Array.isArray(q) && q.length === 4 && q.every((p) => Array.isArray(p) && p.length === 2 && p.every((v) => typeof v === "number" && v >= -0.2 && v <= 1.2))))
           errors.push(`${n}: needs "quad": the balcony opening's 4 corners in the footage at "at", [[x, y] top-left, top-right, bottom-right, bottom-left] as shares of the frame`);
         if (it.count !== undefined && !(+it.count >= 4 && +it.count <= 40)) errors.push(`${n}: count is 4–40 cables`);
+        if (it.real !== undefined && typeof it.real !== "boolean") errors.push(`${n}: "real" is true (built in 3D through the footage's camera, the default) or false (the drawn grill, pinned)`);
+        if (it.fov !== undefined && !(+it.fov >= 30 && +it.fov <= 100)) errors.push(`${n}: fov is the phone's vertical field of view, 30–100 degrees`);
+        for (const k of ["width", "height"]) if (it[k] !== undefined && !(+it[k] >= 40 && +it[k] <= 2000)) errors.push(`${n}: ${k} is the opening's real ${k} in cm, 40–2000`);
+        if (dur < 4) warnings.push(`${n}: the grill is built in ${dur.toFixed(1)} s: give it 4–8 s so the tracks, screws and cables can be seen going in`);
       }
       if (it.pin !== undefined && typeof it.pin !== "boolean") errors.push(`${n}: "pin" is true (follow the footage) or false`);
       if (isFullFrame(it) && it.behind) errors.push(`${n}: a ${it.kind} scene fills the frame: it cannot sit behind the person`);
@@ -133,8 +137,8 @@ const PAGE = (K) => `<!doctype html><html><head><meta charset="utf-8"><style>htm
 
 /** The cache key of one item's frames: the item, the size, the frame rate and the stage code. */
 function itemKey(it, W, fps) {
-  const { id, ...rest } = it;
-  return createHash("sha1").update(JSON.stringify(rest)).update(`|${W}|${fps}|`).update(fs.readFileSync(STAGE)).update(fs.readFileSync(SCENES_JS)).digest("hex").slice(0, 12);
+  const { id, bgFile, ...rest } = it;
+  return createHash("sha1").update(JSON.stringify(rest)).update(bgFile && fs.existsSync(bgFile) ? fs.readFileSync(bgFile) : "").update(`|${W}|${fps}|`).update(fs.readFileSync(STAGE)).update(fs.readFileSync(SCENES_JS)).digest("hex").slice(0, 12);
 }
 
 /**
@@ -148,6 +152,7 @@ export async function renderThree(items, { W = 1080, fps = 30, outDir, log = () 
   if (!three) throw new Error("three.js is not installed (npm install in the factory folder)");
   fs.mkdirSync(outDir, { recursive: true });
   const K = W / 1080, out = [], todo = [];
+  const BG = new Map(items.filter((it) => it.bgFile).map((it) => [it.id, it.bgFile]));
   for (const it of items) {
     const dir = path.join(outDir, it.id), key = itemKey(it, W, fps), meta = path.join(dir, "item.json");
     let m = null; try { m = JSON.parse(fs.readFileSync(meta, "utf8")); } catch { /* new */ }
@@ -171,6 +176,7 @@ export async function renderThree(items, { W = 1080, fps = 30, outDir, log = () 
         else if (p === "/scenes.js") file = SCENES_JS;
         else if (p.startsWith("/three/")) file = path.join(three, p.slice(7));
         else if (p.startsWith("/fonts/")) file = path.join(FONTS, path.basename(p));
+        else if (p.startsWith("/bg/")) file = BG.get(path.basename(p, ".jpg")) ?? null; // a footage frame (real install)
         if (!file || !fs.existsSync(file)) return route.fulfill({ status: 404, body: "" });
         return route.fulfill({ status: 200, contentType: MIME[path.extname(file)] ?? "application/octet-stream", body: fs.readFileSync(file) });
       });
@@ -181,7 +187,8 @@ export async function renderThree(items, { W = 1080, fps = 30, outDir, log = () 
       for (const { it, dir, key, meta } of todo) {
         fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
         const n = Math.max(1, Math.round(it.dur * fps)), t0 = Date.now();
-        await page.evaluate((x) => window.__three.mount(x), it);
+        const { bgFile, ...shown } = it;
+        await page.evaluate((x) => window.__three.mount(x), bgFile ? { ...shown, bgUrl: `/bg/${it.id}.jpg` } : shown);
         for (let f = 0; f < n; f++) {
           const url = await page.evaluate((t) => window.__three.frame(t), f / fps);
           fs.writeFileSync(path.join(dir, `f_${String(f + 1).padStart(4, "0")}.png`), Buffer.from(url.slice(url.indexOf(",") + 1), "base64"));
@@ -213,7 +220,56 @@ function pyfx() {
  * at: where the item starts in it (seconds). Returns the drawn result with the pinned frames' dir and box; frames are
  * kept while the item, the footage and the tracker do not change.
  */
-export function pinThree(r, it, { clip, at = 0, W = 1080, fps = 30, log = () => {} }) {
+export async function pinThree(r, it, opts) {
+  if (it.kind === "install" && Array.isArray(it.quad) && it.real !== false) {
+    try { return await installReal(r, it, opts); }
+    catch (e) { (opts.log ?? (() => {}))(`3D ${it.id}: the real 3D grill failed (${String(e.message ?? e).split("\n")[0].slice(0, 140)}), pinning the drawn one instead`); }
+  }
+  return pinFlat(r, it, opts);
+}
+
+/**
+ * The install grill built in true 3D (owner, 18 Dec 2026: "real animation of grill assembling, not this cheap
+ * animation"): three_pin.py solves the phone's camera on every frame from the tracked opening, the grill is drawn by
+ * three.js through that camera (tracks, screws turning in, cables dropping one by one and pulled tight, lit by the
+ * footage itself, shadows on the ledge), then nudged the last few px onto the tracked corners.
+ */
+async function installReal(r, it, { clip, at = 0, W = 1080, fps = 30, log = () => {} }) {
+  const Hh = Math.round(W * 16 / 9), base = `${r.dir}_real`, n = r.frames;
+  fs.mkdirSync(base, { recursive: true });
+  const st = fs.statSync(clip);
+  const key = createHash("sha1").update(`${st.size}|${st.mtimeMs}|${at}|${W}|${fps}|${n}|${JSON.stringify([it.quad, it.fov, it.width, it.height])}|`).update(fs.readFileSync(PIN_PY)).digest("hex").slice(0, 12);
+  const posesFile = path.join(base, "poses.json"), bgFile = path.join(base, "bg.jpg"), metaF = path.join(base, "solve.json");
+  let m = null; try { m = JSON.parse(fs.readFileSync(metaF, "utf8")); } catch { /* new */ }
+  if (m?.key !== key || !fs.existsSync(posesFile)) {
+    const spec = path.join(base, "spec.json"), t0 = Date.now();
+    fs.writeFileSync(spec, JSON.stringify({ solve: true, clip: path.resolve(clip), at, fps, frames: n, size: [W, Hh], quad: it.quad,
+      fov: it.fov, width: it.width, height: it.height, poses_out: posesFile, bg_out: bgFile }));
+    const p = spawnSync(pyfx(), ["-I", PIN_PY, spec], { encoding: "utf8", maxBuffer: 1 << 24 });
+    if (p.status !== 0) throw new Error(`camera solve: ${(p.stderr || p.stdout || "").trim().split("\n").pop()}`);
+    m = { key, ...JSON.parse(p.stdout.trim().split("\n").pop()) };
+    fs.writeFileSync(metaF, JSON.stringify(m));
+    log(`3D ${it.id}: camera solved, opening ${m.width}x${m.height} cm, ${m.tracked}/${m.frames} frames tracked, fits within ${m.reprojection} px, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  }
+  const poses = JSON.parse(fs.readFileSync(posesFile, "utf8"));
+  const { quad, real, ...look } = it;
+  const [d] = await renderThree([{ ...look, id: `${it.id}_3d`, dur: n / fps, poses, ss: 2, ...(fs.existsSync(bgFile) ? { bgFile } : {}) }], { W, fps, outDir: base, log });
+  const out = path.join(base, "pin"), meta = path.join(out, "pin.json");
+  const pkey = createHash("sha1").update(fs.readFileSync(path.join(d.dir, "item.json"))).update(key).digest("hex").slice(0, 12);
+  let pm = null; try { pm = JSON.parse(fs.readFileSync(meta, "utf8")); } catch { /* new */ }
+  if (pm?.key === pkey && fs.existsSync(path.join(out, `f_${String(d.frames).padStart(4, "0")}.png`))) return { ...r, dir: out, box: pm.box, pinned: true, weak: m.weak, real: true };
+  fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
+  const spec = path.join(base, "correct.json");
+  fs.writeFileSync(spec, JSON.stringify({ correct: posesFile, clip: path.resolve(clip), at, fps, frames_in: path.resolve(d.dir), frames_out: path.resolve(out), size: [W, Hh] }));
+  const p = spawnSync(pyfx(), ["-I", PIN_PY, spec], { encoding: "utf8", maxBuffer: 1 << 24 });
+  if (p.status !== 0) throw new Error(`placing the grill: ${(p.stderr || p.stdout || "").trim().split("\n").pop()}`);
+  const res = JSON.parse(p.stdout.trim().split("\n").pop());
+  fs.writeFileSync(meta, JSON.stringify({ key: pkey, ...res }));
+  log(`3D ${it.id}: real 3D grill built into the opening (${res.frames} frames${m.weak ? `, ${m.weak} weakly tracked` : ""})`);
+  return { ...r, dir: out, box: res.box, pinned: true, weak: m.weak, real: true };
+}
+
+function pinFlat(r, it, { clip, at = 0, W = 1080, fps = 30, log = () => {} }) {
   const out = `${r.dir}_pin`, meta = path.join(out, "pin.json"), Hh = Math.round(W * 16 / 9);
   const st = fs.statSync(clip);
   const key = createHash("sha1").update(fs.readFileSync(path.join(r.dir, "item.json"))).update(`|${st.size}|${st.mtimeMs}|${at}|${W}|${fps}|${JSON.stringify(it.quad ?? null)}|`)

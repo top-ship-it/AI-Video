@@ -56,7 +56,7 @@ const scenes = validateThree([
   { "3d": [{ kind: "kit", show: "print", until: 4 }] },
   { "3d": [{ kind: "balcony", home: "bungalow", time: "golden", until: 6 }] },
   { "3d": [{ kind: "demo", test: "ball", until: 4 }] },
-  { "3d": [{ kind: "install", quad: QUAD, at: 0.5, until: 4, track: "white" }] },
+  { "3d": [{ kind: "install", quad: QUAD, at: 0.5, until: 5.5, track: "white" }] },
   { "3d": [{ kind: "arrow", cx: 0.5, cy: 0.5, pin: true, until: 2 }] },
 ]);
 ok(scenes.errors.length === 0 && scenes.warnings.length === 0, `a good 3D scene plan passes (${[...scenes.errors, ...scenes.warnings].join("; ")})`);
@@ -66,6 +66,8 @@ ok(has(bad({ kind: "balcony", until: 2 }), /at least 3 s/), "balcony: the fly-in
 ok(has(bad({ kind: "demo", until: 4 }), /test must be/), "demo: needs a test");
 ok(has(bad({ kind: "demo", test: "ball", until: 2 }), /at least 2\.5 s/), "demo: needs 2.5 s");
 ok(has(bad({ kind: "install", until: 3 }), /needs "quad"/), "install: needs the opening's corners");
+ok(validateThree([{ "3d": [{ kind: "install", quad: QUAD, until: 2.5 }] }]).warnings.some((w) => /4–8 s/.test(w)), "install: a squeezed assembly is warned about");
+ok(has(bad({ kind: "install", quad: QUAD, until: 6, real: "yes" }), /"real" is true/), "install: real is true or false");
 ok(has(bad({ kind: "install", quad: [[0, 0], [1, 0], [1, 1]], until: 3 }), /needs "quad"/), "install: four corners");
 ok(has(bad({ kind: "kit", until: 3, track: "gold" }), /track must be/), "track: dark or white");
 ok(has(bad({ kind: "balcony", until: 4, behind: true }), /cannot sit behind/), "a full-frame scene cannot sit behind the person");
@@ -109,11 +111,14 @@ else {
     else {
       const it = { id: "i", kind: "install", quad: QUAD };
       try {
-        const pin = pinThree(res.find((r) => r.id === "i"), it, { clip, at: 0, W: 270, fps: 10 });
+        const pin = await pinThree(res.find((r) => r.id === "i"), it, { clip, at: 0, W: 270, fps: 10, log: () => {} });
         ok(pin.pinned && fs.existsSync(path.join(pin.dir, "f_0006.png")), "install: frames pinned onto the footage");
         ok(pin.box && Math.abs(pin.box[0] - 0.1) < 0.12 && pin.box[1] > 0.2 && pin.box[1] < 0.35, `install: the grill sits on the opening (box ${pin.box?.map((v) => v.toFixed(2)).join(", ")})`);
         ok(!pin.weak, "install: every frame tracked on a textured picture");
-        const again2 = pinThree(res.find((r) => r.id === "i"), it, { clip, at: 0, W: 270, fps: 10 });
+        ok(pin.real === true, "install: built in true 3D through the camera solved from the footage");
+        const flat = await pinThree(res.find((r) => r.id === "i"), { ...it, real: false }, { clip, at: 0, W: 270, fps: 10 });
+        ok(flat.pinned && !flat.real, '"real": false pins the drawn grill instead');
+        const again2 = await pinThree(res.find((r) => r.id === "i"), it, { clip, at: 0, W: 270, fps: 10 });
         ok(again2.pinned && again2.box?.join() === pin.box?.join(), "pinned frames are kept while nothing changes");
       } catch (e) {
         if (/No module named|cannot open|python/i.test(e.message)) skipped("pinning", e.message.slice(0, 120));

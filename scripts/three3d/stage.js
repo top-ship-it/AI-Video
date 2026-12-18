@@ -364,7 +364,9 @@ const MOUNT = {
 // ------------------------------------------------------------------ page API
 const probe = document.createElement('canvas'); probe.width = 135; probe.height = 240;
 const pctx = probe.getContext('2d', { willReadFrequently: true });
-let item = null, box = null;
+let item = null, box = null, ss = 1;
+const out2d = document.createElement('canvas'); out2d.width = Math.round(W * K); out2d.height = Math.round(H * K);
+const octx = out2d.getContext('2d');
 window.__three = {
   ready: false, error: null,
   mount(it) {
@@ -377,21 +379,26 @@ window.__three = {
     camera.position.set(0, 0, DIST); camera.rotation.set(0, 0, 0); camera.updateProjectionMatrix();
     renderer.shadowMap.enabled = false;
     renderer.toneMapping = THREE.NoToneMapping; renderer.toneMappingExposure = 1;
+    // "ss": drawn at ss× the size and scaled down (hair-thin cables stay smooth, never stair-stepped)
+    ss = Math.max(1, Math.min(3, Math.round(+it.ss || 1))); renderer.setPixelRatio(K * ss); renderer.setSize(W, H, false);
     const m = MOUNT[it.kind];
     if (!m) throw new Error(`unknown 3D kind "${it.kind}"`);
     draw = m(it);
+    if (draw && typeof draw.then === 'function') return draw.then((d) => { draw = d; return true; }); // a scene that loads (the footage)
     return true;
   },
   /** Draw t seconds into the item; returns a PNG data URL (straight alpha). */
   frame(t) {
     draw(t, item.dur);
     renderer.render(scene, camera);
-    pctx.clearRect(0, 0, 135, 240); pctx.drawImage(canvas, 0, 0, 135, 240);
+    let src = canvas;
+    if (ss > 1) { octx.clearRect(0, 0, out2d.width, out2d.height); octx.imageSmoothingEnabled = true; octx.imageSmoothingQuality = 'high'; octx.drawImage(canvas, 0, 0, out2d.width, out2d.height); src = out2d; }
+    pctx.clearRect(0, 0, 135, 240); pctx.drawImage(src, 0, 0, 135, 240);
     const a = pctx.getImageData(0, 0, 135, 240).data;
     let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
     for (let y = 0; y < 240; y++) for (let x = 0; x < 135; x++) if (a[(y * 135 + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     if (x1 >= 0) box = box ? [Math.min(box[0], x0), Math.min(box[1], y0), Math.max(box[2], x1), Math.max(box[3], y1)] : [x0, y0, x1, y1];
-    return canvas.toDataURL('image/png');
+    return src.toDataURL('image/png');
   },
   /** Where the item drew, over all frames so far: [x, y, w, h] as shares of the frame (null = nothing drawn). */
   box() { return box ? [box[0] / 135, box[1] / 240, (box[2] - box[0] + 1) / 135, (box[3] - box[1] + 1) / 240] : null; },

@@ -432,4 +432,94 @@ export function mountArrow(it, { scene, W, H }) {
   };
 }
 
-export const SCENES = { kit: mountKit, balcony: mountBalcony, demo: mountDemo, install: mountInstall, arrow: mountArrow };
+// ------------------------------------------------------------------ install, for real (owner, 18 Dec 2026: "there
+// should be real animation of grill assembling, not like this cheap animation"). The grill is built in true 3D in the
+// opening, seen through the footage's own camera (scripts/three_pin.py solves it for every frame: "poses"), lit by the
+// footage itself (its picture is the world's reflections) with a light from outside, and assembled the way it is
+// fitted: the top track is lifted to the slab and screwed, the bottom track set on the parapet and screwed, then the
+// cables come down one after another from the top fittings, swing, are pulled into the bottom fittings and go taut
+// with a small shiver; a light runs along the finished grill. Cables keep their real 2.5 mm (never thicker than about
+// a pixel, fading instead of thickening), cast thin shadows on the ledge and catch the light.
+const CABLE_R = 0.125; // cm: the 2.5 mm cable
+export async function mountInstallReal(it, { scene, camera, renderer, W, H }) {
+  const P = it.poses, Wc = P.width, Hc = P.height, fps = P.fps || 30, poses = P.poses;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  if (it.bgUrl) {
+    const tex = await new THREE.TextureLoader().loadAsync(it.bgUrl);
+    tex.mapping = THREE.EquirectangularReflectionMapping; tex.colorSpace = THREE.SRGBColorSpace;
+    const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromEquirectangular(tex).texture; pm.dispose();
+    scene.environmentIntensity = 0.9;
+  }
+  setCam(camera, P.fov, 2, 60000);
+  // the light comes from outside (behind the grill, as in a balcony shot): rim light on the cables, shadows on the ledge
+  const sunL = new THREE.DirectionalLight(0xfff1de, +it.sun || 1.5);
+  sunL.position.set(Wc * 0.5 - 160, Hc + 260, -320); sunL.target.position.set(Wc / 2, Hc / 2, 0);
+  sunL.castShadow = true; sunL.shadow.mapSize.set(4096, 4096); sunL.shadow.bias = -0.0004; sunL.shadow.normalBias = 0.02; sunL.shadow.radius = 2;
+  Object.assign(sunL.shadow.camera, { left: -Wc * 0.8, right: Wc * 0.8, top: Hc * 0.9, bottom: -Hc * 0.9, near: 10, far: 2000 }); sunL.shadow.camera.updateProjectionMatrix();
+  const fill = new THREE.DirectionalLight(0xffffff, 0.35); fill.position.set(Wc / 2 + 60, Hc * 0.7, 400);
+  scene.add(sunL, sunL.target, fill, new THREE.HemisphereLight(0xeef3f8, 0x8a7d6c, 0.35));
+  // shadow catchers: the parapet's top (the ledge) and the slab's underside, see-through except for the shadows
+  const catcher = (w, d, y, flip, op) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.ShadowMaterial({ opacity: op })); m.rotation.x = flip ? Math.PI / 2 : -Math.PI / 2; m.position.set(Wc / 2, y, d / 2 - 6); m.receiveShadow = true; scene.add(m); return m; };
+  catcher(Wc + 60, 45, 0.05, false, +it.shadow || 0.3); catcher(Wc + 60, 30, Hc - 0.05, true, 0.18);
+  // the two tracks: slim U channels (aluminium, dark by default), with their screws
+  const trackMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(TRACK[it.track] ?? TRACK.dark), metalness: 0.6, roughness: 0.38, clearcoat: 0.3, transparent: true });
+  const screwMat = new THREE.MeshStandardMaterial({ color: '#9EA4AA', metalness: 1, roughness: 0.3 });
+  const mkTrack = (bottom) => {
+    const g = new THREE.Group(), m = new THREE.Mesh(trackGeo(Wc, 2.6, 2.0, 0.3), trackMat);
+    m.castShadow = true; if (bottom) m.rotation.x = Math.PI; g.add(m);
+    const screws = [];
+    for (let x = 12; x < Wc - 6; x += 30) {
+      const sc = new THREE.Group(), head = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.25, 16), screwMat);
+      const slot = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.27, 0.09), new THREE.MeshStandardMaterial({ color: '#3B3F44' }));
+      sc.add(head, slot); sc.position.set(x - Wc / 2, bottom ? 0.45 : -0.45, 0); g.add(sc); screws.push(sc);
+    }
+    scene.add(g); return { g, screws };
+  };
+  const top = mkTrack(false), bot = mkTrack(true);
+  // the cables: one every 2 inches, real thickness, bendable; a crimped fitting at each end
+  const n = clamp(Math.round(+it.count || Math.floor((Wc - 6) / GAP) + 1), 4, 90);
+  const x0 = (Wc - (n - 1) * GAP) / 2, L = Hc - 4;
+  const ferMat = new THREE.MeshStandardMaterial({ color: '#C9CED3', metalness: 1, roughness: 0.22 });
+  const cables = Array.from({ length: n }, (_, i) => {
+    const mat = new THREE.MeshPhysicalMaterial({ color: '#D5D9DD', metalness: 0.4, roughness: 0.28, clearcoat: 0.9, clearcoatRoughness: 0.18, transparent: true, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0 });
+    const c = new Cable(CABLE_R, L, mat, 48); c.mesh.castShadow = true; c.mat = mat;
+    c.x = x0 + i * GAP; c.mesh.position.set(c.x, 2, 0); scene.add(c.mesh);
+    const ft = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 2.2, 12), ferMat), fb = ft.clone();
+    ft.position.set(c.x, Hc - 3.1, 0); fb.position.set(c.x, 3.1, 0); scene.add(ft, fb); c.ft = ft; c.fb = fb;
+    return c;
+  });
+  const v = new THREE.Vector3();
+  return (t, dur) => {
+    const T = Math.max(1.5, dur), k = Math.min(poses.length - 1, Math.max(0, Math.round(t * fps))), ps = poses[k];
+    camera.position.set(ps.p[0], ps.p[1], ps.p[2]); camera.quaternion.set(ps.q[0], ps.q[1], ps.q[2], ps.q[3]); camera.updateMatrixWorld();
+    // 1. the top track is lifted to the slab, then screwed; 2. the bottom track is set on the parapet, then screwed
+    const lift = outCubic(seg(t, T * 0.02, T * 0.16)), set = outCubic(seg(t, T * 0.1, T * 0.24));
+    top.g.position.set(Wc / 2, Hc - 30 * (1 - lift), 18 * (1 - lift)); top.g.rotation.z = 0.06 * (1 - lift);
+    bot.g.position.set(Wc / 2, 28 * (1 - set), 14 * (1 - set)); bot.g.rotation.z = -0.05 * (1 - set);
+    trackMat.opacity = Math.min(clamp(t / (T * 0.05)), 1);
+    const screw = (list, i, a, b) => smooth(seg(t, a + (b - a) * 0.6 * (i / list.length), a + (b - a) * (0.4 + 0.6 * i / list.length)));
+    top.screws.forEach((sc, i) => { const p = screw(top.screws, i, T * 0.15, T * 0.26); sc.visible = p > 0; sc.rotation.y = (1 - p) * 14; sc.position.y = -0.45 - 1.2 * (1 - p); });
+    bot.screws.forEach((sc, i) => { const p = screw(bot.screws, i, T * 0.23, T * 0.32); sc.visible = p > 0; sc.rotation.y = (1 - p) * 14; sc.position.y = 0.45 + 1.2 * (1 - p); });
+    // 3. the cables come down left to right, swing, are pulled into the bottom fitting and go taut
+    const drop = Math.max(0.3, T * 0.09), from = T * 0.3, span = T * 0.48;
+    const ppcK = (H * renderer.getPixelRatio() / 2) / Math.tan(THREE.MathUtils.degToRad(P.fov) / 2);
+    cables.forEach((c, i) => {
+      const s0 = from + span * (n > 1 ? i / (n - 1) : 0), a = seg(t, s0, s0 + drop), len = outCubic(a), tau = t - s0 - drop;
+      c.mesh.visible = a > 0; c.ft.visible = a > 0; c.fb.visible = tau > 0;
+      c.mesh.scale.y = Math.max(0.001, len); c.mesh.position.y = Hc - 2 - L * len;
+      const sway = a < 1 ? 5 * Math.sin(a * Math.PI * 1.6 + i) * (1 - a) : 0;
+      const slack = tau > 0 ? 2.2 * Math.max(0, 1 - tau / 0.18) : 0;
+      const shiver = tau > 0 ? 0.9 * Math.exp(-tau * 5) * Math.sin(tau * 48) : 0;
+      // never thicker than ~1 px: a far cable fades instead of growing fat (the real 2.5 mm reads as a hairline)
+      v.set(c.x, Hc / 2, 0); const d = v.distanceTo(camera.position), realPx = 2 * CABLE_R * ppcK / d, minPx = 1.25;
+      const grow = realPx < minPx ? minPx / realPx : 1;
+      c.bend((u) => [sway * (1 - u) * (1 - u) / grow, (slack + shiver) * Math.sin(Math.PI * u) / grow]); // the mesh is widened by grow
+      c.mesh.scale.x = c.mesh.scale.z = grow; c.mat.opacity = clamp(realPx / minPx, 0.35, 1) * clamp(a * 4);
+      // a glint when it goes taut, and a light running along the finished grill
+      const sw = seg(t, T * 0.84, T * 0.98) * 1.3 - 0.15;
+      c.mat.emissiveIntensity = (tau > 0 ? 0.45 * Math.exp(-tau * 6) : 0) + 0.4 * Math.exp(-((c.x / Wc - sw) ** 2) / 0.004);
+    });
+  };
+}
+
+export const SCENES = { kit: mountKit, balcony: mountBalcony, demo: mountDemo, install: (it, ctx) => (it.poses ? mountInstallReal(it, ctx) : mountInstall(it, ctx)), arrow: mountArrow };

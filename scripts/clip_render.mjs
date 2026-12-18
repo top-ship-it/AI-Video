@@ -193,7 +193,7 @@ const threeName = (x) => `${x.item.kind}${x.item.text ? ` "${x.item.text}"` : x.
 const THREE_CARDS = []; // 3D items in front of the picture, for the face check (shots/motion.json)
 let t0 = 0;
 const BEHIND_LOG = []; // per shot: the words behind the person and where they landed (saved as behind.json)
-shots.forEach((s, i) => {
+for (const [i, s] of shots.entries()) {
   const ci = clipInfo(s.clip), src = path.join(dir, s.clip);
   const tr = TRANSITIONS[s.transition ?? "cut"] ?? TRANSITIONS.cut;
   s.start = i ? t0 - tr[1] : 0; // where this shot begins in the final reel (transitions overlap the previous shot)
@@ -234,7 +234,7 @@ shots.forEach((s, i) => {
   // pinned 3D items (an "install" grill on the balcony opening, an arrow with "pin"): warped onto this shot's picture
   // and tracked with the camera (scripts/three_pin.py) before anything is drawn over it
   for (const x of THREE_ITEMS.filter((y) => y.shot === i && y.r && isPinned(y.item) && !y.r.pinned)) {
-    try { x.r = pinThree(x.r, x.item, { clip: out, at: x.a, W, fps: FPS, log }); }
+    try { x.r = await pinThree(x.r, x.item, { clip: out, at: x.a, W, fps: FPS, log }); }
     catch (e) { log(`shot ${i + 1}: pinning 3D ${threeName(x)} failed, left out: ${String(e.message ?? e).split("\n")[0].slice(0, 160)}`); x.r = null; }
   }
   const b3 = THREE_ITEMS.filter((x) => x.shot === i && x.behind && x.r);
@@ -311,7 +311,7 @@ shots.forEach((s, i) => {
     else log(`shot ${i + 1}: the clip's own sound could not be read, left out (${(ar.stderr || "").trim().split("\n").pop()})`);
   }
   log(`shot ${i + 1}/${shots.length}: ${s.clip} ${s.in.toFixed(2)}–${s.out.toFixed(2)}s ×${s.speed} → ${s.dur.toFixed(2)}s ${s.move ?? "none"} ${s.grade ?? E.grade ?? "natural"}${s.stabilize ? " stabilised" : ""}`);
-});
+}
 
 // ------------------------------------------------------------------ outro (logo + contact on the last frame, blurred)
 const company = facts.company ?? {};

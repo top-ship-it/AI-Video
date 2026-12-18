@@ -257,9 +257,9 @@ time, at most 6 a reel, only website facts, never a load number or a claim the w
                                                                    // pigeon / heavy sack ("push") meets the cables,
                                                                    // they flex and hold; at least 2.5 s
   { "kind": "install", "quad": [[0.48, 0.31], [1.04, 0.23], [1.04, 0.77], [0.45, 0.67]], "at": 0, "until": 7.5 },
-                                                                   // a see-through grill pinned onto the balcony
-                                                                   // opening in the footage and tracked while the
-                                                                   // camera moves
+                                                                   // the real grill built in 3D into the balcony
+                                                                   // opening of the footage, through its own camera;
+                                                                   // 4–8 s
   { "kind": "arrow", "cx": 0.74, "cy": 0.42, "pin": true, "at": 4, "until": 7 }  // a gold 3D arrow at a spot
 ]
 ```
@@ -269,11 +269,18 @@ time, at most 6 a reel, only website facts, never a load number or a claim the w
   install (4–40).
 - `install` needs `quad`: the opening's four corners in the footage at `at` (top-left, top-right, bottom-right,
   bottom-left, shares of the frame; a little outside 0–1 is fine when the opening runs off the frame). Pick it from a
-  still of the shot: the ceiling slab's edge on top, the parapet's top below. `scripts/three_pin.py` (OpenCV, free)
-  tracks the picture from there (corner flow + RANSAC homography) and warps the grill onto it every frame; the render
-  log says how many frames tracked. Best on a balcony shot without a grill and without people in the opening; a
-  shot with a person walking across the opening tracks the wall, not the person. `arrow` with `"pin": true` stays on
-  its spot the same way.
-- Draw time on this PC: about 0.1 s a frame for a scene, plus about 0.25 s a frame to pin; kept between renders
+  still of the shot: the ceiling slab's edge on top, the ledge or parapet top below. `scripts/three_pin.py`
+  (OpenCV, free) tracks the corners (corner flow + RANSAC homography), then solves the phone's real camera on every
+  frame (owner, 18 Dec 2026: a flat drawn grill looked like "2 rupees animation"). three.js builds the grill in true
+  3D through that camera: the top track rises to the slab and the bottom track sets on the ledge, screws turn in, the
+  thin light-grey 2.5 mm cables drop one by one, sway and pull tight, lit by the footage itself with shadows on the
+  ledge; the last few px are nudged onto the tracked corners. The opening is taken as 210 cm high; give `"height"`
+  or `"width"` (cm) when known, `"fov"` (phone's vertical degrees) if the shape looks off, `"real": false` for the
+  old drawn grill. Give it 4–8 s (shorter is warned about: the assembly gets squeezed). The render log says the
+  frames tracked and how closely the camera fits (under ~25 px is good). Best on a balcony shot without a grill
+  and without people in the opening; a person walking across tracks the wall, not the person. `arrow` with
+  `"pin": true` stays on its spot by the tracking alone.
+- Draw time on this PC: about 0.1 s a frame for a scene, plus about 0.25 s a frame to pin (the real install: about
+  0.5 s a frame in all); kept between renders
   while nothing changes. `node scripts/three_layer.mjs demo out.mp4 --set scenes` renders every scene to look at;
   `node factory/tests/three-layer.test.mjs` checks them.
