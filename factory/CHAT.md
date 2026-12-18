@@ -40,8 +40,8 @@ sounds into the reel's mix. Message times are seconds from the start of the beat
 **The living camera** (`liveCamera` in chat_shot.mjs; the owner's motion rule for dramas, 17 Dec 2026: a reel must
 move like the reference reels, median frame change 1.4 or more, and a chat that holds still measures 0.2-0.4): the
 phone's bottom (the composer) stays put and the phone never slides out sideways, so both sides' bubbles stay whole.
-It pushes in (scale 1.26) as each message lands, drifts out (1.12, a little to one side) after it, and fills every
-gap longer than ~1.8 s with slow legs of about 1.5 s. A chat beat measured with it: 1.4-1.5. Give your own `camera`
+It pushes in (scale 1.27) as each message lands, drifts out (1.10, a little to one side) after it, and fills every
+gap longer than ~1.3 s with legs of about 1.1 s (slower legs left a whole chat reel at 0.8). Give your own `camera`
 only for a special shot (the lock screen): then nothing moves unless your keys say so.
 
 Use it as **one shot inside a clip, film or drama reel** (a family chat, a customer asking the price, the site-visit

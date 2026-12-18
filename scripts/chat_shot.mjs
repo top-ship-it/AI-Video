@@ -34,23 +34,23 @@ export function chatSpec(dir, chat, dur) {
 
 /** The living chat camera (owner's motion rule, 17 Dec 2026: a drama moves like the reference reels, median frame
  *  change 1.4+). The phone's bottom (the composer) stays put and it never leaves the frame sideways, so both sides'
- *  bubbles stay whole: a push in (scale 1.26) as each message lands, then a slow drift out (1.12, a little to one side),
- *  and in gaps longer than ~1.8 s more slow legs of about 1.5 s, so the shot never holds still. */
+ *  bubbles stay whole: a push in (scale 1.27) as each message lands, then a drift out (1.10, a little to one side),
+ *  and in gaps longer than ~1.3 s more legs of about 1.1 s, so the shot never holds still. */
 export function liveCamera(messages, dur) {
   const at = (t, scale, x = 0) => ({ t: +t.toFixed(3), scale, x, y: Math.round(930 - 933 * scale) });
   const lands = (messages ?? []).map((m) => m.at).filter((t) => t >= 0 && t < dur).sort((a, b) => a - b);
   const keys = [at(0, 1.2)];
   let side = 1;
   const fill = (from, to) => { // slow legs between two moments
-    const n = Math.floor((to - from) / 1.5);
-    for (let k = 1; k <= n; k++) { side = -side; keys.push(at(from + ((to - from) * k) / n, k % 2 ? 1.12 : 1.2, side * (k % 2 ? 36 : 18))); }
+    const n = Math.floor((to - from) / 1.1);
+    for (let k = 1; k <= n; k++) { side = -side; keys.push(at(from + ((to - from) * k) / n, k % 2 ? 1.1 : 1.22, side * (k % 2 ? 40 : 20))); }
   };
   for (const t of lands) {
     const last = keys.at(-1);
-    if (t - 0.05 - last.t > 1.8) fill(last.t, t - 0.05);
+    if (t - 0.05 - last.t > 1.3) fill(last.t, t - 0.05);
     else if (t - 0.05 > last.t + 0.15) { side = -side; keys.push(last.scale > 1.2 ? at(t - 0.05, 1.16, side * 24) : { ...last, t: +(t - 0.05).toFixed(3) }); }
     if (t + 0.5 <= keys.at(-1).t) continue; // two messages at once: one push
-    keys.push(at(t + 0.5, 1.26));
+    keys.push(at(t + 0.45, 1.27));
   }
   const last = keys.at(-1);
   if (dur - last.t > 0.3) fill(last.t, dur);
