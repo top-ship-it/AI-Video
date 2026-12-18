@@ -1164,7 +1164,17 @@ export async function renderDrama(dir, { draft = false, log = console.log } = {}
 export function dramaChats(dir, { log = console.log } = {}) {
   const d = readJson(path.join(dir, "drama.json"));
   if (!(d?.beats ?? []).some((b) => b.chat)) return 0;
-  return chatBeats(dir, "drama.json", dramaPlan(d, dramaTiming(dir)).beats.map((b) => b.dur), { log });
+  const P = dramaPlan(d, dramaTiming(dir));
+  /* "line": k on a message (or on "lock") = it lands when line k of the beat starts being said: the voice reads the
+     message as it pops in; an own message types during the line before it. Times count from the clip's first frame. */
+  const prepare = (i, spec) => {
+    const b = P.beats[i], clip0 = b.start - (i ? DRAMA_TRANSITIONS[b.tr] ?? 0 : 0);
+    const when = (k) => { const s = b.said[k]; return s ? r3(s.start - clip0 + 0.05) : null; };
+    const messages = (spec.messages ?? []).map((m) => (m.line != null && when(m.line) != null ? { ...m, at: when(m.line) } : m));
+    const lock = spec.lock && spec.lock.line != null && when(spec.lock.line) != null ? { ...spec.lock, at: when(spec.lock.line) } : spec.lock;
+    return { ...spec, messages, ...(lock ? { lock } : {}) };
+  };
+  return chatBeats(dir, "drama.json", P.beats.map((b) => b.dur), { log, prepare });
 }
 
 export async function dramaStills(dir, { log = console.log } = {}) {

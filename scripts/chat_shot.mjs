@@ -56,13 +56,20 @@ export function renderChatClip(dir, name, spec, { log = console.log } = {}) {
 
 /** Renders every beat with a "chat" (durations from the reel's plan: beat i lasts durs[i] s) and writes the clip and
  *  its sound into the reel's json (beat.clip, beat.chatSound), as the other clip makers do. */
-export function chatBeats(dir, jsonName, durs, { log = console.log } = {}) {
+export function chatBeats(dir, jsonName, durs, { log = console.log, prepare = null } = {}) {
   const file = path.join(dir, jsonName);
   const d = JSON.parse(fs.readFileSync(file, "utf8"));
   let changed = 0;
+  const history = new Map(); // chat title -> the messages shown so far: a chat that goes on in a later beat keeps them
   (d.beats ?? []).forEach((b, i) => {
     if (!b.chat) return;
-    const spec = chatSpec(dir, b.chat, (durs[i] ?? 4) + 0.7); // a little longer than the beat: transitions overlap
+    let spec = chatSpec(dir, b.chat, (durs[i] ?? 4) + 0.7); // a little longer than the beat: transitions overlap
+    if (prepare) spec = prepare(i, spec);
+    const title = spec.chat?.title ?? "";
+    const before = spec.carry === false ? [] : history.get(title) ?? [];
+    const own = (spec.messages ?? []).map((m) => ({ ...m }));
+    spec.messages = [...before.map((m, k) => ({ ...m, at: -2 + k * 0.001, type: false })), ...own];
+    history.set(title, [...before, ...own.map(({ at, line, ...m }) => m)]);
     const { clip, sound } = renderChatClip(dir, `b${String(i + 1).padStart(2, "0")}-chat`, spec, { log });
     if (b.clip !== clip || b.chatSound !== sound) { b.clip = clip; b.chatSound = sound; changed++; }
   });
