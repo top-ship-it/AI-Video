@@ -1,0 +1,115 @@
+{
+  "_note": "Sample phone chat shot (Gujarati family chat). Facts used: SS 316 cable, 2-inch gap (both on topgrills.in). Render: node scripts/chat_phone.mjs factory/chat/sample-family.json --sheet",
+  "size": [
+    1080,
+    1920
+  ],
+  "fps": 30,
+  "dur": 12.5,
+  "bg": "#F4F1EA",
+  "accent": "#C8A96A",
+  "accentInk": "#18191B",
+  "brand": {
+    "name": "Top Grills",
+    "mark": "TG",
+    "colour": "#18191B"
+  },
+  "people": {
+    "મમ્મી": {
+      "colour": "#9A6F8E"
+    },
+    "પપ્પા": {
+      "colour": "#4F6F96"
+    }
+  },
+  "chat": {
+    "title": "શાહ પરિવાર 🏠",
+    "members": [
+      "મમ્મી",
+      "પપ્પા",
+      "Top Grills"
+    ],
+    "label": "Chat/Today 9:02 AM",
+    "placeholder": "Message"
+  },
+  "lock": {
+    "until": 2.0,
+    "at": 0.45,
+    "clock": "9:02",
+    "date": "Thursday, 18 December",
+    "from": "મમ્મી",
+    "text": "રિયા આજે ફરી બાલ્કનીની રેલિંગ પર ચઢી 😟"
+  },
+  "messages": [
+    {
+      "at": 2.0,
+      "from": "મમ્મી",
+      "text": "રિયા આજે ફરી બાલ્કનીની રેલિંગ પર ચઢી 😟"
+    },
+    {
+      "at": 3.1,
+      "from": "પપ્પા",
+      "text": "જાળી નખાવીએ? પણ ઘર જેલ જેવું લાગશે 😕"
+    },
+    {
+      "at": 4.9,
+      "me": true,
+      "text": "ઈન્વિઝિબલ ગ્રીલ જોઈ? 👀"
+    },
+    {
+      "at": 5.8,
+      "from": "મમ્મી",
+      "text": "એ શું છે?"
+    },
+    {
+      "at": 8.3,
+      "me": true,
+      "text": "પાતળા SS 316 કેબલ, 2 ઇંચના અંતરે. વ્યૂ એવો જ રહે 🌇",
+      "type": 1.7
+    },
+    {
+      "at": 9.6,
+      "from": "પપ્પા",
+      "text": "સરસ! સાઈટ વિઝિટ બુક કરો 👍"
+    },
+    {
+      "at": 10.5,
+      "from": "મમ્મી",
+      "text": "❤️"
+    }
+  ],
+  "camera": [
+    {
+      "t": 0,
+      "scale": 1.0,
+      "y": 0
+    },
+    {
+      "t": 1.99,
+      "scale": 1.0,
+      "y": 0
+    },
+    {
+      "t": 2.0,
+      "scale": 1.3,
+      "y": -330
+    },
+    {
+      "t": 2.6,
+      "scale": 1.2,
+      "y": -190
+    },
+    {
+      "t": 10.9,
+      "scale": 1.22,
+      "y": -215
+    },
+    {
+      "t": 11.7,
+      "scale": 1.0,
+      "y": 0
+    }
+  ],
+  "fadeOut": 0,
+  "_camera": "Close on the bottom of the chat (scale 1.2 keeps both sides of the phone in a 1080 frame; y moves it up so the composer sits near the bottom), whole phone at the end."
+}

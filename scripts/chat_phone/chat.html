@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- Phone chat shot (from the "launch film build spec" lessons): every frame is a pure function of time.
+     window.renderAt(t) draws frame t; no CSS animation, timers or unseeded randomness.
+     The spec comes in as window.SPEC (scripts/chat_phone.mjs sets it). Sizes inside the phone are "pu"
+     (phone units: a 402 x 874 screen), scaled to the stage. -->
+<style>
+  @font-face { font-family: "Inter"; src: url("__FONT_INTER__"); font-weight: 100 900; }
+  @font-face { font-family: "Anek Gujarati"; src: url("__FONT_GUJ__"); font-weight: 100 900; }
+  html, body { margin: 0; padding: 0; overflow: hidden; }
+  body { font-family: "Inter", "Anek Gujarati", "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
+  #stage { position: relative; overflow: hidden; }
+  #phone { position: absolute; left: 0; top: 0; width: 426px; height: 898px; transform-origin: 50% 50%; }
+  .frame { position: absolute; inset: 0; border-radius: 68px; background: linear-gradient(140deg, #d9dade, #9fa2a8 45%, #e8e9ec 70%, #8d9096);
+           box-shadow: 0 40px 90px rgba(0,0,0,.28), 0 8px 24px rgba(0,0,0,.18); }
+  .screen { position: absolute; left: 12px; top: 12px; width: 402px; height: 874px; border-radius: 56px; overflow: hidden; background: #fff; }
+  .island { position: absolute; left: 138px; top: 11px; width: 126px; height: 37px; border-radius: 19px; background: #000; z-index: 9; }
+  .status { position: absolute; left: 0; right: 0; top: 0; height: 54px; z-index: 8; font-weight: 600; font-size: 17px; }
+  .status .time { position: absolute; left: 50px; top: 17px; }
+  .status .icons { position: absolute; right: 34px; top: 19px; display: flex; gap: 6px; align-items: center; }
+  .bar { width: 3px; background: currentColor; border-radius: 1px; display: inline-block; }
+  .batt { width: 25px; height: 12px; border: 1.5px solid currentColor; border-radius: 4px; position: relative; opacity: .9; }
+  .batt::after { content: ""; position: absolute; left: 1.5px; top: 1.5px; bottom: 1.5px; width: 70%; background: currentColor; border-radius: 2px; }
+  /* chat */
+  #chat { position: absolute; inset: 0; background: #fff; color: #0b0b0c; }
+  .head { position: absolute; left: 0; right: 0; top: 54px; height: 70px; border-bottom: .6px solid #e3e3e6; background: rgba(250,250,251,.96); z-index: 5; }
+  .head .back { position: absolute; left: 14px; top: 18px; font-size: 30px; color: #8a8f98; line-height: 1; }
+  .head .gav { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); width: 38px; height: 38px; }
+  .head .title { position: absolute; left: 0; right: 0; top: 45px; text-align: center; font-weight: 700; font-size: 14px; }
+  .head .sub { display: none; }
+  .head .video { position: absolute; right: 16px; top: 22px; width: 24px; height: 15px; border: 2px solid #8a8f98; border-radius: 4px; }
+  .head .video::after { content: ""; position: absolute; right: -9px; top: 2px; border: 5px solid transparent; border-left: 6px solid #8a8f98; }
+  .view { position: absolute; left: 0; right: 0; top: 124px; bottom: 96px; overflow: hidden; }
+  #list { position: absolute; left: 0; right: 0; top: 0; }
+  .label { position: absolute; left: 0; right: 0; text-align: center; font-size: 11px; color: #8e8e93; }
+  .label b { font-weight: 600; }
+  .msg { position: absolute; left: 0; right: 0; }
+  .msg .who { position: absolute; left: 52px; top: 0; font-size: 11.5px; color: #8e8e93; }
+  .msg .av { position: absolute; left: 14px; width: 28px; height: 28px; }
+  .bub { position: absolute; max-width: 262px; padding: 9px 13px 10px; font-size: 15.8px; line-height: 1.28; border-radius: 19px;
+         white-space: pre-wrap; word-wrap: break-word; }
+  .in .bub { left: 50px; background: #e9e9eb; color: #0b0b0c; transform-origin: 0% 100%; }
+  .me .bub { right: 14px; transform-origin: 100% 100%; }
+  .avc { border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; overflow: hidden; }
+  .compose { position: absolute; left: 0; right: 0; bottom: 34px; height: 54px; z-index: 5; background: #fff; }
+  .compose .plus { position: absolute; left: 14px; top: 11px; width: 32px; height: 32px; border-radius: 50%; background: #eeeef0; color: #7d828b;
+                   font-size: 24px; line-height: 31px; text-align: center; }
+  .compose .field { position: absolute; left: 56px; right: 14px; top: 9px; min-height: 36px; border: 1px solid #d9d9de; border-radius: 19px;
+                    font-size: 15.8px; padding: 7px 44px 7px 14px; box-sizing: border-box; white-space: nowrap; overflow: hidden; }
+  .compose .ph { color: #b1b1b8; }
+  .compose .send { position: absolute; right: 18px; top: 13px; width: 28px; height: 28px; border-radius: 50%; color: #fff; font-size: 17px;
+                   font-weight: 700; text-align: center; line-height: 28px; }
+  .caret { display: inline-block; width: 1.6px; height: 18px; vertical-align: -3px; margin-left: 1px; }
+  .home { position: absolute; left: 50%; bottom: 9px; width: 134px; height: 5px; border-radius: 3px; background: #111; transform: translateX(-50%); z-index: 6; }
+  /* lock screen */
+  #lock { position: absolute; inset: 0; color: #fff; }
+  #lock .big { position: absolute; left: 0; right: 0; top: 112px; text-align: center; font-size: 92px; font-weight: 600; letter-spacing: -2px; }
+  #lock .date { position: absolute; left: 0; right: 0; top: 92px; text-align: center; font-size: 19px; font-weight: 500; opacity: .9; }
+  #lock .note { position: absolute; left: 12px; right: 12px; top: 262px; border-radius: 22px; padding: 12px 14px 13px 58px; min-height: 46px;
+                background: rgba(30,30,34,.55); backdrop-filter: blur(18px); color: #fff; box-shadow: 0 8px 30px rgba(0,0,0,.18); }
+  #lock .note .nav { position: absolute; left: 12px; top: 13px; width: 36px; height: 36px; }
+  #lock .note .from { font-size: 15px; font-weight: 600; }
+  #lock .note .now { position: absolute; right: 14px; top: 13px; font-size: 12.5px; opacity: .72; }
+  #lock .note .txt { font-size: 14.5px; line-height: 1.3; margin-top: 2px; }
+  #lock .btn { position: absolute; bottom: 52px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,.18); backdrop-filter: blur(10px); }
+  #veil { position: absolute; inset: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="phone">
+    <div class="frame"></div>
+    <div class="screen">
+      <div id="chat">
+        <div class="head"><div class="back">‹</div><div class="gav"></div><div class="title"></div><div class="video"></div></div>
+        <div class="view"><div id="list"></div></div>
+        <div class="compose"><div class="plus">+</div><div class="field"></div><div class="send">↑</div></div>
+      </div>
+      <div id="lock">
+        <div class="date"></div><div class="big"></div>
+        <div class="note"><div class="nav"></div><div class="from"></div><div class="now">now</div><div class="txt"></div></div>
+        <div class="btn" style="left:46px"></div><div class="btn" style="right:46px"></div>
+      </div>
+      <div class="status"><div class="time"></div><div class="icons">
+        <span><i class="bar" style="height:5px"></i> <i class="bar" style="height:7px"></i> <i class="bar" style="height:9px"></i> <i class="bar" style="height:11px"></i></span>
+        <span class="batt"></span></div></div>
+      <div class="island"></div>
+      <div class="home"></div>
+    </div>
+  </div>
+  <div id="veil"></div>
+</div>
+<script>
+function build() {
+  const S = window.SPEC;
+  const [W, H] = S.size || [1080, 1920];
+  const fps = S.fps || 30;
+  const accent = S.accent || "#C8A96A", accentInk = S.accentInk || "#18191B";
+  const bg = S.bg || "#F4F1EA";
+  const $ = (q, el = document) => el.querySelector(q);
+  const stage = $("#stage"); stage.style.width = W + "px"; stage.style.height = H + "px"; stage.style.background = bg;
+  document.body.style.background = bg;
+
+  // ---- easing (spec: ease-out cubic arrivals, ease-in-out cubic moves, spring damping .55 freq 11 for pops) ----
+  const clamp01 = (x) => Math.max(0, Math.min(1, x));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const easeOut = (x) => 1 - Math.pow(1 - clamp01(x), 3);
+  const easeInOut = (x) => { x = clamp01(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+  const spring = (tau, damp = .55, freq = 11) => tau <= 0 ? 0 : 1 - Math.exp(-damp * freq * tau) * Math.cos(freq * Math.sqrt(1 - damp * damp) * tau);
+  const graphemes = (s) => { try { return [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s)].map((g) => g.segment); } catch { return [...s]; } };
+
+  // ---- people and avatars: initials in a colour circle (no faces) ----
+  const palette = ["#6B7C93", "#8C6E5A", "#5E8C7A", "#9A6F8E", "#7A7F4E", "#4F6F96"];
+  const people = S.people || {};
+  const brand = S.brand || null;   // { name, mark, colour }
+  function avatar(name, size) {
+    const el = document.createElement("div"); el.className = "avc";
+    el.style.width = el.style.height = size + "px";
+    if (brand && name === brand.name) {
+      el.style.background = brand.colour || "#18191B"; el.style.color = accent;
+      el.style.fontSize = size * .36 + "px"; el.style.letterSpacing = "-.5px";
+      el.style.boxShadow = "inset 0 0 0 .8px rgba(255,255,255,.25)";
+      el.textContent = brand.mark || brand.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+      return el;
+    }
+    const p = people[name] || {};
+    const idx = Object.keys(people).indexOf(name);
+    el.style.background = p.colour || palette[(idx < 0 ? name.length : idx) % palette.length];
+    el.style.fontSize = size * .42 + "px";
+    el.textContent = p.emoji || (p.initials || graphemes(name)[0] || "?");
+    return el;
+  }
+
+  // ---- header, composer, lock screen ----
+  const chatSpec = S.chat || {};
+  $(".head .title").textContent = chatSpec.title || "";
+  const gav = $(".head .gav");
+  const members = chatSpec.members || Object.keys(people);
+  if (chatSpec.group !== false && members.length > 1) {
+    members.slice(0, 3).forEach((m, i) => { const a = avatar(m, 22); a.style.position = "absolute";
+      a.style.left = [0, 16, 8][i] + "px"; a.style.top = [2, 2, 15][i] + "px"; a.style.boxShadow = "0 0 0 1.5px #fff"; gav.appendChild(a); });
+  } else gav.appendChild(avatar(members[0] || (brand && brand.name) || "?", 38));
+  $(".compose .send").style.background = accent; $(".compose .send").style.color = accentInk;
+  const field = $(".compose .field");
+  const lock = S.lock || null;
+  $(".status .time").textContent = (lock && lock.clock) || S.clock || "9:41";
+  if (lock) {
+    $("#lock").style.background = lock.wallpaper || "radial-gradient(120% 80% at 70% 15%, #c8a96a 0%, #6b5a3d 28%, #282a2d 62%, #18191b 100%)";
+    $("#lock .big").textContent = lock.clock || "9:41";
+    $("#lock .date").textContent = lock.date || "";
+    $("#lock .from").textContent = lock.from || "";
+    $("#lock .txt").textContent = lock.text || "";
+    $("#lock .nav").appendChild(avatar(lock.from || "?", 36));
+  } else $("#lock").style.display = "none";
+
+  // ---- messages: build every bubble once and measure it (layout is fixed, so frames stay pure) ----
+  const list = $("#list");
+  const msgs = (S.messages || []).map((m, i) => ({ ...m, i })).sort((a, b) => a.at - b.at);
+  const GAP_SAME = 4, GAP_NEW = 12, NAME_H = 15;
+  let y = 10;
+  if (chatSpec.label) {
+    const l = document.createElement("div"); l.className = "label"; l.style.top = y + "px";
+    l.innerHTML = chatSpec.label.replace(/^([^/]+)\//, "<b>$1</b><br>"); list.appendChild(l); y += 36;
+  }
+  let prevFrom = null;
+  for (const m of msgs) {
+    const me = !!m.me;
+    const el = document.createElement("div"); el.className = "msg " + (me ? "me" : "in");
+    const showName = !me && chatSpec.group !== false && m.from !== prevFrom;
+    y += prevFrom === null ? 0 : (m.from === prevFrom ? GAP_SAME : GAP_NEW);
+    const top = y;
+    let off = 0;
+    if (showName) { const w = document.createElement("div"); w.className = "who"; w.textContent = m.from; el.appendChild(w); off = NAME_H; }
+    const b = document.createElement("div"); b.className = "bub"; b.textContent = m.text; b.style.top = off + "px";
+    if (me) { b.style.background = accent; b.style.color = accentInk; }
+    el.appendChild(b); el.style.top = top + "px"; list.appendChild(el);
+    const bh = b.offsetHeight;
+    if (!me) { const a = avatar(m.from, 28); a.classList.add("av"); a.style.position = "absolute"; a.style.top = off + bh - 28 + "px"; el.appendChild(a); }
+    m.el = el; m.bub = b; m.top = top; m.bottom = top + off + bh; prevFrom = m.from;
+    y = m.bottom;
+    // typing: own messages type into the composer, one letter every `every` frames, and are sent at `at`
+    if (me && m.type !== false) {
+      m.letters = graphemes(m.text);
+      const per = (m.every || S.typeEvery || 2) / fps;
+      const dur = typeof m.type === "number" ? m.type : m.letters.length * per;
+      m.typeFrom = m.at - .07 - dur; m.per = dur / Math.max(1, m.letters.length);
+    }
+  }
+  const viewH = 874 - 124 - 96;
+  // the newest bubble always sits just above the composer (a short chat hugs the bottom, like the chat apps do)
+  msgs.forEach((m) => { m.level = m.bottom + 14 - viewH; });
+  const firstLevel = msgs.length ? msgs[0].level : 0;
+
+  // ---- camera: keyframes { t, scale, x, y } in stage pixels, eased in-out between keys ----
+  const baseScale = (S.phoneWidth || W * .82) / 426;
+  const cams = (S.camera && S.camera.length ? S.camera : [{ t: 0, scale: 1 }]).map((k) => ({ scale: 1, x: 0, y: 0, ...k })).sort((a, b) => a.t - b.t);
+  function cam(t) {
+    if (t <= cams[0].t) return cams[0];
+    for (let i = 1; i < cams.length; i++) if (t < cams[i].t) {
+      const a = cams[i - 1], b = cams[i], k = easeInOut((t - a.t) / (b.t - a.t));
+      return { scale: lerp(a.scale, b.scale, k), x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) };
+    }
+    return cams[cams.length - 1];
+  }
+
+  // ---- sound events, worked out from the same timings the pictures use (letters <-> clicks) ----
+  const events = [];
+  if (lock && lock.at != null) events.push({ t: lock.at + .02, kind: "ding" });
+  for (const m of msgs) {
+    if (m.letters) m.letters.forEach((g, k) => { if (g.trim()) events.push({ t: +(m.typeFrom + k * m.per).toFixed(4), kind: "type" }); });
+    if (!(lock && m.at < (lock.until || 0))) events.push({ t: m.at, kind: m.me ? "send" : "pop" });
+  }
+  window.EVENTS = events.sort((a, b) => a.t - b.t);
+  window.DURATION = S.dur || ((msgs.length ? msgs[msgs.length - 1].at : 0) + 2);
+
+  // ---- one frame ----
+  window.renderAt = (t) => {
+    const c = cam(t);
+    const s = baseScale * c.scale;
+    const ph = $("#phone");
+    ph.style.transform = `translate(${W / 2 - 213 + c.x}px, ${H / 2 - 449 + c.y}px) scale(${s})`;
+    // lock screen
+    const onLock = lock && t < (lock.until || 0);
+    $("#lock").style.display = onLock ? "block" : "none";
+    $("#chat").style.display = onLock ? "none" : "block";
+    $(".status").style.color = onLock ? "#fff" : "#0b0b0c";
+    if (onLock) {
+      const d = t - (lock.at || 0);
+      const note = $("#lock .note");
+      note.style.opacity = d < 0 ? 0 : easeOut(d / .12);
+      note.style.transform = `translateY(${d < 0 ? -60 : -60 * (1 - spring(d, .62, 12))}px)`;
+    }
+    // messages
+    let level = firstLevel, prevLevel = firstLevel;
+    for (const m of msgs) {
+      const d = t - m.at;
+      if (d < 0) { m.el.style.visibility = "hidden"; continue; }
+      m.el.style.visibility = "visible";
+      const k = spring(d);
+      m.bub.style.transform = `scale(${lerp(.6, 1, Math.min(1.08, k))})`;
+      m.el.style.opacity = easeOut(d / .12);
+      prevLevel = level; level = m.level;
+      m.scrollK = easeOut(d / .38);
+    }
+    const last = msgs.filter((m) => t >= m.at).pop();
+    const scroll = last ? lerp(prevLevel, level, last.scrollK) : firstLevel;
+    list.style.transform = `translateY(${-scroll}px)`;
+    // composer: the message being typed, letter by letter
+    const typing = msgs.find((m) => m.letters && t >= m.typeFrom && t < m.at);
+    if (typing) {
+      const n = Math.min(typing.letters.length, Math.floor((t - typing.typeFrom) / typing.per) + 1);
+      field.innerHTML = "";
+      field.appendChild(document.createTextNode(typing.letters.slice(0, n).join("")));
+      const caret = document.createElement("span"); caret.className = "caret"; caret.style.background = accent; field.appendChild(caret);
+      field.style.direction = "ltr";
+      const over = field.scrollWidth - field.clientWidth; field.scrollLeft = over > 0 ? over : 0;
+    } else field.innerHTML = `<span class="ph">${chatSpec.placeholder || "Message"}</span>`;
+    // fade to the background colour at the end, if asked
+    const veil = $("#veil");
+    veil.style.background = bg;
+    veil.style.opacity = S.fadeOut ? easeInOut((t - (window.DURATION - S.fadeOut)) / S.fadeOut) : 0;
+  };
+}
+// measure bubbles only after both fonts are in, so the layout (and every frame) is the same on every run
+window.READY = Promise.all([document.fonts.load('16px "Inter"'), document.fonts.load('16px "Anek Gujarati"', "ગ")])
+  .then(() => document.fonts.ready).then(() => { build(); return true; });
+</script>
+</body>
+</html>
