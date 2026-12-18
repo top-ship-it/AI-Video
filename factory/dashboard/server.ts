@@ -12,6 +12,7 @@ import { logUsage } from '../../scripts/usage_log.mjs';
 import { logsApi } from './logs';
 import { musicUse, musicFamily } from '../../scripts/variety.mjs';
 import { omniCost, OMNI_DEFAULTS } from '../omni.mjs';
+import { elevenCost, ELEVEN_VIDEO_DEFAULTS } from '../eleven-video.mjs';
 import { send as sendNotice } from '../notify.mjs';
 import { dbStatus, startDbSync, syncDb } from './db';
 import { wantsPictures, pickPictures, pictureDrawer, DRAWERS } from '../picture-clips.mjs';
@@ -132,7 +133,10 @@ function flowSummary(d: string) {
   const left = Math.min(missing, cfg.maxClips ?? 10); // one run makes at most maxClips: the estimate is for those
   // the dashboard restarted mid-run: still "running" only while that flow-auto process is alive
   if (f.auto?.state === 'running' && !flowAutoRunning.has(path.basename(d)) && !flowAutoAlive(f)) f.auto.state = 'stopped';
-  return { ...f, autoPlan: { left, seconds: cfg.seconds, resolution: cfg.resolution, model: cfg.model, estimate: omniCost(left, cfg.seconds, cfg.resolution, cfg), cap: cfg.maxDollarsPerReel ?? 5, key: !!(getEnv('GEMINI_API_KEY') || getEnv('GOOGLE_GEMINI_API_KEY')) } };
+  // the second provider (owner, 18 Dec 2026): ElevenLabs video models, paid in credits (factory/eleven-video.mjs)
+  const ecfg = { ...ELEVEN_VIDEO_DEFAULTS, ...(readJson<any>(F('settings.json'), {}).flowAuto?.eleven ?? {}) };
+  const eleven = { left: Math.min(missing, ecfg.maxClips ?? 10), seconds: ecfg.seconds, resolution: ecfg.resolution, model: ecfg.model, reserve: ecfg.reserveCredits ?? 800, cap: ecfg.maxCreditsPerReel ?? null, key: !!getEnv('ELEVENLABS_API_KEY') };
+  return { ...f, autoPlan: { left, seconds: cfg.seconds, resolution: cfg.resolution, model: cfg.model, estimate: omniCost(left, cfg.seconds, cfg.resolution, cfg), cap: cfg.maxDollarsPerReel ?? 5, key: !!(getEnv('GEMINI_API_KEY') || getEnv('GOOGLE_GEMINI_API_KEY')), eleven: { ...eleven, estimate: elevenCost(eleven.left, ecfg.seconds, ecfg) } } };
 }
 
 // Free Flow automation (10 Dec 2026), checked every 15 s while the dashboard runs:
@@ -746,9 +750,12 @@ async function api(req: Request, url: URL): Promise<Response> {
     const meta = readJson<any>(F('reels', id, 'meta.json'), {});
     if (!meta.flow || meta.status !== 'uploading') return bad('this reel is not a Flow reel waiting for clips');
     if (flowAutoRunning.has(id) || (readJson<any>(F('reels', id, 'flow.json'), {}).auto?.state === 'running' && flowAutoAlive(readJson<any>(F('reels', id, 'flow.json'), {})))) return bad('clips are already being made for this reel');
-    if (!getEnv('GEMINI_API_KEY') && !getEnv('GOOGLE_GEMINI_API_KEY')) return bad('add your Gemini API key first (Settings → API keys)');
+    const prov = String((await body().catch(() => ({})))?.provider ?? readJson<any>(F('settings.json'), {}).flowAuto?.provider ?? 'gemini');
+    const elevenProv = /^(eleven|elevenlabs)$/i.test(prov);
+    if (elevenProv && !getEnv('ELEVENLABS_API_KEY')) return bad('add your ElevenLabs API key first (Settings → API keys)');
+    if (!elevenProv && !getEnv('GEMINI_API_KEY') && !getEnv('GOOGLE_GEMINI_API_KEY')) return bad('add your Gemini API key first (Settings → API keys)');
     flowAutoRunning.add(id);
-    const proc = Bun.spawn(['node', 'factory/run.mjs', 'flow-auto', id], { cwd: ROOT, env: childEnv(), stdout: 'ignore', stderr: 'pipe' });
+    const proc = Bun.spawn(['node', 'factory/run.mjs', 'flow-auto', id, '--provider', elevenProv ? 'elevenlabs' : 'gemini'], { cwd: ROOT, env: childEnv(), stdout: 'ignore', stderr: 'pipe' });
     proc.exited.then(async (code) => {
       flowAutoRunning.delete(id);
       const err = code === 0 ? '' : (await new Response(proc.stderr).text()).trim().split('\n').pop() ?? '';
@@ -828,7 +835,7 @@ async function api(req: Request, url: URL): Promise<Response> {
     const n = fs.existsSync(F('reels', id, 'clips')) ? fs.readdirSync(F('reels', id, 'clips')).length : 0;
     if (meta.kind !== 'clips') return bad('not a clip edit');
     if (n < 2) return bad('upload at least 2 clips');
-    if (flowAutoRunning.has(id)) return bad('Gemini is still making clips for this reel: wait for it to finish');
+    if (flowAutoRunning.has(id)) return bad('The automatic clips (Gemini or ElevenLabs) are still being made for this reel: wait for it to finish');
     meta.status = 'clips-uploaded'; meta.statusHistory = [...(meta.statusHistory ?? []), { at: nowIso(), status: 'clips-uploaded', note: `${n} clips` }]; writeJson(mp, meta);
     let started = false, note = '';
     try { await startClaude('manual'); started = true; } catch (e) { note = (e as Error).message; }

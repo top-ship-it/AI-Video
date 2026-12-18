@@ -236,6 +236,23 @@ Flow panel's **Generate clips** button runs `node factory/run.mjs flow-auto <ree
 (5). Shots that already have a clip are skipped, so hand-made Flow clips and Omni clips mix. Billing/quota errors stop
 the run (shown on the panel); Google's last odd reply is kept in `omni-last-error.json`. When every shot has a clip the
 reel turns `clips-uploaded` and Claude edits it (Omni clips have AI sound: muted). Mock test: `node factory/tests/omni.test.mjs`.
+
+**Automatic clips (ElevenLabs key, 18 Dec 2026).** The second provider of the same step: an ElevenLabs video model
+(default **HappyWan**, `happy-wan`) with `ELEVENLABS_API_KEY`, the voice's key. Dashboard: Flow step → **Or let ElevenLabs
+make them** → Generate clips; CLI: `node factory/run.mjs flow-auto <id> --provider elevenlabs` (or `settings.flowAuto.provider`).
+Code: `factory/eleven-video.mjs` (`POST /v1/flows/video`, then `GET /v1/flows/video/{id}` until `content_url`).
+- Clips land in `clips/NN-eleven.mp4`; the usual clip check, edit, captions, music and end card make the reel.
+- Each prompt asks for one continuous take with no voice lines, music, text or logos (`generate_audio` off: the reel's
+  voice and music carry it). Grill shots send `factory/house/material/material.jpg` as `@Image1` (real material).
+- Paid in ElevenLabs credits and needs a **paid ElevenLabs plan** (a free plan refuses video). The voice uses the same
+  credits, so the run stops before the account falls under `reserveCredits` (800), checked before every clip.
+- Settings, all optional, in `settings.flowAuto.eleven`: `model`, `resolution` (720p), `seconds` (6), `maxClips` (10),
+  `creditsPerSecond` (unknown until the first run: the run saves what it really cost in `flow.json` →
+  `auto.creditsPerSecondSeen`; copy it here to get estimates), `maxCreditsPerReel` (a cap, used once the price is known),
+  `reserveCredits`, `materialRef` (true).
+- HappyWan was not in the ElevenLabs SDK's typed model list (v2.77); the factory calls the REST API directly. If
+  ElevenLabs refuses the model id, set `model` to `bytedance-seedance-v2.5` or `veo-3.1-fast-generate-001`.
+- Mock test (no key, no credits): `node factory/tests/eleven-video.test.mjs`.
 **Concept shots (since 5 Dec 2026, owner: "no child with a balloon … make a conceptual and realistic script").** The
 word-matched prompts missed the story, so `flow-plan` now stops at **needs-flow-prompts** and Claude writes the shots
 as a film (`factory/FLOW.md`): a concept, one fixed cast, one place, one shot per story beat with subject / action /
@@ -387,6 +404,8 @@ Test reel (17 Dec 2026): a 52 s toy-car drama, `factory/drama/references/test-to
   test reel; never changes real files. --render also renders stills + exports (a few minutes).
 - `bun factory/tests/dashboard-ui.test.ts`: the dashboard's phone pass (slim reel lists for the badges and Reels page,
   the phone bottom bar and menu, 44 px taps, 16 px inputs, palette, relative links). Starts no server.
+- `node factory/tests/eleven-video.test.mjs`: ElevenLabs video clips against a fake ElevenLabs (request, polling, download,
+  plan / key / credit refusals, the material reference picture). Spends nothing.
 - `node factory/tests/picture-clips.test.mjs`: clips from Antigravity pictures (camera moves, the request, when the
   dashboard draws instead of Flow, one real ffmpeg clip). Calls no AI.
 - `node factory/tests/drama.test.mjs`: drama reels (DRAMA.md): the formula and the website facts the check refuses,

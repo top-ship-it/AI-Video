@@ -1259,6 +1259,15 @@ function FlowStep({ r, onDone }: { r: any; onDone: () => void }) {
     try { await api(`/reels/${r.id}/flow/auto`, { method: 'POST' }); toast(`Making the clips with Gemini. ${ai()} starts editing when they are done.`); onDone(); }
     catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(false); }
   };
+  // ElevenLabs video models (owner, 18 Dec 2026): paid in credits; the price per second shows after the first run
+  const ev = plan?.eleven, byEleven = auto?.provider === 'elevenlabs';
+  const generateEleven = async () => {
+    const price = ev.estimate !== null && ev.estimate !== undefined ? `about ${ev.estimate} credits` : 'an unknown number of credits (the price per second is learnt from this first run)';
+    if (!(await confirm({ title: `Make ${ev.left} clips with ElevenLabs?`, text: `${ev.model}, ${ev.resolution}, ${ev.seconds} s each. This costs ${price}, from your ElevenLabs credits. It stops before your credits fall under ${ev.reserve}, so the voices of the next reels stay paid for.`, ok: 'Make clips', danger: true }))) return;
+    setBusy(true);
+    try { await api(`/reels/${r.id}/flow/auto`, { body: { provider: 'elevenlabs' } }); toast(`Making the clips with ElevenLabs. ${ai()} starts editing when they are done.`); onDone(); }
+    catch (e) { toast((e as Error).message, 'err'); } finally { setBusy(false); }
+  };
   const upload = async (list: FileList | null) => {
     const files = [...(list ?? [])].filter((f) => /\.(mov|mp4|m4v|mkv|webm)$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     if (!files.length) return;
@@ -1317,14 +1326,32 @@ function FlowStep({ r, onDone }: { r: any; onDone: () => void }) {
           <div>
             <b>Or let Gemini make them</b>
             <div className="dim" style={{ fontSize: 12.5 }}>
-              {running ? `Making clips… ${auto.done ?? 0} of ${auto.total} done${auto.note ? ` · ${auto.note}` : ''}`
+              {running && !byEleven ? `Making clips… ${auto.done ?? 0} of ${auto.total} done${auto.note ? ` · ${auto.note}` : ''}`
+                : running ? 'ElevenLabs is making the clips (below).'
                 : !plan.key ? 'Add your Gemini API key on the API keys page first (billing must be on for video).'
                 : plan.left ? `${plan.left} clips · ${plan.model} · ${plan.resolution} · about US$${plan.estimate} (cap US$${plan.cap})` : 'Every shot has a clip.'}
             </div>
-            {!running && auto?.error && <div style={{ fontSize: 12.5, color: 'var(--bad)' }}>Stopped: {auto.error}</div>}
-            {!running && auto?.failed?.length > 0 && <div className="dim" style={{ fontSize: 12.5 }}>Failed shots: {auto.failed.map((x: any) => x.n).join(', ')}. Make those in Flow, or try again.</div>}
+            {!running && !byEleven && auto?.error && <div style={{ fontSize: 12.5, color: 'var(--bad)' }}>Stopped: {auto.error}</div>}
+            {!running && !byEleven && auto?.failed?.length > 0 && <div className="dim" style={{ fontSize: 12.5 }}>Failed shots: {auto.failed.map((x: any) => x.n).join(', ')}. Make those in Flow, or try again.</div>}
           </div>
-          <button className="btn primary" disabled={busy || running || !plan.key || !plan.left} onClick={generate}><I.film /> {running ? 'Working…' : 'Generate clips'}</button>
+          <button className="btn primary" disabled={busy || running || !plan.key || !plan.left} onClick={generate}><I.film /> {running && !byEleven ? 'Working…' : 'Generate clips'}</button>
+        </div>
+      </div>}
+      {ev && <div className="card" style={{ padding: 12, marginBottom: 12 }}>
+        <div className="row between" style={{ gap: 8 }}>
+          <div>
+            <b>Or let ElevenLabs make them</b>
+            <div className="dim" style={{ fontSize: 12.5 }}>
+              {running && byEleven ? `Making clips… ${auto.done ?? 0} of ${auto.total} done${auto.note ? ` · ${auto.note}` : ''}`
+                : running ? 'Gemini is making the clips (above).'
+                : !ev.key ? 'Add your ElevenLabs API key on the API keys page first (video needs a paid ElevenLabs plan).'
+                : ev.left ? `${ev.left} clips · ${ev.model} · ${ev.resolution} · ${ev.estimate !== null && ev.estimate !== undefined ? `about ${ev.estimate} credits` : 'price learnt on the first run'} · keeps ${ev.reserve} credits for voices` : 'Every shot has a clip.'}
+            </div>
+            {!running && byEleven && auto?.spent != null && <div className="dim" style={{ fontSize: 12.5 }}>Last run: {auto.spent} credits{auto.creditsPerSecondSeen ? ` (${auto.creditsPerSecondSeen} a second)` : ''}.</div>}
+            {!running && byEleven && auto?.error && <div style={{ fontSize: 12.5, color: 'var(--bad)' }}>Stopped: {auto.error}</div>}
+            {!running && byEleven && auto?.failed?.length > 0 && <div className="dim" style={{ fontSize: 12.5 }}>Failed shots: {auto.failed.map((x: any) => x.n).join(', ')}. Make those in Flow, or try again.</div>}
+          </div>
+          <button className="btn primary" disabled={busy || running || !ev.key || !ev.left} onClick={generateEleven}><I.film /> {running && byEleven ? 'Working…' : 'Generate clips'}</button>
         </div>
       </div>}
       <div className="stack" style={{ gap: 10 }}>{shots.map((s) => (

@@ -22,6 +22,7 @@ import { createHash } from "node:crypto";
 import { CAPTIONS, FONT_PAIRS, LOOKS, TRANSITIONS, HOOK_FOR_TOPIC, musicFor, musicUse, musicFamily, recentMusicFamilies, MUSIC_FAMILIES, inSeason, topicGroup, recentGroups, nextGroupRule } from "../scripts/variety.mjs";
 import { flowShots, voiceLines, buildPrompt, checkPlan, conceptMarkdown, regenPrompt, shotIngredients } from "./flow.mjs";
 import { makeClip, omniCost, OMNI_DEFAULTS } from "./omni.mjs";
+import * as ELEVEN from "./eleven-video.mjs";
 import { notify } from "./notify.mjs";
 import { scoreReel, scoreSummary, scriptHints, predictReel, SILENT_TAIL_S, SHARE_ASK } from "./scorecard.mjs";
 import { scanInbox, inboxDir, missingShots } from "./flow-inbox.mjs";
@@ -2077,44 +2078,80 @@ function cmdFlowCheck(id) {
 }
 
 /**
- * Flow clips made automatically: each shot of flow.json goes to Gemini Omni Flash (the Gemini API's video model
- * since Veo left it on 22 Oct 2026) with the owner's GEMINI_API_KEY, and lands in clips/NN-omni.mp4. Paid per second,
- * so there is a dollar cap per reel (settings.flowAuto.maxDollarsPerReel, default 5). Shots that already have a clip
- * (uploaded from Flow by hand, or an earlier run) are skipped. When 2+ clips are there the reel is "clips-uploaded".
+ * Flow clips made automatically: each shot of flow.json goes to a video model and lands in clips/NN-<provider>.mp4.
+ *  - gemini (default): Gemini Omni Flash with the owner's GEMINI_API_KEY (clips/NN-omni.mp4), paid per second, capped
+ *    in dollars per reel (settings.flowAuto.maxDollarsPerReel, default 5).
+ *  - elevenlabs (owner, 18 Dec 2026): HappyWan or another ElevenLabs video model with ELEVENLABS_API_KEY
+ *    (factory/eleven-video.mjs, clips/NN-eleven.mp4), paid in credits; settings.flowAuto.eleven. It stops before the
+ *    account falls under reserveCredits, so the next reels' voices stay paid for.
+ * The provider: --provider, else settings.flowAuto.provider. Shots that already have a clip (uploaded from Flow by
+ * hand, or an earlier run) are skipped. When 2+ clips are there the reel is "clips-uploaded".
  */
+function flowAutoProvider(name, s = settings()) {
+  const fa = s.flowAuto ?? {};
+  const p = String(name ?? fa.provider ?? "gemini").toLowerCase();
+  if (/^(eleven|elevenlabs|11)$/.test(p)) {
+    const cfg = { ...ELEVEN.ELEVEN_VIDEO_DEFAULTS, ...(fa.eleven ?? {}) };
+    return { id: "elevenlabs", label: "ElevenLabs", suffix: "eleven", keyNames: ["ELEVENLABS_API_KEY"], cfg,
+      cost: (n) => ELEVEN.elevenCost(n, cfg.seconds, cfg), unit: "credits", cap: cfg.maxCreditsPerReel ?? null, capName: "settings.flowAuto.eleven.maxCreditsPerReel" };
+  }
+  if (p !== "gemini" && p !== "omni") throw new Error(`unknown clip provider "${p}" (gemini or elevenlabs)`);
+  const cfg = { ...OMNI_DEFAULTS, ...fa };
+  return { id: "gemini", label: "Gemini", suffix: "omni", keyNames: ["GEMINI_API_KEY", "GOOGLE_GEMINI_API_KEY"], cfg,
+    cost: (n) => omniCost(n, cfg.seconds, cfg.resolution, cfg), unit: "dollars", cap: fa.maxDollarsPerReel ?? 5, capName: "settings.flowAuto.maxDollarsPerReel" };
+}
 async function cmdFlowAuto(id) {
   const dir = reelDir(id ?? "");
   if (!id || !fs.existsSync(dir)) throw new Error(`no reel "${id}" in factory/reels`);
   const meta = readJson(path.join(dir, "meta.json"), {});
   if (!meta.flow || meta.status !== "uploading") throw new Error(`reel "${id}" is not a Flow reel waiting for clips (status ${meta.status})`);
-  const key = envKey("GEMINI_API_KEY") ?? envKey("GOOGLE_GEMINI_API_KEY");
-  if (!key) throw new Error("no Gemini key: add GEMINI_API_KEY in the dashboard (Settings → API keys)");
+  const P = flowAutoProvider(opt("provider")), cfg = P.cfg, eleven = P.id === "elevenlabs";
+  const key = P.keyNames.map(envKey).find(Boolean);
+  if (!key) throw new Error(`no ${P.label} key: add ${P.keyNames[0]} in the dashboard (Settings → API keys)`);
   const fp = path.join(dir, "flow.json"), flow = readJson(fp, { shots: [] });
   if (flow.auto?.state === "running" && flow.auto.pid && flow.auto.pid !== process.pid && pidAlive(flow.auto.pid) && isNode(flow.auto.pid)) throw new Error(`clips are already being made for this reel (pid ${flow.auto.pid})`);
-  const cfg = { ...OMNI_DEFAULTS, ...(settings().flowAuto ?? {}) };
   if (opt("res")) cfg.resolution = opt("res");
   const cdir = path.join(dir, "clips"); fs.mkdirSync(cdir, { recursive: true });
   const has = (n) => fs.readdirSync(cdir).some((f) => f.startsWith(String(n).padStart(2, "0")) && VIDEO_RE.test(f));
   const todo = flow.shots.filter((s) => !has(s.n)).slice(0, cfg.maxClips);
-  const cost = omniCost(todo.length, cfg.seconds, cfg.resolution, cfg), cap = Number(opt("max-dollars", cfg.maxDollarsPerReel ?? 5));
-  if (cost > cap) throw new Error(`${todo.length} clips would cost about $${cost}, over the $${cap} cap (settings.flowAuto.maxDollarsPerReel)`);
+  const cost = P.cost(todo.length);
+  const cap = Number(opt(eleven ? "max-credits" : "max-dollars", P.cap ?? NaN));
+  const money = (x) => (x === null ? "an unknown number of credits" : P.unit === "dollars" ? `$${x}` : `${x} credits`);
+  if (cost !== null && Number.isFinite(cap) && cost > cap) throw new Error(`${todo.length} clips would cost about ${money(cost)}, over the ${money(cap)} cap (${P.capName})`);
+  // ElevenLabs: the voice uses the same credits, so never go under the reserve (checked again before every clip)
+  const reserve = Number(cfg.reserveCredits ?? 0);
+  const leftNow = eleven ? await ELEVEN.creditsLeft({ key }) : null;
+  if (eleven && leftNow !== null && leftNow - (cost ?? 0) < reserve) throw new Error(`ElevenLabs has ${leftNow} credits left${cost !== null ? `; these clips need about ${cost}` : ""} and ${reserve} stay for the voices (reserveCredits): add credits or upgrade the plan first`);
   // read flow.json again on every save: the Flow inbox (every 15 s) writes its own part of it meanwhile
   const save = (auto) => { const cur = readJson(fp, flow); cur.auto = { ...cur.auto, ...auto, at: now() }; flow.auto = cur.auto; writeJson(fp, cur); };
-  save({ state: "running", pid: process.pid, model: cfg.model, resolution: cfg.resolution, seconds: cfg.seconds, total: todo.length, done: 0, failed: [], estimate: cost, error: null });
-  setMeta(id, {}, `Making ${todo.length} clips with ${cfg.model} (about $${cost})`);
+  save({ state: "running", pid: process.pid, provider: P.id, model: cfg.model, resolution: cfg.resolution, seconds: cfg.seconds, total: todo.length, done: 0, failed: [], estimate: cost, unit: P.unit, creditsBefore: leftNow, error: null });
+  setMeta(id, {}, `Making ${todo.length} clips with ${P.label} ${cfg.model} (about ${money(cost)})`);
+  const material = F("house", "material", "material.jpg");
   let done = 0; const failed = [];
   for (const s of todo) {
-    const out = path.join(cdir, `${String(s.n).padStart(2, "0")}-omni.mp4`);
+    const out = path.join(cdir, `${String(s.n).padStart(2, "0")}-${P.suffix}.mp4`);
     let err = null;
+    if (eleven) {
+      const left = await ELEVEN.creditsLeft({ key });
+      const one = ELEVEN.elevenCost(1, cfg.seconds, cfg) ?? 0;
+      if (left !== null && left - one < reserve) err = new Error(`ElevenLabs: ${left} credits left, ${reserve} stay for the voices (quota)`);
+    }
     // one try by default: a clip that timed out may still have been made and billed (settings.flowAuto.tries to change)
-    for (let tryN = 1; tryN <= Math.max(1, Math.min(3, Number(cfg.tries ?? 1))); tryN++) {
-      try { await makeClip({ key, prompt: s.prompt, out, cfg, errFile: path.join(dir, "omni-last-error.json"), log: (m) => save({ note: `shot ${s.n}: ${m}` }) }); err = null; break; }
-      catch (e) { err = e; if (/billing|quota|API key|permission|401|403|429/i.test(e.message)) break; }
+    for (let tryN = 1; !err && tryN <= Math.max(1, Math.min(3, Number(cfg.tries ?? 1))); tryN++) {
+      try {
+        const log = (m) => save({ note: `shot ${s.n}: ${m}` });
+        if (eleven) {
+          // the real grill photo with every grill shot that Flow would also get it for (shotIngredients, flow.mjs)
+          const images = shotIngredients(s, flow).includes("material") ? ELEVEN.referenceImages(material, cfg) : [];
+          await ELEVEN.makeClip({ key, prompt: s.prompt, out, cfg, images, errFile: path.join(dir, "eleven-last-error.json"), log });
+        } else await makeClip({ key, prompt: s.prompt, out, cfg, errFile: path.join(dir, "omni-last-error.json"), log });
+        err = null; break;
+      } catch (e) { err = e; if (/billing|quota|credits|plan|API key|permission|401|403|429/i.test(e.message)) break; }
     }
     if (err) {
       failed.push({ n: s.n, error: err.message });
       save({ failed });
-      if (/billing|quota|API key|permission|401|403|429/i.test(err.message)) { save({ state: "stopped", error: err.message }); setMeta(id, {}, `Automatic clips stopped: ${err.message}`); return { reel: id, done, failed, stopped: err.message }; }
+      if (/billing|quota|credits|plan|API key|permission|401|403|429/i.test(err.message)) { save({ state: "stopped", error: err.message }); setMeta(id, {}, `Automatic clips stopped: ${err.message}`); return { reel: id, done, failed, stopped: err.message }; }
       continue;
     }
     done++; save({ done, note: `shot ${s.n} done` });
@@ -2122,10 +2159,15 @@ async function cmdFlowAuto(id) {
   const clips = fs.readdirSync(cdir).filter((f) => VIDEO_RE.test(f)).length;
   const missing = flow.shots.filter((s) => !has(s.n)).map((s) => s.n);
   const ready = clips >= 2 && failed.length === 0 && missing.length === 0;
-  save({ state: ready ? "done" : "partial", spent: omniCost(done, cfg.seconds, cfg.resolution, cfg) });
-  if (ready) setMeta(id, { status: "clips-uploaded" }, `${clips} clips made with ${cfg.model}`);
-  else setMeta(id, {}, `${done} of ${todo.length} clips made; ${failed.length} failed${missing.length ? `; shots ${missing.join(", ")} still have no clip` : ""} (upload those from Flow or press Generate again)`);
-  return { reel: id, done, failed, clips, status: ready ? "clips-uploaded" : "uploading" };
+  // ElevenLabs: what the clips really cost, so creditsPerSecond can be set from the first run
+  const leftAfter = eleven ? await ELEVEN.creditsLeft({ key }) : null;
+  const spent = eleven ? (leftNow !== null && leftAfter !== null ? leftNow - leftAfter : null) : P.cost(done);
+  const perSecond = eleven && spent !== null && done ? +(spent / (done * cfg.seconds)).toFixed(1) : null;
+  save({ state: ready ? "done" : "partial", spent, ...(perSecond !== null ? { creditsPerSecondSeen: perSecond } : {}) });
+  const by = `${P.label} ${cfg.model}${spent !== null ? `, ${money(spent)}` : ""}${perSecond !== null ? ` (${perSecond} credits a second)` : ""}`;
+  if (ready) setMeta(id, { status: "clips-uploaded" }, `${clips} clips made with ${by}`);
+  else setMeta(id, {}, `${done} of ${todo.length} clips made with ${by}; ${failed.length} failed${missing.length ? `; shots ${missing.join(", ")} still have no clip` : ""} (upload those from Flow or press Generate again)`);
+  return { reel: id, provider: P.id, done, failed, clips, spent, creditsPerSecondSeen: perSecond, status: ready ? "clips-uploaded" : "uploading" };
 }
 
 /**
