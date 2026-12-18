@@ -6,6 +6,7 @@
 // Rules and examples: factory/CLIPS.md "3D layer". Free (three.js is MIT), runs on a processor (VPS) too.
 //
 //   node scripts/three_layer.mjs demo <out.mp4> [--bg <picture or clip>]   one of every kind, to look at
+//   node scripts/three_layer.mjs demo <out.mp4> --set scenes               the 3D scenes (kit, balcony, demo, arrow)
 //   node scripts/three_layer.mjs render <spec.json>                       { W, fps, outDir, items } → JSON
 import fs from "node:fs";
 import path from "node:path";
@@ -16,7 +17,10 @@ import { launch } from "./motion_cards.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const STAGE = path.join(ROOT, "scripts", "three3d", "stage.js");
-const FONTS = path.join(ROOT, "motion-as-code", "app", "public", "fonts", "extra");
+const SCENES_JS = path.join(ROOT, "scripts", "three3d", "scenes.js");
+// the fonts of the 3D engine (a submodule: a worktree may not have it checked out, so the working folder's copy too)
+const FONTS = [ROOT, process.cwd()].map((r) => path.join(r, "motion-as-code", "app", "public", "fonts", "extra"))
+  .find((d) => fs.existsSync(path.join(d, "Poppins-Black.ttf"))) ?? path.join(ROOT, "motion-as-code", "app", "public", "fonts", "extra");
 /** three.js: the factory's own copy (package.json), else the 3D engine's. */
 export function threeDir() {
   return [path.join(ROOT, "node_modules", "three"), path.join(ROOT, "motion-as-code", "app", "node_modules", "three")]
@@ -29,7 +33,19 @@ export const THREE_KINDS = {
   badge: "a metal coin spinning in (text, sub)",
   cables: "the real grill: thin steel cables between two slim dark tracks, then a gold measure (label, count)",
   rope: "the steel wire rope rolling across the frame (label)",
+  // 3D motion graphics (owner, 18 Dec 2026: "not 3D words": real 3D scenes), scripts/three3d/scenes.js
+  kit: "the grill kit in 3D on a studio backdrop: tracks slide in, cables drop and snap taut, the camera turns (show: assemble | turn | print, count, track, backdrop: studio | none)",
+  balcony: "a modern balcony built in 3D: the camera flies in, then the grill is fitted (home: highrise | bungalow, time: day | golden, track)",
+  demo: "a safety demo seen from inside a balcony: the cables flex and hold (test: ball | phone | pigeon | push)",
+  install: "a see-through grill pinned onto the balcony opening in the footage and tracked with the camera (quad: 4 [x, y] corners, count, track)",
+  arrow: "a gold 3D arrow pointing at a spot (cx, cy; pin: true keeps it on that spot while the camera moves)",
 };
+/** Kinds that fill the whole frame with their own world (the footage does not show): never "behind". */
+export const THREE_FULL = ["kit", "balcony", "demo"];
+export const isFullFrame = (it) => THREE_FULL.includes(it?.kind) && !(it.kind === "kit" && it.backdrop === "none");
+const SHOWS = ["assemble", "turn", "print"], HOMES = ["highrise", "bungalow"], TIMES = ["day", "golden"], TESTS = ["ball", "phone", "pigeon", "push"], TRACKS = ["dark", "white"];
+/** Pinned items: drawn flat, then warped onto the footage and tracked by scripts/three_pin.py. */
+export const isPinned = (it) => it?.kind === "install" || (it?.kind === "arrow" && it.pin === true);
 export const THREE_MATERIALS = ["steel", "gold", "white", "chrome", "carbon"];
 export const THREE_ENTERS = ["flip", "drop", "spin", "zoom"];
 const SIZES = ["xs", "s", "m", "l", "xl"];
@@ -79,9 +95,27 @@ export function validateThree(shots = []) {
       if (it.behind !== undefined && typeof it.behind !== "boolean") errors.push(`${n}: "behind" is true (the person stays in front) or false`);
       for (const k of ["cx", "cy"]) if (it[k] !== undefined && !(typeof it[k] === "number" && it[k] >= 0 && it[k] <= 1)) errors.push(`${n}: "${k}" is a share of the frame (0–1)`);
       const cy = it.cy ?? (it.kind === "badge" ? 0.4 : it.kind === "word" || it.kind === "counter" ? 0.42 : 0.5);
-      if (cy < 0.18 || cy > 0.8) warnings.push(`${n}: cy ${cy} sits outside Instagram's 4:5 feed crop and the caption area: keep it between 0.18 and 0.8`);
+      if (!isFullFrame(it) && it.kind !== "install" && (cy < 0.18 || cy > 0.8)) warnings.push(`${n}: cy ${cy} sits outside Instagram's 4:5 feed crop and the caption area: keep it between 0.18 and 0.8`);
       if (it.kind === "cables" && it.count !== undefined && !(+it.count >= 3 && +it.count <= 12)) errors.push(`${n}: count is 3–12 cables`);
       if ((it.kind === "cables" || it.kind === "rope") && it.behind) warnings.push(`${n}: cables / rope behind the person rarely reads: keep them in front, away from faces`);
+      if (it.kind === "kit" && it.show !== undefined && !SHOWS.includes(it.show)) errors.push(`${n}: show must be ${SHOWS.join(", ")}`);
+      if (it.kind === "kit" && it.backdrop !== undefined && !["studio", "none"].includes(it.backdrop)) errors.push(`${n}: backdrop must be studio or none`);
+      if (it.kind === "kit" && it.count !== undefined && !(+it.count >= 4 && +it.count <= 14)) errors.push(`${n}: count is 4–14 cables`);
+      if (it.kind === "balcony" && it.home !== undefined && !HOMES.includes(it.home)) errors.push(`${n}: home must be ${HOMES.join(", ")}`);
+      if (it.kind === "balcony" && it.time !== undefined && !TIMES.includes(it.time)) errors.push(`${n}: time must be ${TIMES.join(", ")}`);
+      if (it.kind === "demo" && !TESTS.includes(it.test)) errors.push(`${n}: test must be ${TESTS.join(", ")}`);
+      if (it.track !== undefined && !TRACKS.includes(it.track)) errors.push(`${n}: track must be ${TRACKS.join(" or ")}`);
+      if (it.kind === "install") {
+        const q = it.quad;
+        if (!(Array.isArray(q) && q.length === 4 && q.every((p) => Array.isArray(p) && p.length === 2 && p.every((v) => typeof v === "number" && v >= -0.2 && v <= 1.2))))
+          errors.push(`${n}: needs "quad": the balcony opening's 4 corners in the footage at "at", [[x, y] top-left, top-right, bottom-right, bottom-left] as shares of the frame`);
+        if (it.count !== undefined && !(+it.count >= 4 && +it.count <= 40)) errors.push(`${n}: count is 4–40 cables`);
+      }
+      if (it.pin !== undefined && typeof it.pin !== "boolean") errors.push(`${n}: "pin" is true (follow the footage) or false`);
+      if (isFullFrame(it) && it.behind) errors.push(`${n}: a ${it.kind} scene fills the frame: it cannot sit behind the person`);
+      if (isPinned(it) && it.behind) warnings.push(`${n}: a pinned item behind the person: fine for a grill in the opening, check faces stay clear`);
+      if (it.kind === "demo" && dur < 2.5) errors.push(`${n}: a safety demo needs at least 2.5 s to read (the hit, the flex, the hold)`);
+      if (it.kind === "balcony" && dur < 3) errors.push(`${n}: the balcony fly-in needs at least 3 s`);
       texts.push(...threeTexts(it));
       spans.push({ j, a, b });
     });
@@ -100,7 +134,7 @@ const PAGE = (K) => `<!doctype html><html><head><meta charset="utf-8"><style>htm
 /** The cache key of one item's frames: the item, the size, the frame rate and the stage code. */
 function itemKey(it, W, fps) {
   const { id, ...rest } = it;
-  return createHash("sha1").update(JSON.stringify(rest)).update(`|${W}|${fps}|`).update(fs.readFileSync(STAGE)).digest("hex").slice(0, 12);
+  return createHash("sha1").update(JSON.stringify(rest)).update(`|${W}|${fps}|`).update(fs.readFileSync(STAGE)).update(fs.readFileSync(SCENES_JS)).digest("hex").slice(0, 12);
 }
 
 /**
@@ -134,6 +168,7 @@ export async function renderThree(items, { W = 1080, fps = 30, outDir, log = () 
         let file = null;
         if (p === "/" || p === "/stage.html") return route.fulfill({ status: 200, contentType: "text/html", body: PAGE(K) });
         if (p === "/stage.js") file = STAGE;
+        else if (p === "/scenes.js") file = SCENES_JS;
         else if (p.startsWith("/three/")) file = path.join(three, p.slice(7));
         else if (p.startsWith("/fonts/")) file = path.join(FONTS, path.basename(p));
         if (!file || !fs.existsSync(file)) return route.fulfill({ status: 404, body: "" });
@@ -163,6 +198,41 @@ export async function renderThree(items, { W = 1080, fps = 30, outDir, log = () 
   return items.map((it) => out.find((o) => o.id === it.id));
 }
 
+// ------------------------------------------------------------------ pinned items (tracked onto the footage)
+/** The share of the frame the "install" grill is drawn into (scripts/three3d/scenes.js INSTALL_RECT). */
+export const INSTALL_RECT = [0.1, 0.25, 0.9, 0.75];
+const PIN_PY = path.join(ROOT, "scripts", "three_pin.py");
+function pyfx() {
+  for (const r of [ROOT, process.cwd()]) for (const p of ["tools/effects-venv/Scripts/python.exe", "tools/effects-venv/bin/python"])
+    if (fs.existsSync(path.join(r, p))) return path.join(r, p);
+  return "python3";
+}
+/**
+ * Pin a drawn item onto the footage: warps its frames so "install" fills the balcony opening "quad" (and an arrow with
+ * "pin" stays on its spot) and follows the camera, by scripts/three_pin.py (OpenCV tracking). clip: the shot's picture,
+ * at: where the item starts in it (seconds). Returns the drawn result with the pinned frames' dir and box; frames are
+ * kept while the item, the footage and the tracker do not change.
+ */
+export function pinThree(r, it, { clip, at = 0, W = 1080, fps = 30, log = () => {} }) {
+  const out = `${r.dir}_pin`, meta = path.join(out, "pin.json"), Hh = Math.round(W * 16 / 9);
+  const st = fs.statSync(clip);
+  const key = createHash("sha1").update(fs.readFileSync(path.join(r.dir, "item.json"))).update(`|${st.size}|${st.mtimeMs}|${at}|${W}|${fps}|${JSON.stringify(it.quad ?? null)}|`)
+    .update(fs.readFileSync(PIN_PY)).digest("hex").slice(0, 12);
+  let m = null; try { m = JSON.parse(fs.readFileSync(meta, "utf8")); } catch { /* new */ }
+  if (m?.key === key && fs.existsSync(path.join(out, `f_${String(r.frames).padStart(4, "0")}.png`))) { log(`3D ${it.id}: pinned frames kept from the last render`); return { ...r, dir: out, box: m.box, pinned: true }; }
+  fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
+  const spec = path.join(out, "spec.json");
+  fs.writeFileSync(spec, JSON.stringify({ clip: path.resolve(clip), at, fps, frames_in: path.resolve(r.dir), frames_out: path.resolve(out), size: [W, Hh],
+    rect: it.kind === "install" ? INSTALL_RECT : null, quad: it.kind === "install" ? it.quad : null }));
+  const t0 = Date.now();
+  const p = spawnSync(pyfx(), ["-I", PIN_PY, spec], { encoding: "utf8", maxBuffer: 1 << 24 });
+  if (p.status !== 0) throw new Error(`pinning ${it.id}: ${(p.stderr || p.stdout || "").trim().split("\n").pop()}`);
+  const res = JSON.parse(p.stdout.trim().split("\n").pop());
+  fs.writeFileSync(meta, JSON.stringify({ key, ...res }));
+  log(`3D ${it.id}: pinned onto the footage, ${res.tracked}/${res.frames} frames tracked${res.weak ? ` (${res.weak} weak: little texture or a fast move)` : ""}, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  return { ...r, dir: out, box: res.box, pinned: true, weak: res.weak };
+}
+
 // ------------------------------------------------------------------ command line
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
@@ -176,7 +246,16 @@ if (isMain) {
     } else if (cmd === "demo" && a1) {
       // one of every kind back to back over a dark backdrop (or --bg <picture or clip>), to look at the 3D layer
       const W = Number(arg("width") ?? 1080), H = Math.round(W * 16 / 9), fps = 30;
-      const items = [
+      const items = arg("set") === "scenes" ? [
+        { id: "s1_kit", kind: "kit", show: "print", dur: 6 },
+        { id: "s2_balcony", kind: "balcony", home: "highrise", dur: 7 },
+        { id: "s3_balcony", kind: "balcony", home: "bungalow", time: "golden", dur: 7 },
+        { id: "s4_ball", kind: "demo", test: "ball", dur: 4.5 },
+        { id: "s5_phone", kind: "demo", test: "phone", dur: 4 },
+        { id: "s6_pigeon", kind: "demo", test: "pigeon", dur: 4.5 },
+        { id: "s7_push", kind: "demo", test: "push", dur: 4.5 },
+        { id: "s8_arrow", kind: "arrow", cx: 0.5, cy: 0.55, dur: 2.5 },
+      ] : [
         { id: "d1_word", kind: "word", text: "સુરક્ષિત", sub: "INVISIBLE GRILL", material: "gold", dur: 2.6 },
         { id: "d2_counter", kind: "counter", to: 150, unit: "₹", label: "PER SQ FT + TAX", dur: 2.6 },
         { id: "d3_badge", kind: "badge", text: "7", sub: "YEARS", material: "gold", dur: 2.6 },
@@ -203,7 +282,7 @@ if (isMain) {
       if (r3.status !== 0) throw new Error(`demo: ${(r3.stderr || "").trim()}`);
       console.log(JSON.stringify({ file: path.resolve(a1), items: res.map((r) => ({ id: r.id, frames: r.frames, box: r.box })) }, null, 1));
     } else {
-      console.log("usage: node scripts/three_layer.mjs demo <out.mp4> [--bg <picture or clip>] [--width 1080] | render <spec.json>");
+      console.log("usage: node scripts/three_layer.mjs demo <out.mp4> [--set scenes] [--bg <picture or clip>] [--width 1080] | render <spec.json>");
       process.exit(1);
     }
   })().catch((e) => { console.error(e.message ?? e); process.exit(1); });

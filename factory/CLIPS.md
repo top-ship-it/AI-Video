@@ -239,3 +239,41 @@ the pack, and writes `style-board.jpg` (reference left, ours right). Then write 
 item: background, fonts, textSize, textPlacement, colours, captions, animation, transitions, effects, pacing, each
 `{ "match": true|false, "note": "..." }`, judged honestly from the board. The final render (continue, approve-render)
 waits until every measure is inside its range and every item matches. Fix the stills, never the review.
+
+## 3D scenes in clip reels (three.js, 18 Dec 2026)
+Real 3D motion graphics, not 3D words (owner, 18 Dec 2026): more kinds for a shot's `"3d"` list (the 3D layer:
+`scripts/three_layer.mjs`, scenes in `scripts/three3d/scenes.js`). Same rules as the other 3D items (0.8–8 s, one at a
+time, at most 6 a reel, only website facts, never a load number or a claim the website does not make).
+```jsonc
+"3d": [
+  { "kind": "kit", "show": "assemble", "at": 0, "until": 5 },     // the grill kit on a studio backdrop: tracks slide
+                                                                   // in, cables drop and snap taut, the camera turns;
+                                                                   // "turn" = already built, "print" = ends on the
+                                                                   // cable print "TopGrills 2.5 MM SS Wire 316"
+  { "kind": "balcony", "home": "highrise", "time": "day", "at": 0, "until": 7 },  // a modern balcony built in 3D:
+                                                                   // the camera flies in, then the grill is fitted
+                                                                   // ("bungalow", "golden"); at least 3 s
+  { "kind": "demo", "test": "ball", "at": 0, "until": 4.5 },       // seen from inside a balcony: a ball / phone /
+                                                                   // pigeon / heavy sack ("push") meets the cables,
+                                                                   // they flex and hold; at least 2.5 s
+  { "kind": "install", "quad": [[0.48, 0.31], [1.04, 0.23], [1.04, 0.77], [0.45, 0.67]], "at": 0, "until": 7.5 },
+                                                                   // a see-through grill pinned onto the balcony
+                                                                   // opening in the footage and tracked while the
+                                                                   // camera moves
+  { "kind": "arrow", "cx": 0.74, "cy": 0.42, "pin": true, "at": 4, "until": 7 }  // a gold 3D arrow at a spot
+]
+```
+- `kit`, `balcony` and `demo` fill the whole frame with their own world: the footage does not show while they play
+  (a 3D cut-away), so they never go `behind` and the face check skips them. `kit` with `"backdrop": "none"` is drawn
+  see-through over the footage instead. `track`: `dark` (default) or `white`; `count`: cables of a kit (4–14) or an
+  install (4–40).
+- `install` needs `quad`: the opening's four corners in the footage at `at` (top-left, top-right, bottom-right,
+  bottom-left, shares of the frame; a little outside 0–1 is fine when the opening runs off the frame). Pick it from a
+  still of the shot: the ceiling slab's edge on top, the parapet's top below. `scripts/three_pin.py` (OpenCV, free)
+  tracks the picture from there (corner flow + RANSAC homography) and warps the grill onto it every frame; the render
+  log says how many frames tracked. Best on a balcony shot without a grill and without people in the opening; a
+  shot with a person walking across the opening tracks the wall, not the person. `arrow` with `"pin": true` stays on
+  its spot the same way.
+- Draw time on this PC: about 0.1 s a frame for a scene, plus about 0.25 s a frame to pin; kept between renders
+  while nothing changes. `node scripts/three_layer.mjs demo out.mp4 --set scenes` renders every scene to look at;
+  `node factory/tests/three-layer.test.mjs` checks them.

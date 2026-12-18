@@ -9,8 +9,10 @@
 //   cables  - the real grill: hair-thin light-grey steel cables between two slim dark tracks, drawn one by one, then
 //             a gold measure between the middle two with its label ("2 INCH")
 //   rope    - the steel wire rope itself (6 strands of 7 wires around a core) rolling across the frame
+//   kit / balcony / demo / install / arrow - 3D motion-graphics scenes with their own camera (scenes.js)
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { SCENES } from './scenes.js';
 
 const W = 1080, H = 1920, FOV = 38;
 const DIST = H / 2 / Math.tan((FOV * Math.PI) / 360);
@@ -354,7 +356,10 @@ function mountRope(it) {
   };
 }
 
-const MOUNT = { word: (it) => mountWord(it), counter: (it) => mountWord(it, true), badge: mountBadge, cables: mountCables, rope: mountRope };
+const MOUNT = {
+  word: (it) => mountWord(it), counter: (it) => mountWord(it, true), badge: mountBadge, cables: mountCables, rope: mountRope,
+  ...Object.fromEntries(Object.entries(SCENES).map(([k, m]) => [k, (it) => m(it, { scene, camera, renderer, W, H })])),
+};
 
 // ------------------------------------------------------------------ page API
 const probe = document.createElement('canvas'); probe.width = 135; probe.height = 240;
@@ -367,6 +372,11 @@ window.__three = {
     scene = new THREE.Scene();
     scene.environment = ENV; scene.environmentIntensity = 0.9;
     item = it; box = null;
+    // the scenes move the camera and turn on shadows: every item starts from the stage camera again
+    camera.fov = FOV; camera.near = 10; camera.far = DIST * 4; camera.up.set(0, 1, 0);
+    camera.position.set(0, 0, DIST); camera.rotation.set(0, 0, 0); camera.updateProjectionMatrix();
+    renderer.shadowMap.enabled = false;
+    renderer.toneMapping = THREE.NoToneMapping; renderer.toneMappingExposure = 1;
     const m = MOUNT[it.kind];
     if (!m) throw new Error(`unknown 3D kind "${it.kind}"`);
     draw = m(it);

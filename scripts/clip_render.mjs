@@ -49,7 +49,7 @@ const probeDur = (f) => +spawnSync("ffprobe", ["-v", "error", "-show_entries", "
 
 import { GRADES, TRANSITIONS, CANVA_CUTS, expandLayout } from "./clip_spec.mjs";
 import { renderMotion, loudnessEnvelope } from "./motion_cards.mjs";
-import { renderThree, threeSpan } from "./three_layer.mjs";
+import { renderThree, threeSpan, pinThree, isPinned, isFullFrame } from "./three_layer.mjs";
 
 const ACCENT = (E.accent ?? facts.brand?.accent ?? "#F5B83D").replace("#", "");
 const assColor = (hex, a = 0) => `&H${a.toString(16).padStart(2, "0").toUpperCase()}${hex.slice(4, 6)}${hex.slice(2, 4)}${hex.slice(0, 2)}`.toUpperCase();
@@ -231,6 +231,12 @@ shots.forEach((s, i) => {
   // giant words BEHIND the person (the trending "text behind subject" edit): scripts/behind_text.py cuts the person
   // out with a segmentation mask and puts them back in front of the word. "behind": [{text, at, until, color, cy,
   // font, style, sub}] with at/until in seconds inside this shot as it plays in the reel.
+  // pinned 3D items (an "install" grill on the balcony opening, an arrow with "pin"): warped onto this shot's picture
+  // and tracked with the camera (scripts/three_pin.py) before anything is drawn over it
+  for (const x of THREE_ITEMS.filter((y) => y.shot === i && y.r && isPinned(y.item) && !y.r.pinned)) {
+    try { x.r = pinThree(x.r, x.item, { clip: out, at: x.a, W, fps: FPS, log }); }
+    catch (e) { log(`shot ${i + 1}: pinning 3D ${threeName(x)} failed, left out: ${String(e.message ?? e).split("\n")[0].slice(0, 160)}`); x.r = null; }
+  }
   const b3 = THREE_ITEMS.filter((x) => x.shot === i && x.behind && x.r);
   if ((Array.isArray(s.behind) && s.behind.length) || b3.length) {
     const spec = path.join(SHOTS, `behind_${i + 1}.json`), tmp = out.replace(/\.mp4$/, "_b.mp4");
@@ -270,7 +276,8 @@ shots.forEach((s, i) => {
       ins.push("-framerate", String(FPS), "-i", path.resolve(x.r.dir, "f_%04d.png"));
       g += `${g ? ";" : ""}[${k + 1}:v]format=rgba,setpts=PTS-STARTPTS+${x.a.toFixed(3)}/TB[t${k}];[${last}][t${k}]overlay=format=auto:eof_action=pass:enable='between(t,${x.a.toFixed(3)},${x.b.toFixed(3)})'[o${k}]`;
       last = `o${k}`;
-      THREE_CARDS.push({ id: `3d_${x.item.id}`, design: `3D ${threeName(x)}`, label: `3D ${threeName(x)} (move it: "cx" / "cy", or "behind": true)`, a: s.start + x.a, b: s.start + x.b,
+      // a full-frame 3D scene (kit, balcony, demo) hides the footage: there is no face under it to keep clear
+      if (!isFullFrame(x.item)) THREE_CARDS.push({ id: `3d_${x.item.id}`, design: `3D ${threeName(x)}`, label: `3D ${threeName(x)} (move it: "cx" / "cy", or "behind": true)`, a: s.start + x.a, b: s.start + x.b,
         x: 0, y: 0, w: 1, h: 1, box: x.r.box, dir: path.relative(SHOTS, x.r.dir).replace(/\\/g, "/"), frames: x.r.frames });
     });
     ff([...ins, "-filter_complex", `${g};[${last}]format=yuv420p[v]`, "-map", "[v]", "-c:v", "libx264", "-preset", DRAFT ? "ultrafast" : "veryfast", "-crf", DRAFT ? "24" : "14", "-r", String(FPS), path.resolve(tmp)], `shot ${i + 1} 3D layer`);
