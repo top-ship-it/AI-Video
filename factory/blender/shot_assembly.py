@@ -10,12 +10,15 @@
 
 import json
 import math
+import os
 from pathlib import Path
 import sys
 
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bpy
+
 from grill_kit import build_kit
 from balcony_set import build_set
 from shot_common import aim, camera, ease, key, light, new_scene, parent, run, shoot
@@ -23,6 +26,38 @@ from shot_install import arrival_highlight, fit
 
 PREVIEW = (20, 58, 74, 100, 140, 175, 215, 232, 270, 300, 330, 400)
 CUTS = (1, 79, 166, 246, 306, 401)
+# RF_LOOK=dusk: the same film in low dusk light for drama reels (their references: dim, warm, a third in deep shadow;
+# the sunlit golden-hour film graded down that far turned the light-grey cables black)
+LOOK = os.environ.get('RF_LOOK', 'golden').lower()
+NAME = 'assembly-dusk' if LOOK == 'dusk' else 'assembly'
+
+
+def dusk(sc):
+    """Dim the sky and sun of the golden set, light the room with its warm downlights, keep the cables catching light."""
+    t = sc.world.node_tree
+    for n in t.nodes:
+        if n.bl_idname == 'ShaderNodeMapRange' and abs(n.inputs[4].default_value - 0.82) < 1e-3:
+            n.inputs[3].default_value *= 0.45  # ambient from the sky
+            n.inputs[4].default_value = 0.30   # the sky as the camera sees it
+    for ob in sc.objects:
+        if ob.type != 'LIGHT':
+            continue
+        if ob.name == 'Sunlight':
+            ob.data.energy *= 0.38
+            ob.data.color = (1, 0.5, 0.22)
+        elif ob.name.startswith('Bounce'):
+            ob.data.energy *= 0.55
+            ob.data.color = (1, 0.72, 0.46)
+        elif ob.name.startswith('Sky opening'):
+            ob.data.energy *= 0.3
+    for m in bpy.data.materials:
+        if m.name == 'Recessed light' and m.node_tree:
+            for n in m.node_tree.nodes:
+                if 'Emission Strength' in n.inputs:
+                    n.inputs['Emission Strength'].default_value *= 1.6
+    # a soft warm key from the room side: the cables keep their light-grey sheen in the dim light
+    light(sc, 'Cable key', (0.9, -1.1, 2.3), (0, 0, 1.8), 22, (1, 0.8, 0.6), (0.5, 1.2))
+    sc.view_settings.exposure = -0.35
 
 
 def spring(f, a, amp, freq=0.9, damp=0.16):
@@ -37,6 +72,8 @@ def build_scene(samples=8):
     sc = new_scene(samples, 400)
     kit = build_kit(width=2.09, height=2.9, sill=0.96, exterior=False)
     build_set(sc, kit, sunset=True)
+    if LOOK == 'dusk':
+        dusk(sc)
     cam = camera(sc, 50, 2.8)
     top, low = kit.height, kit.sill
     n = len(kit.cables)
@@ -156,7 +193,7 @@ def build_scene(samples=8):
     cues = {"fps": 30, "frames": 400, "cuts": list(CUTS[1:-1]), "rail": 6, "cover": 30,
             "screws": [44 + 4 * k + 10 for k in range(len(rest) // 3)], "lands": lands, "pluck": 214,
             "zip": [250, 296], "clips": clips, "reveal": 318}
-    out = Path(__file__).resolve().parent / 'out' / 'assembly'
+    out = Path(__file__).resolve().parent / 'out' / NAME
     out.mkdir(parents=True, exist_ok=True)
     (out / 'cues.json').write_text(json.dumps(cues), encoding='utf-8')
     sc.frame_set(1)
@@ -164,4 +201,4 @@ def build_scene(samples=8):
 
 
 if __name__ == '__main__':
-    run('assembly', build_scene, PREVIEW)
+    run(NAME, build_scene, PREVIEW)

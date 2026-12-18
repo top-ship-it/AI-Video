@@ -7,7 +7,7 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { validateDrama, dramaPlan, dramaLines, heardLines, buildDrama, actingReport, DRAMA_BLOCKS, flatBand, dramaMotion, clipProblem, clipBrief, lookStats, gradeFor, gradeMedia, dramaLook, DRAMA_LOOK, loudnessRange, pickMusic, printOk, CABLE_PRINT, cableAxis } from "../../scripts/drama.mjs";
+import { filmSegment, validateDrama, dramaPlan, dramaLines, heardLines, buildDrama, actingReport, DRAMA_BLOCKS, flatBand, dramaMotion, clipProblem, clipBrief, lookStats, gradeFor, gradeMedia, dramaLook, DRAMA_LOOK, loudnessRange, pickMusic, printOk, CABLE_PRINT, cableAxis } from "../../scripts/drama.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const EXAMPLE = JSON.parse(fs.readFileSync(path.join(ROOT, "factory", "drama", "example.drama.json"), "utf8"));
@@ -254,6 +254,20 @@ ok("the clip brief keeps the letters still", /never re-draw, warp, blur or anima
   const score = lib.filter((t) => t.family === "cinematic").map((t) => path.basename(t.file));
   if (!score.length) console.log("SKIP  the drama score: no cinematic tracks in this library (node scripts/import_mixkit_music4.mjs)");
   else { const m = await pickMusic(os.tmpdir(), {}); ok("a drama with no music set gets a cinematic piano / strings track", m && score.includes(path.basename(m)), String(m)); }
+}
+
+// a film beat: the owner-approved Blender assembly (factory/house/films.json), dusk cut only, inside the film
+{
+  const film = (k, extra) => { const d = structuredClone(EXAMPLE); const b = d.beats[k]; for (const x of ["picture", "prompt", "clip", "chat", "block", "grill", "move"]) delete b[x]; Object.assign(b, extra); return d; };
+  const fv = check(film(2, { film: "grill-assembly-dusk", in: 5.6 }));
+  ok("a dusk film beat passes", !fv.errors.some((e) => /beat 3/.test(e)), JSON.stringify(fv.errors));
+  refuses("the sunlit film is refused in a drama (graded down, the cables went black)", film(2, { film: "grill-assembly", in: 5.6 }), /lit for clip reels/);
+  refuses("an unknown film is refused", film(2, { film: "grill-nope" }), /no house film/);
+  refuses("a film beat may not start past its end", film(2, { film: "grill-assembly-dusk", in: 12.9 }), /"in" 12\.9/);
+  refuses("a film beat may not run past the film's end", film(2, { film: "grill-assembly-dusk", in: 11.5 }), /past the film's end/);
+  refuses("a film beat carries no picture of its own", film(2, { film: "grill-assembly-dusk", in: 2.7, picture: "pictures/b03.png" }), /film beat shows the film/);
+  const P = dramaPlan(film(2, { film: "grill-assembly-dusk", in: 5.6 })), b = P.beats[2], seg = filmSegment("/tmp/r", P, b);
+  ok("a film beat's stretch covers the beat and both transitions", seg.len >= b.dur && seg.rel.startsWith("clips/film-grill-assembly-dusk-5.60-"), JSON.stringify(seg));
 }
 
 const failed = results.filter((r) => !r).length;

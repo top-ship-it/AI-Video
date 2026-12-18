@@ -290,3 +290,6 @@ under the music. No faces, no words, no numbers in it: the reel's captions and c
 without the mp4, `add` makes it first: `node scripts/house_film.mjs make grill-assembly` renders it in Blender (about
 10 min on this PC, `factory/blender/shot_assembly.py`) and lays the foley; `node factory/tests/house-film.test.mjs`
 checks it.
+
+A second cut, **`grill-assembly-dusk`**, has the same moments in low dusk light (dim sky, warm room light, a soft key
+on the cables) and is made for drama reels (factory/DRAMA.md, `"film"` on a beat). Clip reels use the golden one.

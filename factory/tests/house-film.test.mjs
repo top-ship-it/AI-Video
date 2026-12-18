@@ -21,12 +21,15 @@ for (const f of all) {
   ok(f.beats?.length && f.beats.every((b, i) => b.at < b.to && b.to <= f.dur + 0.01 && (!i || b.at >= f.beats[i - 1].to - 0.01) && b.what),
     `${f.id}: beats run in order inside the film (${f.dur} s)`);
 }
+ok(all.some((f) => f.id === "grill-assembly-dusk" && f.look === "dusk" && f.env?.RF_LOOK === "dusk" && f.out === "assembly-dusk"), "the dusk cut for drama reels is registered (RF_LOOK=dusk, its own output)");
+ok(all.filter((f) => f.look === "golden").every((f) => !f.env), "the golden cut renders with the shot's defaults");
 let threw = false; try { film("nope"); } catch (e) { threw = /no house film/.test(e.message); }
 ok(threw, "an unknown film is refused by name");
 
 const src = fs.readFileSync(path.join(ROOT, "factory/blender/shot_assembly.py"), "utf8");
 ok(/cues\.json/.test(src) && /"pluck"/.test(src) && /"lands"/.test(src), "the shot writes its sound cues (cuts, screws, landings, pluck, clips, reveal)");
 ok(src.includes("build_kit") && src.includes("sunset=True"), "the shot uses the real kit (2.5 mm cables, 50.8 mm pitch, print) in the golden-hour set");
+ok(/RF_LOOK/.test(src) && /def dusk\(/.test(src) && /'assembly-dusk'/.test(src), "the shot has the dusk look, written to its own folder");
 const kit = fs.readFileSync(path.join(ROOT, "factory/blender/grill_kit.py"), "utf8");
 ok(kit.includes('LEGEND = "TopGrills 2.5 MM SS Wire 316"'), "the cable print is the real one");
 

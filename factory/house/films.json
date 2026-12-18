@@ -8,12 +8,73 @@
       "dur": 13.33,
       "what": "Photo-real close-up assembly of the grill on a premium high-rise balcony at golden hour, five hard-cut shots, with its own foley (drill, cable ticks, a steel twang, clip clicks).",
       "beats": [
-        { "at": 0, "to": 2.6, "what": "the top track rises to the ceiling, its cover slides on, the screws drive in" },
-        { "at": 2.63, "to": 5.5, "what": "looking out through the opening: the cables drop one by one to the ledge" },
-        { "at": 5.53, "to": 8.17, "what": "macro up the printed cable 'TopGrills 2.5 MM SS Wire 316', then a pluck: it rings and settles taut" },
-        { "at": 8.2, "to": 10.17, "what": "the cross cable zips across, the T-clips close on each crossing" },
-        { "at": 10.2, "to": 13.33, "what": "pull back to the finished, nearly invisible grill with the view wide open" }
-      ]
+        {
+          "at": 0,
+          "to": 2.6,
+          "what": "the top track rises to the ceiling, its cover slides on, the screws drive in"
+        },
+        {
+          "at": 2.63,
+          "to": 5.5,
+          "what": "looking out through the opening: the cables drop one by one to the ledge"
+        },
+        {
+          "at": 5.53,
+          "to": 8.17,
+          "what": "macro up the printed cable 'TopGrills 2.5 MM SS Wire 316', then a pluck: it rings and settles taut"
+        },
+        {
+          "at": 8.2,
+          "to": 10.17,
+          "what": "the cross cable zips across, the T-clips close on each crossing"
+        },
+        {
+          "at": 10.2,
+          "to": 13.33,
+          "what": "pull back to the finished, nearly invisible grill with the view wide open"
+        }
+      ],
+      "look": "golden",
+      "for": "clip reels"
+    },
+    {
+      "id": "grill-assembly-dusk",
+      "script": "factory/blender/shot_assembly.py",
+      "out": "assembly-dusk",
+      "dur": 13.33,
+      "what": "The same assembly in low dusk light (dim sky and sun, warm room light, a soft key on the cables) for drama reels: it grades into the dramas' moody look with the cables still light grey. Its own foley.",
+      "beats": [
+        {
+          "at": 0,
+          "to": 2.6,
+          "what": "the top track rises to the ceiling, its cover slides on, the screws drive in"
+        },
+        {
+          "at": 2.63,
+          "to": 5.5,
+          "what": "looking out through the opening: the cables drop one by one to the ledge"
+        },
+        {
+          "at": 5.53,
+          "to": 8.17,
+          "what": "macro up the printed cable 'TopGrills 2.5 MM SS Wire 316', then a pluck: it rings and settles taut"
+        },
+        {
+          "at": 8.2,
+          "to": 10.17,
+          "what": "the cross cable zips across, the T-clips close on each crossing"
+        },
+        {
+          "at": 10.2,
+          "to": 13.33,
+          "what": "pull back to the finished, nearly invisible grill with the view wide open"
+        }
+      ],
+      "look": "dusk",
+      "for": "drama reels",
+      "env": {
+        "RF_LOOK": "dusk"
+      }
     }
   ]
 }

@@ -20,6 +20,7 @@ import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chatBeats, chatTexts } from "./chat_shot.mjs";
+import { add as addHouseFilm, film as houseFilm, films } from "./house_film.mjs";
 
 const CODE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT = process.env.FACTORY_ROOT ? path.resolve(process.env.FACTORY_ROOT) : CODE;
@@ -226,15 +227,26 @@ export function validateDrama(d, { facts = factsOf(), dir = null, timing = null 
     if (b.light != null && !(Array.isArray(b.light) && b.light.length === 2 && b.light.every((v) => v >= -0.5 && v <= 1.5))) errors.push(`beat ${i + 1}: "light" is [x, y], where the light comes from (0–1, may sit just outside the picture)`);
     if (b.title && [...String(b.title)].length > 16) warnings.push(`beat ${i + 1}: title "${b.title}" is long: the references use two short words`);
     if (b.title && b.caption?.b) warnings.push(`beat ${i + 1}: the title takes the gold punch's place (caption.b is not shown)`);
-    if ((b.picture || b.prompt) && !b.block && !b.clip && !b.behind && !b.title) warnings.push(`beat ${i + 1}: give the shot a word, as the references do: "behind" (a person in it) or "title" (an object or a view)`);
+    if ((b.picture || b.prompt) && !b.block && !b.clip && !b.film && !b.behind && !b.title) warnings.push(`beat ${i + 1}: give the shot a word, as the references do: "behind" (a person in it) or "title" (an object or a view)`);
     for (const n of [].concat(b.like ?? [])) if (!Number.isInteger(n) || n < 1 || n >= i + 1) errors.push(`beat ${i + 1}: "like": ${n} must be an earlier beat (its picture is drawn first)`);
     if (b.prompt && FLAT_LIGHT.test(b.prompt)) errors.push(`beat ${i + 1}: the picture asks for "${b.prompt.match(FLAT_LIGHT)[0]}": the references are lit low and golden (dusk, golden hour, warm lamps); flat daylight reads as a stock photo`);
     const bw = typeof b.behind === "object" ? b.behind?.text : b.behind;
     if (bw && String(bw).length > 10) warnings.push(`beat ${i + 1}: the word behind the person "${bw}" is long: one short word reads best`);
     if (bw && b.chat) warnings.push(`beat ${i + 1}: a phone chat has no person to stand behind: drop "behind" (the caption sits at the top)`);
-    if (bw && !b.clip && !b.chat && !(b.picture ?? b.block?.picture ?? b.prompt)) errors.push(`beat ${i + 1}: a word behind the person needs a picture with a person or object in it`);
-    if (bw && b.clip && !b.title) warnings.push(`beat ${i + 1}: a clip has no layers, so the word behind ("${bw}") shows as the title`);
-    const needsPic = !b.bg && !b.clip && !b.chat && !["cable-print", "gap", "quote", "warranty"].includes(b.block?.type);
+    if (bw && !b.clip && !b.film && !b.chat && !(b.picture ?? b.block?.picture ?? b.prompt)) errors.push(`beat ${i + 1}: a word behind the person needs a picture with a person or object in it`);
+    if (bw && (b.clip || b.film) && !b.title) warnings.push(`beat ${i + 1}: a clip has no layers, so the word behind ("${bw}") shows as the title`);
+    if (b.film !== undefined) {
+      // a house film (factory/house/films.json): the owner's Blender close-up of the grill going together
+      let f = null; try { f = houseFilm(b.film); } catch (e) { errors.push(`beat ${i + 1}: ${e.message}`); }
+      const a = +(b.in ?? 0), len = plan.beats[i]?.dur ?? 0;
+      if (f && !(a >= 0 && a <= f.dur - 1.5)) errors.push(`beat ${i + 1}: "in" ${b.in} is where the beat starts in the ${f.dur} s film: 0–${r3(f.dur - 1.5)} (its beats: ${f.beats.map((x) => `${x.at}–${x.to} ${x.what}`).join("; ")})`);
+      else if (f && a + len > f.dur + 0.05) errors.push(`beat ${i + 1}: the beat lasts ${len} s from ${a} s, past the film's end (${f.dur} s): start earlier or say less on this beat`);
+      // the sunlit film graded down to the dramas' light turned the light-grey cables black (18 Dec 2026): dusk only
+      if (f && f.look !== "dusk") errors.push(`beat ${i + 1}: "${b.film}" is lit for clip reels (${f.look ?? "bright"}): a drama takes the dusk film, ${films().filter((x) => x.look === "dusk").map((x) => `"${x.id}"`).join(" or ") || "none made yet"}`);
+      if (b.clip || b.picture || b.prompt || b.chat || b.block) errors.push(`beat ${i + 1}: a film beat shows the film: no picture, prompt, clip, chat or block on it`);
+      if (b.filmSound != null && !(+b.filmSound >= 0 && +b.filmSound <= 1.5)) errors.push(`beat ${i + 1}: "filmSound" is the film's own sound level, 0 (off) – 1.5 (default 0.6)`);
+    }
+    const needsPic = !b.bg && !b.clip && !b.film && !b.chat && !["cable-print", "gap", "quote", "warranty"].includes(b.block?.type);
     const pic = b.picture ?? b.block?.picture;
     if (needsPic && !pic && !b.prompt) errors.push(`beat ${i + 1} has nothing to show: a "picture", a "clip", a "prompt" for the drawing AI, a "bg" or a block`);
     if (dir && pic && !fs.existsSync(path.resolve(dir, pic)) && !fs.existsSync(path.join(ROOT, pic)) && !b.prompt) errors.push(`beat ${i + 1}: ${pic} is missing`);
@@ -738,14 +750,14 @@ export function buildDrama(dir, { draft = false } = {}) {
   const specOf = (k) => `<div class="spec t" id="b${k.__i}-spec"><b>${esc(k.big ?? `${facts.product?.cableDiameterMm ?? 2.5} mm`)}</b><small>${esc(k.small ?? "SS 316")}</small></div>`;
   P.beats.forEach((b) => {
     if (b.block) b.block.__i = b.i;
-    if (b.clip && b.behind && !b.title) b.title = typeof b.behind === "object" ? b.behind.text : b.behind;
+    if ((b.clip || b.film) && b.behind && !b.title) b.title = typeof b.behind === "object" ? b.behind.text : b.behind;
     if (b.chat && b.caption && !b.caption.at) b.caption = { ...b.caption, at: "top" }; /* a phone chat keeps its composer at the bottom: words go in the empty top */
     const id = `b${b.i}`, ov = over(b), s0 = at(b.start - ov), dur = r3(b.dur + ov), k = b.block ?? null, z = 10 + b.i * 2;
-    const pic = shot(b.picture ?? k?.picture), clip = (b.chat && b.clip ? asset(b.clip) : shot(b.clip)) ?? (k?.type === "cable-print" ? shot(k.clip) : null), mv = b.chat ? [1, 1.02, 0, 0, 0, 0] : DRAMA_MOVES[clip ? "still" : b.move ?? "in"] ?? DRAMA_MOVES.in; /* a clip brings its own camera; a chat stays sharp and ungraded, both phone sides in frame */
+    const pic = shot(b.picture ?? k?.picture), clip = b.film ? shot(filmSegment(dir, P, b).rel) : (b.chat && b.clip ? asset(b.clip) : shot(b.clip)) ?? (k?.type === "cable-print" ? shot(k.clip) : null), mv = b.chat ? [1, 1.02, 0, 0, 0, 0] : DRAMA_MOVES[clip ? "still" : b.move ?? "in"] ?? DRAMA_MOVES.in; /* a clip brings its own camera; a chat stays sharp and ungraded, both phone sides in frame */
     let bg = "", layer = "";
     const moveJs = (sel, m = mv) => JS.push(`tl.fromTo("${sel}",{scale:${m[0]},xPercent:${m[2]},yPercent:${m[4]}},{scale:${m[1]},xPercent:${m[3]},yPercent:${m[5]},duration:${dur},ease:"none",immediateRender:false},${s0});`);
     if (clip) {
-      wraps.push(`<div class="vw" id="${id}-vw" style="z-index:${z - 1}"><video id="${id}-v" class="clip" src="${clip}" muted playsinline data-start="${s0}" data-duration="${dur}" data-media-start="${r3(+b.in || 0)}" data-track-index="${3 + (b.i % 2)}"></video></div>`);
+      wraps.push(`<div class="vw" id="${id}-vw" style="z-index:${z - 1}"><video id="${id}-v" class="clip" src="${clip}" muted playsinline data-start="${s0}" data-duration="${dur}" data-media-start="${b.film ? 0 : r3(+b.in || 0)}" data-track-index="${3 + (b.i % 2)}"></video></div>`);
       JS.push(`tl.fromTo("#${id}-vw",{opacity:0},{opacity:1,duration:${ov ? Math.min(ov, 0.5) : 0.01},ease:"none",immediateRender:false},${s0});tl.set("#${id}-vw",{opacity:0},${r3(b.start + b.dur + (P.beats[b.i + 1] ? over(P.beats[b.i + 1]) : 0.6))});`);
       moveJs(`#${id}-vw`);
       if (k?.type === "cable-print") { layer = specOf(k); JS.push(blur(`#${id}-spec`, s0 + 0.7)); }
@@ -1073,6 +1085,16 @@ export function soundtrack(dir, plan, d, musicFile, out) {
     fx.push(`[${k}:a]aresample=48000,pan=stereo|c0=c0|c1=c0,volume=${(LIB[role]?.peakDb ?? -12) - 2}dB,adelay=${Math.max(0, Math.round((t - 0.15) * 1000))}:all=1[s${k}]`);
     labels.push(`[s${k}]`); k++;
   }
+  /* a house film's own foley (drill, cable ticks, twang, clicks) under the voices, from the moment its stretch starts */
+  for (const b of plan.beats) {
+    if (!b.film || +(b.filmSound ?? 0.6) <= 0) continue;
+    const f = filmSegment(dir, plan, b).sound;
+    if (!fs.existsSync(f)) continue;
+    const t = Math.max(0, b.start - (b.i ? DRAMA_TRANSITIONS[b.tr] ?? 0 : 0));
+    ins.push("-i", f);
+    fx.push(`[${k}:a]aresample=48000,volume=${r3(+(b.filmSound ?? 0.6))},adelay=${Math.round(t * 1000)}:all=1[f${k}]`);
+    labels.push(`[f${k}]`); k++;
+  }
   /* a phone chat's own sounds (a click per letter, send, pop, ding), from the moment its clip starts playing */
   for (const b of plan.beats) {
     const f = b.chatSound && path.resolve(dir, b.chatSound);
@@ -1194,6 +1216,7 @@ export async function renderDrama(dir, { draft = false, log = console.log } = {}
   const t0 = Date.now();
   await dramaLayers(dir, { log });
   dramaChats(dir, { log });
+  dramaFilms(dir, { log });
   const { dir: HF, plan, drama: d, timing } = buildDrama(dir, { draft });
   if (!timing) log("drama: no acted voice yet (node scripts/drama.mjs voice <dir>): rendering with estimated timings and no voice");
   const silent = path.join(HF, "video.mp4");
@@ -1214,6 +1237,35 @@ export async function renderDrama(dir, { draft = false, log = console.log } = {}
 }
 
 /** Beats with a "chat" become phone chat clips (factory/CHAT.md), as long as the beat the voice gives them. */
+/** A film beat's own stretch of the house film: from "in", as long as the beat is on screen (with the transitions on
+ *  both sides), so it is graded on its own frames and its foley lines up. */
+export function filmSegment(dir, P, b) {
+  const nb = P.beats[b.i + 1], ov = b.i ? DRAMA_TRANSITIONS[b.tr] ?? 0 : 0;
+  const len = r3(ov + b.dur + (nb ? DRAMA_TRANSITIONS[nb.tr] ?? 0 : 0.6) + 0.1), name = `film-${b.film}-${(+(b.in ?? 0)).toFixed(2)}-${len.toFixed(2)}`;
+  return { rel: `clips/${name}.mp4`, video: path.join(dir, "clips", `${name}.mp4`), sound: path.join(dir, "clips", `${name}.wav`), len };
+}
+/** Cuts every film beat's stretch (and its sound) out of the house film, making the film first on a new machine. */
+export function dramaFilms(dir, { log = console.log } = {}) {
+  const d = readJson(path.join(dir, "drama.json"));
+  if (!(d?.beats ?? []).some((b) => b.film)) return 0;
+  const P = dramaPlan(d, dramaTiming(dir));
+  let n = 0;
+  for (const b of P.beats.filter((x) => x.film)) {
+    let src = path.join(dir, "clips", `house-${b.film}.mp4`);
+    if (!fs.existsSync(src)) src = path.join(dir, addHouseFilm(dir, b.film, { log }).clip);
+    const seg = filmSegment(dir, P, b), a = String(+(b.in ?? 0)), when = fs.statSync(src).mtimeMs;
+    const fresh = (f) => fs.existsSync(f) && fs.statSync(f).mtimeMs >= when;
+    if (!fresh(seg.video)) {
+      const r = spawnSync("ffmpeg", ["-v", "error", "-y", "-ss", a, "-t", String(seg.len), "-i", src, "-an", "-c:v", "libx264", "-crf", "14", "-preset", "medium", "-pix_fmt", "yuv420p", seg.video], { encoding: "utf8" });
+      if (r.status !== 0) throw new Error(`beat ${b.i + 1}: cutting the film failed: ${(r.stderr ?? "").trim().split("\n").pop()}`);
+    }
+    if (!fresh(seg.sound)) spawnSync("ffmpeg", ["-v", "error", "-y", "-ss", a, "-t", String(seg.len), "-i", src, "-vn", "-ar", "48000", "-ac", "2", seg.sound], { encoding: "utf8" });
+    n++;
+  }
+  log(`drama: ${n} film beat${n === 1 ? "" : "s"} cut from the house film`);
+  return n;
+}
+
 export function dramaChats(dir, { log = console.log } = {}) {
   const d = readJson(path.join(dir, "drama.json"));
   if (!(d?.beats ?? []).some((b) => b.chat)) return 0;
@@ -1233,6 +1285,7 @@ export function dramaChats(dir, { log = console.log } = {}) {
 export async function dramaStills(dir, { log = console.log } = {}) {
   await dramaLayers(dir, { log });
   dramaChats(dir, { log });
+  dramaFilms(dir, { log });
   const { dir: HF, plan } = buildDrama(dir, { draft: true });
   const tmp = path.join(HF, "stills.mp4"), out = path.join(dir, "stills");
   hf(HF, ["render", ".", "-o", tmp, "--quality", "draft", "--fps", "15", "--quiet"]);
@@ -1248,12 +1301,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   const [cmd, dd] = process.argv.slice(2);
   if (cmd === "motion" && dd) { console.log(JSON.stringify(dramaMotion(path.resolve(dd)))); process.exit(0); }
   const dir = dd ? path.resolve(dd) : null;
-  if (!cmd || !dir || !fs.existsSync(path.join(dir, "drama.json"))) { console.log("usage: node scripts/drama.mjs check|draw|layers|chats|clips|voice|build|stills|render <dir with drama.json> [--beat=N] [--redo] [--draft] [--no-listen]"); process.exit(cmd ? 1 : 0); }
+  if (!cmd || !dir || !fs.existsSync(path.join(dir, "drama.json"))) { console.log("usage: node scripts/drama.mjs check|draw|layers|chats|films|clips|voice|build|stills|render <dir with drama.json> [--beat=N] [--redo] [--draft] [--no-listen]"); process.exit(cmd ? 1 : 0); }
   const run = {
     check: () => { const { texts, ...r } = validateDrama(readJson(path.join(dir, "drama.json")), { dir, timing: dramaTiming(dir) }); return r; },
     draw: () => dramaDraw(dir),
     layers: () => dramaLayers(dir),
     chats: () => dramaChats(dir),
+    films: () => dramaFilms(dir),
     clips: () => dramaClips(dir, { only: process.argv.find((a) => /^--beat=/.test(a))?.slice(7) ?? null, redo: process.argv.includes("--redo") }),
     voice: () => dramaVoice(dir, { listen: !process.argv.includes("--no-listen") }),
     build: () => { const r = buildDrama(dir); return { built: path.relative(process.cwd(), path.join(r.dir, "index.html")), seconds: r.plan.total }; },

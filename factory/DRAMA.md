@@ -173,6 +173,23 @@ chats <dir>` does it alone). The chat is not graded or vignetted (it is a phone 
 mix from the moment the clip plays. No `"behind"` word on a chat beat. Use it where a message IS the story: the
 neighbour texting the question, the family group, the site-visit booking. Facts as everywhere: facts.json only.
 
+## The grill going together: a film beat (18 Dec 2026, factory/house/films.json)
+A beat can show the owner-approved Blender close-up of the grill being assembled instead of a picture:
+`"film": "grill-assembly-dusk", "in": 5.6`. `"in"` is where in the 13.3 s film the beat starts. Its moments:
+- 0–2.6: the top track rises to the ceiling and the screws drive in.
+- 2.63–5.5: the cables drop one by one to the ledge.
+- 5.53–8.17: macro up the printed cable "TopGrills 2.5 MM SS Wire 316", then a pluck that rings taut.
+- 8.2–10.17: the cross cable zips across and the T-clips close.
+- 10.2–13.33: pull back to the finished grill.
+
+`render` and `stills` cut the beat's own stretch (as long as the voice gives the beat) into `clips/film-…mp4`. It is
+graded on its own frames like any clip, and the film's foley (drill, ticks, a steel twang, clicks) plays under the voice
+at `"filmSound"` (default 0.6, 0 = off). `node scripts/drama.mjs films <dir>` does the cutting alone. A drama takes the
+dusk film only: the sunlit `grill-assembly` graded down to the dramas' light turned the light-grey cables black, so the
+check refuses it. The beat must not run past the film's end, and it carries no picture, prompt, clip, chat or block. A
+`"behind"` word shows as the title (a film has no cut-out layer). Use it where the story says "this is how it goes in"
+or "just a 2.5 mm wire": the pluck at about 7.1 s lands on that line.
+
 ## The sound
 A piano / strings score under the voice (`"music"`, else the least-used track of the `cinematic` family, music pack 4),
 ducked under every line (sidechain) and up in the gaps; `"music": "drop"` on a beat takes it to almost nothing (the
@@ -220,7 +237,7 @@ modern homes, never looking into the lens (premium-cast rules).
   "model": "eleven_v3", "stability": "creative",   // creative = most feeling (the references); natural = steadier
   "bug": "logo", "music": "audio/…mp3",            // optional
   "beats": [                                        // 6–14 beats; a beat lasts its lines + pauses + "hold" (0.8 s)
-    { "picture": "pictures/b01.png" | "clip": "clips/x.mp4" | "bg": "navy|cream|carbon|desk|beige", "prompt": "…",
+    { "picture": "pictures/b01.png" | "clip": "clips/x.mp4" | "film": "grill-assembly-dusk" (+ "in": 5.6) | "bg": "navy|cream|carbon|desk|beige", "prompt": "…",
       "move": "in|out|left|right|up|down|still", "transition": "focus|zoom|cables|fade|flash|white|cut",
       "say": [ { "who": "papa", "line": "[worried, calling out] બેટા... ગાડી ત્યાં નહીં!" },
                { "who": "mummy", "line": "[gently] …", "pause": 0.5 } ],          // pause = silence before the line
