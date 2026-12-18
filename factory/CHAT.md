@@ -30,12 +30,19 @@ The spec (`factory/chat/sample-family.json` is a full example):
   sides of the phone in a 1080-wide frame (your gold bubbles sit at the right edge); `y` about -190 puts the
   composer near the bottom. The empty top of the frame is where the reel's hook or caption goes.
 - `viewTop`: phone pixels from the top of the screen where messages scroll out of view, fading softly (default 124,
-  under the chat header). With the -190 camera, 330 keeps every bubble below a caption in the frame's top third.
+  under the chat header). With the reels' living camera, 360 keeps every bubble below a caption in the frame's top third.
 
 **In a drama or film reel** a beat takes `"chat": { ...this spec... }` instead of a picture (see DRAMA.md / FILM.md):
-`render` and `stills` make the clip as long as the beat (`scripts/chat_shot.mjs`: Top Grills defaults, a slow camera on
-the bottom of the chat and `viewTop` 330 when no camera is given, redrawn only when the chat changes), keep it sharp and ungraded, and lay its
+`render` and `stills` make the clip as long as the beat (`scripts/chat_shot.mjs`: Top Grills defaults, and, when no camera is given,
+the living camera with `viewTop` 360, redrawn only when the chat changes), keep it sharp and ungraded, and lay its
 sounds into the reel's mix. Message times are seconds from the start of the beat.
+
+**The living camera** (`liveCamera` in chat_shot.mjs; the owner's motion rule for dramas, 17 Dec 2026: a reel must
+move like the reference reels, median frame change 1.4 or more, and a chat that holds still measures 0.2-0.4): the
+phone's bottom (the composer) stays put and the phone never slides out sideways, so both sides' bubbles stay whole.
+It pushes in (scale 1.26) as each message lands, drifts out (1.12, a little to one side) after it, and fills every
+gap longer than ~1.8 s with slow legs of about 1.5 s. A chat beat measured with it: 1.4-1.5. Give your own `camera`
+only for a special shot (the lock screen): then nothing moves unless your keys say so.
 
 Use it as **one shot inside a clip, film or drama reel** (a family chat, a customer asking the price, the site-visit
 booking), never as a whole reel on its own: template-only reels are retired (owner, 14 Dec 2026). Only facts from
