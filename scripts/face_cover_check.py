@@ -7,7 +7,7 @@ Reads the render's own intermediates (render.json or render_draft.json, shots/ o
   - faces: MediaPipe BlazeFace on the edited shot files (the picture before any overlay), 4 samples a second
   - what is drawn on top: the house overlay (shots/house.mov: cards, callouts, captions, logo, ring) by its alpha, and
     the libass texts (shots/texts.ass: captions, labels, the save / comment asks) rendered on black, and the motion
-    cards (shots/motion.json + their PNG frames, scripts/motion_cards.mjs)
+    cards and 3D items in front (shots/motion.json + their PNG frames, scripts/motion_cards.mjs, scripts/three_layer.mjs)
 Light leaks (a soft wash over the whole frame), the first / last 0.3 s around a cut (transitions) and the end card are
 left out. A face counts as covered when more than COVER of its box is under an overlay for 2+ samples in a row.
 Writes face-cover.json (or face-cover_draft.json) in the reel folder and, for every hit, a frame of the render with the
@@ -154,9 +154,10 @@ def main():
                 names.append("logo")
             elif ty == "ring":
                 names.append("face bubble")
-        for c in motion:
-            if c["a"] <= t <= c["b"] and box[1] < c["y"] + c["h"] and c["y"] < box[1] + box[3]:
-                names.append(f'motion card {c["design"]} (move it: "zone" / "y")')
+        for c in motion:  # motion cards, and 3D items in front (their "box" is where they drew)
+            bx = c.get("box") or [c["x"], c["y"], c["w"], c["h"]]
+            if c["a"] <= t <= c["b"] and box[1] < bx[1] + bx[3] and bx[1] < box[1] + box[3]:
+                names.append(c.get("label") or f'motion card {c["design"]} (move it: "zone" / "y")')
         return names
 
     det = detector()

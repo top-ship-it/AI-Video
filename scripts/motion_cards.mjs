@@ -138,14 +138,15 @@ function fontMap() {
   return Object.fromEntries(Object.entries(m).filter(([, p]) => p).map(([k, p]) => [k, pathToFileURL(p).href]));
 }
 
-/** A headless browser: playwright's own Chromium, else the PC's Chrome or Edge (they draw the same pages). */
-async function launch() {
+/** A headless browser: playwright's own Chromium, else the PC's Chrome or Edge (they draw the same pages). `args`: extra
+ *  Chrome switches (the 3D layer, scripts/three_layer.mjs, asks for WebGL on the graphics card). */
+export async function launch(args = []) {
   const { chromium } = await import("playwright-core");
   const tries = [{}, { channel: "chrome" }, { channel: "msedge" }];
   const pw = path.join(process.env.LOCALAPPDATA ?? path.join(process.env.HOME ?? "", ".cache"), "ms-playwright");
   try { for (const d of fs.readdirSync(pw).filter((x) => /^chromium-\d+$/.test(x)).sort().reverse()) for (const exe of ["chrome-win64/chrome.exe", "chrome-win/chrome.exe", "chrome-linux/chrome", "chrome-linux64/chrome"]) if (fs.existsSync(path.join(pw, d, exe))) tries.push({ executablePath: path.join(pw, d, exe) }); } catch {}
   let last;
-  for (const o of tries) { try { return await chromium.launch({ headless: true, ...o }); } catch (e) { last = e; } }
+  for (const o of tries) { try { return await chromium.launch({ headless: true, ...(args.length ? { args } : {}), ...o }); } catch (e) { last = e; } }
   throw new Error(`no browser for the motion cards (tried playwright's Chromium, Chrome, Edge): ${String(last?.message ?? last).split("\n")[0]}`);
 }
 

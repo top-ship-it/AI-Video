@@ -5,8 +5,9 @@ spec: {"items": [{"text": "SAFETY", "at": 0.1, "until": 2.4, "color": "#3AF6F6",
                   "y": null, "style": "solid" | "outline" | "stack", "sub": "small line under it"}],
        "dim": 0.82}
 Times are seconds inside this shot. The word is drawn over the background, then the person is put back on top using
-a MediaPipe selfie-segmenter mask (temporally smoothed so the edge does not flicker). Without a person in frame the
-word simply sits on the picture. Called by scripts/clip_render.mjs for shots with "behind" in edit.json.
+a BiRefNet matte file made beforehand (spec "matte", final renders) or else a MediaPipe selfie-segmenter mask (temporally smoothed so the edge does not flicker). Without a person in frame the
+word simply sits on the picture. Called by scripts/clip_render.mjs for shots with "behind" in edit.json, and for 3D items (shot "3d" with
+"behind": true, scripts/three_layer.mjs) given as PNG frames.
 An item with "lines" is a LOCKUP (several sizes / colour roles landing word by word, count-ups, strike-through,
 pictures): see the lockup section below and factory/CLIPS.md. Gujarati / Devanagari are shaped with HarfBuzz.
 Run with tools/effects-venv (mediapipe, opencv, pillow, numpy)."""
@@ -251,6 +252,31 @@ class Matter:
             a = 0.85 * a + 0.15 * self.prev  # just enough to calm edge shimmer, not enough to lag
         self.prev = a
         return a
+
+
+class FileMatter:
+    """A person matte made beforehand by BiRefNet (scripts/ai/cutout.py via scripts/ai_tools.mjs cutout, 16 Dec 2026):
+    one grey frame per picture frame, white = person. Much cleaner than the selfie model (legs, shoulders, hair and the
+    gap under a table come out right), so no guided filter or threshold is needed. spec "matte": "<file.mkv>"."""
+
+    def __init__(self, path, W, H):
+        self.path, self.W, self.H = path, W, H
+        self.prev = None
+        self.dec = subprocess.Popen(["ffmpeg", "-v", "error", "-i", path, "-vf", f"scale={W}:{H}", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                                    stdout=subprocess.PIPE, bufsize=1 << 26)
+        self.quarter = None
+
+    def at(self, k, w, h):
+        """The matte of frame k of the 4-a-second sampling place() uses (same fps filter, so the same frames)."""
+        if self.quarter is None:
+            dec = subprocess.run(["ffmpeg", "-v", "error", "-i", self.path, "-vf", f"fps=4,scale={w}:{h}", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                                 capture_output=True).stdout
+            self.quarter = [np.frombuffer(dec[i:i + w * h], np.uint8).reshape(h, w).astype(np.float32) / 255 for i in range(0, len(dec) - w * h + 1, w * h)]
+        return self.quarter[min(len(self.quarter) - 1, k)] if self.quarter else np.zeros((h, w), np.float32)
+
+    def next(self):
+        buf = self.dec.stdout.read(self.W * self.H)
+        return np.frombuffer(buf, np.uint8).reshape(self.H, self.W).astype(np.float32) / 255 if len(buf) == self.W * self.H else None
 
 
 # ------------------------------------------------------------------ lockups (the professional version of the look)
@@ -564,6 +590,57 @@ def letter_hidden(lines, masks, dy, hh):
 LETTER_MAX = 0.06  # the person may only graze a letter: the owner reads any bigger bite as a collision ("ACT ON", "SFT")
 
 
+# 3D items (edit.json shot "3d" with "behind": true, drawn by scripts/three_layer.mjs as see-through PNG frames, one
+# per reel frame, the size of the shot): {"frames": dir, "at", "until", "fps", "name"}. The person is put back in
+# front of them like a word; place_3d checks the person never hides more than LETTER_MAX of a letter-wide column of
+# the 3D item, and draws it in front of the person otherwise.
+def frames_count(it):
+    if "_n" not in it:
+        it["_n"] = len([f for f in os.listdir(it["frames"]) if f.startswith("f_") and f.endswith(".png")])
+    return it["_n"]
+
+def frame_rgba(it, k):
+    """Frame k (1-based) of a 3D item as premultiplied float RGBA, or None."""
+    k = max(1, min(frames_count(it), k))
+    im = cv2.imread(os.path.join(it["frames"], f"f_{k:04d}.png"), cv2.IMREAD_UNCHANGED)
+    if im is None or im.ndim < 3 or im.shape[2] < 4:
+        return None
+    C = cv2.cvtColor(im, cv2.COLOR_BGRA2RGBA).astype(np.float32) / 255.0
+    C[..., :3] *= C[..., 3:4]
+    return C
+
+def frame_at(it, t, fps):
+    return frame_rgba(it, int(round((t - it.get("at", 0)) * float(it.get("fps", fps)))) + 1)
+
+def place_3d(it, frames, cache, matter, hw, hh):
+    it["_dim"] = float(it.get("dim", 1.0))
+    if not frames_count(it) or it.get("front"):
+        return
+    idx = [k for k in range(len(frames)) if it.get("at", 0) + 0.15 <= k / 4 < it.get("until", 1e9)]
+    worst = 0.0
+    for k in idx[:: max(1, len(idx) // 10)]:
+        if k not in cache:
+            cache[k] = matter.at(k, hw, hh) if isinstance(matter, FileMatter) else cv2.resize(matter.raw(frames[k]), (hw, hh))
+        C = frame_at(it, k / 4, 30)
+        if C is None:
+            continue
+        A = cv2.resize(C[..., 3], (hw, hh), interpolation=cv2.INTER_AREA)
+        rows, cols = np.where(A.max(axis=1) > 0.1)[0], np.where(A.max(axis=0) > 0.1)[0]
+        if not len(rows):
+            continue
+        y0, y1, x0, x1 = rows.min(), rows.max() + 1, cols.min(), cols.max() + 1
+        step = max(4, int((y1 - y0) * 0.55))  # about one letter wide
+        m = cache[k]
+        for cx in range(x0, x1, step):
+            a = A[y0:y1, cx:cx + step]
+            tot = float(a.sum())
+            if tot > 1.0:
+                worst = max(worst, float((a * m[y0:y1, cx:cx + step]).sum()) / tot)
+    it["_letter"] = round(worst, 2)
+    if worst > LETTER_MAX:
+        it["front"] = True
+        print(f"behind_text: the person would hide {worst:.0%} of the 3D {it.get('name', 'item')}: drawn in front of the person", file=sys.stderr)
+
 def place(items, src, W, H, matter, dim):
     """Picks each word's height before rendering. The word sits behind the person but every letter must stay readable:
     samples the person every 0.25 s while the word is up and keeps the height closest to the one asked for where no
@@ -575,6 +652,9 @@ def place(items, src, W, H, matter, dim):
     frames = [np.frombuffer(dec[k:k + hw * hh * 3], np.uint8).reshape(hh, hw, 3) for k in range(0, len(dec) - hw * hh * 3 + 1, hw * hh * 3)]
     cache = {}
     for it in items:
+        if "frames" in it:  # a 3D item (scripts/three_layer.mjs): its frames are fixed, so it is checked, not moved
+            place_3d(it, frames, cache, matter, hw, hh)
+            continue
         lock = "lines" in it
         it["_dim"] = float(it.get("dim", max(dim, 0.92) if lock else dim))  # lockups keep the picture bright, like the reference
         idx = [k for k in range(len(frames)) if it.get("at", 0) + 0.15 <= k / 4 < it.get("until", 1e9)] or ([min(len(frames) - 1, int(it.get("at", 0) * 4))] if frames else [])
@@ -583,7 +663,7 @@ def place(items, src, W, H, matter, dim):
             continue
         for k in idx:
             if k not in cache:
-                cache[k] = cv2.resize(matter.raw(frames[k]), (hw, hh))
+                cache[k] = matter.at(k, hw, hh) if isinstance(matter, FileMatter) else cv2.resize(matter.raw(frames[k]), (hw, hh))
         masks = [cache[k] for k in idx]
         pref = float(it.get("cy", 0.30))
         lines = line_alphas(it, W, H, hw, hh)
@@ -636,7 +716,9 @@ def main(src, dst, spec_file):
     items = spec.get("items", [])
     W, H, fps = probe(src)
     dim = float(spec.get("dim", 0.82))
-    matter = Matter()
+    matte = spec.get("matte")
+    matter = FileMatter(matte, W, H) if matte and os.path.exists(matte) else Matter()
+    fallback = None  # the selfie model, only if a matte file ends early
     place(items, src, W, H, matter, dim)
     layers = {}
     dec = subprocess.Popen(["ffmpeg", "-v", "error", "-i", src, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE, bufsize=1 << 26)
@@ -650,10 +732,16 @@ def main(src, dst, spec_file):
             break
         img = np.frombuffer(buf, np.uint8).reshape(H, W, 3)
         t = n / fps
+        fm = matter.next() if isinstance(matter, FileMatter) else None  # read every frame so the matte stays in step
         live = [it for it in items if it.get("at", 0) <= t < it.get("until", 1e9)]
         if not live:
             enc.stdin.write(buf); n += 1; matter.prev = None; continue
-        alpha = matter.mask(img)
+        if isinstance(matter, FileMatter):
+            if fm is None:
+                fallback = fallback or Matter()
+            alpha = fm if fm is not None else fallback.mask(img)
+        else:
+            alpha = matter.mask(img)
         # the whole picture dims a little while a word is up (a strip only would leave hard edges); the person is
         # cut from the dimmed picture so they match their surroundings
         fmax = max(min(1.0, (t - it.get("at", 0)) / 0.12, (it.get("until", 1e9) - t) / 0.15) for it in live)
@@ -661,6 +749,23 @@ def main(src, dst, spec_file):
         frame = (img.astype(np.float32) * (1 - (1 - d) * fmax)).astype(np.uint8)
         base = frame.copy()
         for it in live:
+            if "frames" in it:  # a 3D item: its frame over the picture, then the person back in front
+                C = frame_at(it, t, fps)
+                if C is None or C.shape[0] != H or C.shape[1] != W:
+                    continue
+                rows = np.where(C[..., 3].max(axis=1) > 1e-3)[0]
+                if not len(rows):
+                    continue
+                y0, y1 = rows.min(), rows.max() + 1
+                band = frame[y0:y1].astype(np.float32) / 255.0
+                person = base[y0:y1].astype(np.float32) / 255.0
+                Cb = C[y0:y1]
+                band = band * (1 - Cb[..., 3:4]) + Cb[..., :3]
+                if not it.get("front"):
+                    a = alpha[y0:y1, :, None]
+                    band = band * (1 - a) + person * a
+                frame[y0:y1] = (np.clip(band, 0, 1) * 255).astype(np.uint8)
+                continue
             if "lines" in it:
                 C = lk_frame(it, t - 0, W, H, fps)
                 if C is None:
@@ -710,8 +815,8 @@ def main(src, dst, spec_file):
     enc.wait()
     if enc.returncode != 0 or n == 0:
         sys.exit(f"behind_text: encoding failed ({n} frames)")
-    print(json.dumps({"frames": n, "fps": fps, "size": [W, H], "items": len(items),
-                      "placed": [{"text": it.get("text") or " / ".join(str(l.get("t", "img")) for l in it.get("lines", [])), "cy": it.get("cy"), "cover": it.get("_cover"), "letter": it.get("_letter"), "front": bool(it.get("front")), "at": it.get("at"), "until": it.get("until"), "dim": it.get("_dim")} for it in items]}))
+    print(json.dumps({"frames": n, "fps": fps, "size": [W, H], "items": len(items), "matte": "birefnet" if isinstance(matter, FileMatter) else "selfie",
+                      "placed": [{"text": it.get("text") or (f"3D {it.get('name', 'item')}" if "frames" in it else " / ".join(str(l.get("t", "img")) for l in it.get("lines", []))), "cy": it.get("cy"), "cover": it.get("_cover"), "letter": it.get("_letter"), "front": bool(it.get("front")), "at": it.get("at"), "until": it.get("until"), "dim": it.get("_dim")} for it in items]}))
 
 if __name__ == "__main__":
     main(*sys.argv[1:4])

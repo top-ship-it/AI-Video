@@ -11,6 +11,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { aiPython, cutout as aiCutout } from "./ai_tools.mjs";
 
 const dir = process.argv[2];
 if (!dir) { console.error("Usage: node scripts/clip_render.mjs <reel dir> [--draft] [--stills]"); process.exit(1); }
@@ -47,6 +49,7 @@ const probeDur = (f) => +spawnSync("ffprobe", ["-v", "error", "-show_entries", "
 
 import { GRADES, TRANSITIONS, CANVA_CUTS, expandLayout } from "./clip_spec.mjs";
 import { renderMotion, loudnessEnvelope } from "./motion_cards.mjs";
+import { renderThree, threeSpan } from "./three_layer.mjs";
 
 const ACCENT = (E.accent ?? facts.brand?.accent ?? "#F5B83D").replace("#", "");
 const assColor = (hex, a = 0) => `&H${a.toString(16).padStart(2, "0").toUpperCase()}${hex.slice(4, 6)}${hex.slice(2, 4)}${hex.slice(0, 2)}`.toUpperCase();
@@ -62,7 +65,7 @@ for (const s0 of E.shots) {
   if (s.ramp === "slow-end" || s.ramp === "slow-start") { // an editor's speed ramp: one part at normal speed, the other slowed down
     const cut = s.ramp === "slow-end" ? inT + (outT - inT) * 0.55 : inT + (outT - inT) * 0.4;
     const a = { ...s, in: inT, out: cut, speed: s.ramp === "slow-end" ? speed : 0.45, ramp: null };
-    const b = { ...s, in: cut, out: outT, speed: s.ramp === "slow-end" ? 0.45 : speed, ramp: null, transition: "cut", text: null, sfx: [], big: false, fx: null, layout: null, behind: null };
+    const b = { ...s, in: cut, out: outT, speed: s.ramp === "slow-end" ? 0.45 : speed, ramp: null, transition: "cut", text: null, sfx: [], big: false, fx: null, layout: null, behind: null, "3d": null };
     shots.push(a, b);
   } else shots.push({ ...s, in: inT, out: outT, speed });
 }
@@ -169,6 +172,25 @@ const END_ANIM = (() => {
   }
   return { id, file, seconds: +(c.seconds ?? ECM.seconds ?? 6.5), askY: +(ECM.askY ?? 0.8) };
 })();
+// the 3D layer (scripts/three_layer.mjs, factory/CLIPS.md "3D layer"): every shot's "3d" items drawn once with three.js
+// as see-through frames (kept between renders while an item does not change); laid over the shot below, or behind the
+// person with "behind": true (scripts/behind_text.py puts the person back in front)
+const THREE_ITEMS = [];
+shots.forEach((s, i) => (Array.isArray(s["3d"]) ? s["3d"] : []).forEach((it, j) => {
+  if (!it || typeof it !== "object") return;
+  const { a, b, dur } = threeSpan(it, s.dur);
+  if (!(dur >= 0.3)) { log(`shot ${i + 1}: 3D item ${j + 1} (${it.kind}) starts after the shot ends: left out`); return; }
+  const { at, until, behind, dur: _d, ...look } = it;
+  THREE_ITEMS.push({ shot: i, a, b, behind: !!behind, item: { ...look, id: `s${String(i + 1).padStart(2, "0")}_${j + 1}`, dur: +dur.toFixed(3) } });
+}));
+if (THREE_ITEMS.length) {
+  try {
+    const res = await renderThree(THREE_ITEMS.map((x) => x.item), { W, fps: FPS, outDir: path.join(SHOTS, "three"), log });
+    THREE_ITEMS.forEach((x, k) => { x.r = res[k] ?? null; });
+  } catch (e) { log(`3D layer failed, the reel is made without it: ${String(e.message ?? e).split("\n")[0]}`); }
+}
+const threeName = (x) => `${x.item.kind}${x.item.text ? ` "${x.item.text}"` : x.item.to !== undefined ? ` ${x.item.to}` : x.item.label ? ` "${x.item.label}"` : ""}`;
+const THREE_CARDS = []; // 3D items in front of the picture, for the face check (shots/motion.json)
 let t0 = 0;
 const BEHIND_LOG = []; // per shot: the words behind the person and where they landed (saved as behind.json)
 shots.forEach((s, i) => {
@@ -209,16 +231,51 @@ shots.forEach((s, i) => {
   // giant words BEHIND the person (the trending "text behind subject" edit): scripts/behind_text.py cuts the person
   // out with a segmentation mask and puts them back in front of the word. "behind": [{text, at, until, color, cy,
   // font, style, sub}] with at/until in seconds inside this shot as it plays in the reel.
-  if (Array.isArray(s.behind) && s.behind.length) {
+  const b3 = THREE_ITEMS.filter((x) => x.shot === i && x.behind && x.r);
+  if ((Array.isArray(s.behind) && s.behind.length) || b3.length) {
     const spec = path.join(SHOTS, `behind_${i + 1}.json`), tmp = out.replace(/\.mp4$/, "_b.mp4");
-    fs.writeFileSync(spec, JSON.stringify({ items: s.behind.map((b) => ({ until: s.dur, ...b })), dim: s.behindDim ?? 0.8, preset: DRAFT ? "ultrafast" : "veryfast", crf: DRAFT ? 24 : 14 }));
+    // the person matte: BiRefNet (free, scripts/ai_tools.mjs cutout, 16 Dec 2026) is far cleaner than the selfie model
+    // (legs, shoulders, hair) but takes 1-4 min a shot on a processor, so "auto" uses it for final renders only.
+    // "behindMatte": "auto" | "birefnet" | "selfie" on the shot, in edit.json or in factory/settings.json ai.behindMatte
+    const mode = s.behindMatte ?? E.behindMatte ?? settings.ai?.behindMatte ?? "auto";
+    let matte = null;
+    if (mode === "birefnet" || (mode === "auto" && !DRAFT && aiPython())) {
+      // kept per shot picture: a self-check re-render of an unchanged shot reuses its matte (26 vs 3 min a reel)
+      const sum = createHash("sha1").update(fs.readFileSync(out)).update(String(settings.ai?.cutoutSize ?? 0)).digest("hex").slice(0, 10);
+      const mf = path.join(SHOTS, `matte_${i + 1}_${sum}.mkv`);
+      if (fs.existsSync(mf)) { matte = mf; log(`shot ${i + 1}: person matte by BiRefNet (kept from the last render)`); }
+      else {
+        for (const f of fs.readdirSync(SHOTS)) if (f.startsWith(`matte_${i + 1}_`) || f === `matte_${i + 1}.mkv`) fs.rmSync(path.join(SHOTS, f), { force: true });
+        try { const r = aiCutout(out, mf, { size: settings.ai?.cutoutSize ?? 0 }); matte = mf; log(`shot ${i + 1}: person matte by BiRefNet (${r.frames} frames, ${r.secondsPerFrame} s each, ${r.device})`); }
+        catch (e) { log(`shot ${i + 1}: BiRefNet matte failed, using the selfie model (${String(e.message).slice(0, 160)})`); }
+      }
+    }
+    const items = [...(Array.isArray(s.behind) ? s.behind : []).map((b) => ({ until: s.dur, ...b })),
+      ...b3.map((x) => ({ frames: path.resolve(x.r.dir), at: x.a, until: x.b, fps: FPS, name: threeName(x) }))];
+    fs.writeFileSync(spec, JSON.stringify({ items, dim: s.behindDim ?? 0.8, preset: DRAFT ? "ultrafast" : "veryfast", crf: DRAFT ? 24 : 14, ...(matte ? { matte: path.resolve(matte) } : {}) }));
     const py = PYFX;
     const br = spawnSync(py, ["-I", path.resolve("scripts/behind_text.py"), path.resolve(out), path.resolve(tmp), path.resolve(spec)], { encoding: "utf8" });
     // where every word landed (height, share of a letter the person covers, front or behind): the factory's final check reads it
     let placed = null; try { placed = JSON.parse((br.stdout || "").trim().split("\n").pop()).placed ?? null; } catch { /* no report */ }
     BEHIND_LOG.push({ shot: i + 1, ok: br.status === 0 && fs.existsSync(tmp), placed, error: br.status === 0 ? null : (br.stderr || "").trim().split("\n").pop() });
-    if (br.status === 0 && fs.existsSync(tmp)) { fs.renameSync(tmp, out); log(`shot ${i + 1}: words behind the person: ${s.behind.map((b) => b.text ?? (b.lines ?? []).map((l) => l.t ?? "picture").join(" ")).join(" / ")}`); }
+    if (br.status === 0 && fs.existsSync(tmp)) { fs.renameSync(tmp, out); log(`shot ${i + 1}: words behind the person: ${[...(s.behind ?? []).map((b) => b.text ?? (b.lines ?? []).map((l) => l.t ?? "picture").join(" ")), ...b3.map((x) => `3D ${threeName(x)}`)].join(" / ")}`); }
     else log(`shot ${i + 1}: words-behind failed, shot kept without them (${(br.stderr || "").trim().split("\n").pop()})`);
+  }
+  // 3D items in front of the picture (shot "3d"): their see-through frames over the shot, each from its "at"
+  const f3 = THREE_ITEMS.filter((x) => x.shot === i && !x.behind && x.r);
+  if (f3.length) {
+    const tmp = out.replace(/\.mp4$/, "_3d.mp4"), ins = ["-i", path.resolve(out)];
+    let g = "", last = "0:v";
+    f3.forEach((x, k) => {
+      ins.push("-framerate", String(FPS), "-i", path.resolve(x.r.dir, "f_%04d.png"));
+      g += `${g ? ";" : ""}[${k + 1}:v]format=rgba,setpts=PTS-STARTPTS+${x.a.toFixed(3)}/TB[t${k}];[${last}][t${k}]overlay=format=auto:eof_action=pass:enable='between(t,${x.a.toFixed(3)},${x.b.toFixed(3)})'[o${k}]`;
+      last = `o${k}`;
+      THREE_CARDS.push({ id: `3d_${x.item.id}`, design: `3D ${threeName(x)}`, label: `3D ${threeName(x)} (move it: "cx" / "cy", or "behind": true)`, a: s.start + x.a, b: s.start + x.b,
+        x: 0, y: 0, w: 1, h: 1, box: x.r.box, dir: path.relative(SHOTS, x.r.dir).replace(/\\/g, "/"), frames: x.r.frames });
+    });
+    ff([...ins, "-filter_complex", `${g};[${last}]format=yuv420p[v]`, "-map", "[v]", "-c:v", "libx264", "-preset", DRAFT ? "ultrafast" : "veryfast", "-crf", DRAFT ? "24" : "14", "-r", String(FPS), path.resolve(tmp)], `shot ${i + 1} 3D layer`);
+    fs.renameSync(tmp, out);
+    log(`shot ${i + 1}: 3D ${f3.map(threeName).join(" / ")}`);
   }
   // per-shot BTS effects: REC viewfinder, neon frame, iris, B&W→colour pop, RGB shake, light burst, zoom/spin, freeze tag, words
   // Canva-style cuts (factory/CANVA-EFFECTS.md): drawn on this shot's first frames (cut in) and last frames (the next
@@ -271,7 +328,7 @@ if (OUTRO && END_ANIM) { // the animated card is the outro clip itself
 
 // ------------------------------------------------------------------ 2. join with transitions
 const parts = [...shots.map((s) => ({ file: s.file, dur: s.dur, transition: s.transition ?? "cut" })), ...(outro ? [{ file: outro, dur: OUTRO, transition: OUTRO_TR }] : [])];
-let graph = parts.map((p, i) => `[${i}:v]fps=${FPS},settb=1/${FPS},setpts=PTS-STARTPTS,format=yuv420p[v${i}]`).join(";");
+let graph = parts.map((p, i) => `[${i}:v]fps=${FPS},settb=1/${FPS},setpts=PTS-STARTPTS,setsar=1,format=yuv420p[v${i}]`).join(";");
 let prev = "v0", acc = parts[0].dur;
 const outroStart = outro ? (() => { let a = parts[0].dur; for (let i = 1; i < parts.length; i++) { const d = (TRANSITIONS[parts[i].transition] ?? TRANSITIONS.cut)[1]; if (i === parts.length - 1) return a - d; a += parts[i].dur - d; } return a; })() : null;
 for (let i = 1; i < parts.length; i++) {
@@ -505,9 +562,12 @@ if (Array.isArray(E.motion) && E.motion.length) {
     graph += `;[${k}:v]format=rgba,setpts=PTS-STARTPTS+${c.a.toFixed(3)}/TB[mc${k}];[${prev}][mc${k}]overlay=x=${c.x}:y=${c.y}:format=auto:eof_action=pass:enable='between(t,${c.a.toFixed(3)},${c.b.toFixed(3)})'[mo${k}]`;
     prev = `mo${k}`;
   }
-  // for the face check (scripts/face_cover_check.py): where each card is, as shares of the frame
-  fs.writeFileSync(path.join(SHOTS, "motion.json"), JSON.stringify({ W, H, fps: FPS, cards: motionCards.map((c) => ({ id: c.id, design: c.design, a: c.a, b: c.b, x: c.x / W, y: c.y / H, w: c.w / W, h: c.h / H, dir: path.relative(SHOTS, c.dir).replace(/\\/g, "/"), frames: c.frames })) }, null, 1));
-} else fs.rmSync(path.join(SHOTS, "motion.json"), { force: true });
+}
+// for the face check (scripts/face_cover_check.py): where each motion card and each 3D item in front is, as shares of the frame
+if (motionCards.length || THREE_CARDS.length) fs.writeFileSync(path.join(SHOTS, "motion.json"), JSON.stringify({ W, H, fps: FPS, cards: [
+  ...motionCards.map((c) => ({ id: c.id, design: c.design, a: c.a, b: c.b, x: c.x / W, y: c.y / H, w: c.w / W, h: c.h / H, dir: path.relative(SHOTS, c.dir).replace(/\\/g, "/"), frames: c.frames })),
+  ...THREE_CARDS] }, null, 1));
+else fs.rmSync(path.join(SHOTS, "motion.json"), { force: true });
 graph += `;[${prev}]ass=filename='${esc(assFile)}':fontsdir='${esc(FONTS)}'[vass]`;
 prev = "vass";
 if (HOUSE) {
@@ -606,7 +666,7 @@ if (HOUSE) {
     const py = PYFX;
     const r = spawnSync(py, ["-I", path.resolve("scripts/house_overlay.py"), path.resolve(hs), path.resolve(hm)], { encoding: "utf8", maxBuffer: 1 << 26 });
     if (r.status !== 0) throw new Error(`house overlay: ${(r.stderr || "").trim().split("\n").slice(-4).join(" | ")}`);
-    const k = parts.length + bubbleIdx;
+    const k = parts.length + extraIns.filter((x) => x === "-i").length;
     extraIns.push("-i", path.resolve(hm));
     graph += `;[${prev}][${k}:v]overlay=format=auto:eof_action=pass,format=yuv420p[vh]`;
     prev = "vh";
@@ -718,6 +778,7 @@ ff([...vIns, ...extraIns, "-i", mixWav, "-filter_complex", graph, "-map", "[vout
 const info = { at: new Date().toISOString(), draft: DRAFT, duration: +TOTAL.toFixed(2), fps: FPS, outroStart: outroStart === null ? null : +outroStart.toFixed(2), bpm, beatSynced: !!(beatLen && E.beatSync !== false),
   shots: shots.map((s) => ({ clip: s.clip, in: +s.in.toFixed(2), out: +s.out.toFixed(2), speed: s.speed, start: +s.start.toFixed(2), end: +(s.start + s.dur).toFixed(2), transition: s.transition ?? "cut", move: s.move ?? "none", grade: s.grade ?? E.grade ?? "natural" })),
   motion: motionCards.map((c) => ({ design: c.design, start: +c.a.toFixed(2), end: +c.b.toFixed(2), y: c.y })),
+  three: THREE_ITEMS.map((x) => ({ shot: x.shot + 1, kind: x.item.kind, what: threeName(x), start: +(shots[x.shot].start + x.a).toFixed(2), end: +(shots[x.shot].start + x.b).toFixed(2), behind: x.behind, drawn: !!x.r, box: x.r?.box ?? null })),
   captions: capStyle, words: words.length, sfx: cues.map(([t, r, , , f]) => ({ t: +t.toFixed(2), role: r, file: f })), music: musicFile, voice: !!voiceFile };
 fs.writeFileSync(path.join(dir, DRAFT ? "render_draft.json" : "render.json"), JSON.stringify(info, null, 1));
 fs.writeFileSync(path.join(dir, DRAFT ? "behind_draft.json" : "behind.json"), JSON.stringify({ at: info.at, shots: BEHIND_LOG }, null, 1));
@@ -726,7 +787,10 @@ fs.writeFileSync(path.join(dir, DRAFT ? "behind_draft.json" : "behind.json"), JS
 if (STILLS) {
   const sd = path.join(dir, "stills");
   fs.rmSync(sd, { recursive: true, force: true }); fs.mkdirSync(sd, { recursive: true });
-  const times = [...shots.map((s) => s.start + Math.min(s.dur * 0.55, s.dur - 0.1)), ...(outroStart !== null ? [TOTAL - 0.3] : [])];
+  // the middle of each shot, each 3D item once it has landed, and the outro
+  const times = [...shots.map((s) => s.start + Math.min(s.dur * 0.55, s.dur - 0.1)),
+    ...THREE_ITEMS.filter((x) => x.r).map((x) => shots[x.shot].start + Math.min(x.a + 1.1, (x.a + x.b) / 2 + 0.3, x.b - 0.1)),
+    ...(outroStart !== null ? [TOTAL - 0.3] : [])].sort((p, q) => p - q).filter((t, k, a) => !k || t - a[k - 1] > 0.25);
   times.forEach((t, k) => ff(["-ss", t.toFixed(3), "-i", outFile, "-frames:v", "1", "-q:v", "3", path.join(sd, `${String(k + 1).padStart(2, "0")}_${t.toFixed(1)}s.jpg`)], `still ${k + 1}`));
   log(`stills: ${times.length} in stills/`);
 }
