@@ -8,6 +8,7 @@
   306 - 400  pull back to the finished, nearly invisible grill with the view wide open
 """
 
+import json
 import math
 from pathlib import Path
 import sys
@@ -150,6 +151,14 @@ def build_scene(samples=8):
         sweep.data.energy = 60 * ease(f, 312, 330) * (1 - ease(f, 380, 398))
         key(sweep, f, 'location', 'rotation_euler')
         key(sweep.data, f, 'energy')
+    # the sound cues (frames) for scripts/house_film.mjs: it lays the film's own foley on these
+    clips = sorted(next((f for f in range(250, 297) if feed * (1 - ease(f, 250, 296)) - left >= x), 296) + 2 for x in xs)
+    cues = {"fps": 30, "frames": 400, "cuts": list(CUTS[1:-1]), "rail": 6, "cover": 30,
+            "screws": [44 + 4 * k + 10 for k in range(len(rest) // 3)], "lands": lands, "pluck": 214,
+            "zip": [250, 296], "clips": clips, "reveal": 318}
+    out = Path(__file__).resolve().parent / 'out' / 'assembly'
+    out.mkdir(parents=True, exist_ok=True)
+    (out / 'cues.json').write_text(json.dumps(cues), encoding='utf-8')
     sc.frame_set(1)
     return sc, kit
 

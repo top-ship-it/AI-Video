@@ -82,6 +82,9 @@ export function validateThree(shots = []) {
       if (it.at !== undefined && !(typeof it.at === "number" && it.at >= 0)) errors.push(`${n}: "at" is seconds inside the shot`);
       if (it.until !== undefined && typeof it.until !== "number") errors.push(`${n}: "until" is seconds inside the shot`);
       const { a, b, dur } = threeSpan(it);
+      // the grill drawn into the balcony footage (flat or "real") is retired: the owner called it "2 rupees
+      // animation" and then "disgusting" (18 Dec 2026) and chose the Blender close-up film instead
+      if (it.kind === "install") errors.push(`${n}: "install" (a grill drawn over the footage) is retired: the owner turned it down. Show the assembly with the house film instead: node scripts/house_film.mjs add <reel dir> grill-assembly, then a shot with "clip": "clips/house-grill-assembly.mp4" (keepAudio for its sound)`);
       if (!(dur >= 0.8 && dur <= 8)) errors.push(`${n}: on screen ${Number.isFinite(dur) ? dur.toFixed(1) : "?"} s: keep a 3D item 0.8–8 s (until − at, or "dur")`);
       if (it.kind === "word" && !String(it.text ?? "").trim()) errors.push(`${n}: needs "text"`);
       if (it.kind === "badge" && !String(it.text ?? "").trim()) errors.push(`${n}: needs "text" (what the coin says, e.g. "7")`);
