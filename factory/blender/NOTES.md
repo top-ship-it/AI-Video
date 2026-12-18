@@ -81,3 +81,14 @@ The updated shader gives the jacketed wire a cooler light-grey body. Strand pitc
 
 The unchanged `shot_cable_macro.py` ran once with `--preview` after the four product shots. Its three PNGs took 20.60, 1.32 and 1.16 seconds for frames 1, 120 and 240 respectively.
 
+
+## Close-up assembly film (18 Dec 2026)
+
+[`shot_assembly.py`](shot_assembly.py) → `out/assembly/`. The owner rejected the grill pinned over footage ("disgusting") and asked for a real assembly. This is 400 frames (13.3 s) in the golden-hour balcony set, with hard cuts:
+1. Frames 1–78: the top track rises to the soffit, its cover slides on, the cover screws spin in.
+2. Frames 79–165: a look out through the opening as the cables drop to the ledge, left to right, and each anchor seats.
+3. Frames 166–245: macro up the printed cable `TopGrills 2.5 MM SS Wire 316`, then a pluck that rings out.
+4. Frames 246–305: the lateral support zips across and the T-clips close.
+5. Frames 306–400: pull back to the finished grill.
+
+Daylight (`sunset=False`) shows a flat grey band through the opening for cameras looking straight out, so the shot uses golden hour. A full render at 16 samples took about 10 min (1.3–2.3 s a frame). Encode it with `ffmpeg -framerate 30 -i out/assembly/frames/%04d.png -c:v libx264 -crf 16 -pix_fmt yuv420p grill-assembly.mp4`.
