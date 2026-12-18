@@ -49,7 +49,7 @@ The recipe built from this is `factory/DRAMA.md`; the numbers are in `style.json
 - Story: "મીરા, બેટા, અંદર આવ" (worried call, high) → his own childhood kite memory (low, slow, 140 Hz, 5.6 letters/s)
   → "so we decided on an invisible grill" → two quotes, Top Grills slightly dearer → the mother: "anyone will fit a
   grill, but who comes when we need them?" (music drops to about -40 dB) → the answer is in the quotation (cable,
-  warranty in writing; quote sheet on a desk) → rope macro gold → steel → a chemistry sheet → warranty rings 7/3/1 →
+  warranty in writing; quote sheet on a desk) → rope macro gold → steel → a chemistry sheet → the warranty ring (7 years on the cable) →
   "Made in India" → laser measuring → a crayon drawing → callback "મીરા, બેટા, બહાર આવ … જો, તારી પીળી પતંગ"
   (music swells to about -15 dB) → the lion logo assembles → navy end card.
 - Voice: worried → nostalgic → doubtful → serious question → relief → joyful. The announcer is a different, deep voice
@@ -78,7 +78,7 @@ cables/white transitions, lion badge, navy end card; music ducked under the voic
 
 ## The test (17 Dec 2026): a 52 s toy-car drama
 `example.drama.json`: papa (Ravi Bhai) calls his daughter away from the balcony edge; the mother (Hetalben) asks how
-to close the balcony without losing the view; the printed cable, equal gap, the written quotation and the 7/3/1
+to close the balcony without losing the view; the printed cable, equal gap, the written quotation and the 7-year cable
 warranty; callback "ગાડી ત્યાં જ રમાડ!"; polaroid "બાલ્કની એની, નિરાંત મારી."; Chinmay says the brand.
 Board (1 frame a second): `references/test-toycar-1fps.jpg`. Result: 13 lines acted, one line garbled by v3 on the
 first take (heard as nonsense) and re-acted automatically; all lines then heard 0.86–1.0 as written; range 10 st,

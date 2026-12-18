@@ -128,6 +128,14 @@ export function dramaEndCard(dir, d, { pin = false, log = () => {} } = {}) {
   return { id, file, seconds: +(c.seconds ?? m.seconds ?? 6.5), askY: +(m.askY ?? 0.8), dark: c.bg !== "cream" };
 }
 
+/** The written warranty's years, from facts.json only: 7 years on the cable. Top Grills gives no separate track /
+ *  hardware or installation warranty (owner, 18 Dec 2026: the 3 and 1 years were an AI's mistake), so a card shows one
+ *  ring and a voice may say only these years. */
+export function warrantyYears(facts) {
+  const y = Number(facts?.product?.warrantyTerms?.cableYears ?? facts?.product?.warrantyYears ?? 7);
+  return [Number.isFinite(y) ? y : 7];
+}
+
 /** Every word that goes on screen (fresh-words rule) and every word that is said. */
 export function dramaTexts(d) {
   const screen = [], spoken = dramaLines(d).map((l) => plain(l.line));
@@ -263,7 +271,7 @@ export function validateDrama(d, { facts = factsOf(), dir = null, timing = null 
   const banned = facts.bannedWords ?? [];
   const lc = all.toLowerCase();
   for (const w of banned) if (lc.includes(String(w).toLowerCase())) errors.push(`"${w}" is a banned word (factory/brand/facts.json)`);
-  const wt = facts.product?.warrantyTerms, years = wt ? [wt.cableYears, wt.trackHardwareYears, wt.installationYears] : [facts.product?.warrantyYears ?? 7];
+  const years = warrantyYears(facts);
   const wy = [...all.matchAll(/(\d{1,2})\s*(?:વર્ષ|વરસ|साल|वर्ष|years?)[^\n]{0,14}(?:વોરંટી|વૉરંટી|ગેરંટી|वारंटी|गारंटी|warranty)/giu)].map((m) => +m[1]).filter((y) => !years.includes(y));
   if (wy.length) errors.push(`a ${wy[0]}-year warranty: the written warranty is ${years.join(" / ")} years`);
   // fresh words every reel (owner, 9 Dec 2026): the on-screen words may not repeat a reel of the last 3 weeks
@@ -407,7 +415,7 @@ export async function dramaVoice(dir, { listen = true, retakes = 1, log = consol
   if (listen) {
     try {
       const vc = await import(pathToFileURL(path.join(CODE, "scripts", "voice_check.mjs")).href);
-      const wt = facts.product?.warrantyTerms, years = wt ? [wt.cableYears, wt.trackHardwareYears, wt.installationYears] : [facts.product?.warrantyYears ?? 7];
+      const years = warrantyYears(facts);
       const tr = await vc.transcribe(out, { language: d.lang ?? "gujarati", cache: path.join(vdir, "transcript.json") });
       res.heard = tr.text; res.claimProblems = vc.claimProblems(tr.text, { banned: facts.bannedWords ?? [], warrantyYears: years });
       res.brandHeard = vc.brandHeard ? vc.brandHeard(tr.text) : undefined;
@@ -686,11 +694,11 @@ export async function dramaLayers(dir, { log = console.log } = {}) {
 
 // ------------------------------------------------------------------ build: one HyperFrames composition
 const DEF = {
-  gujarati: { quote: "બાલ્કનીનું ક્વોટેશન", rows: (f) => [{ k: "કેબલ", v: "SS 316" }, { k: "જાડાઈ", v: `${f.product?.cableDiameterMm ?? 2.5} mm` }, { k: "વોરંટી", v: "લેખિત" }], wTitle: "લેખિત વોરંટી", wLabels: ["કેબલ", "ટ્રેક અને હાર્ડવેર", "ફિટિંગનું કામ"], unit: "વર્ષ", fine: "મર્યાદિત વોરંટી. શરતો લાગુ." },
-  hindi: { quote: "बालकनी का कोटेशन", rows: (f) => [{ k: "केबल", v: "SS 316" }, { k: "मोटाई", v: `${f.product?.cableDiameterMm ?? 2.5} mm` }, { k: "वारंटी", v: "लिखित" }], wTitle: "लिखित वारंटी", wLabels: ["केबल", "ट्रैक और हार्डवेयर", "फिटिंग का काम"], unit: "साल", fine: "सीमित वारंटी. शर्तें लागू." },
+  gujarati: { quote: "બાલ્કનીનું ક્વોટેશન", rows: (f) => [{ k: "કેબલ", v: "SS 316" }, { k: "જાડાઈ", v: `${f.product?.cableDiameterMm ?? 2.5} mm` }, { k: "વોરંટી", v: "લેખિત" }], wTitle: "લેખિત વોરંટી", wLabels: ["કેબલ પર"], unit: "વર્ષ", fine: "મર્યાદિત વોરંટી. શરતો લાગુ." },
+  hindi: { quote: "बालकनी का कोटेशन", rows: (f) => [{ k: "केबल", v: "SS 316" }, { k: "मोटाई", v: `${f.product?.cableDiameterMm ?? 2.5} mm` }, { k: "वारंटी", v: "लिखित" }], wTitle: "लिखित वारंटी", wLabels: ["केबल पर"], unit: "साल", fine: "सीमित वारंटी. शर्तें लागू." },
 };
 /* Hinglish reels read in Roman letters, like their captions and the chats */
-DEF.hinglish = { quote: "Balcony ka quotation", rows: (f) => [{ k: "Cable", v: "SS 316" }, { k: "Motai", v: `${f.product?.cableDiameterMm ?? 2.5} mm` }, { k: "Warranty", v: "Likhit" }], wTitle: "Likhit warranty", wLabels: ["Cable", "Track aur hardware", "Fitting ka kaam"], unit: "saal", fine: "Seemit warranty. Sharten laagu." };
+DEF.hinglish = { quote: "Balcony ka quotation", rows: (f) => [{ k: "Cable", v: "SS 316" }, { k: "Motai", v: `${f.product?.cableDiameterMm ?? 2.5} mm` }, { k: "Warranty", v: "Likhit" }], wTitle: "Likhit warranty", wLabels: ["Cable pe"], unit: "saal", fine: "Seemit warranty. Sharten laagu." };
 export function buildDrama(dir, { draft = false } = {}) {
   const d = readJson(path.join(dir, "drama.json"));
   const card = dramaEndCard(dir, d, { pin: true, log: console.log });
@@ -799,12 +807,11 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
       JS.push(`tl.fromTo("#${id}-sh",{scale:0.94,rotation:-1},{scale:1.03,rotation:-3,duration:${dur},ease:"sine.inOut",immediateRender:false},${s0});`);
       rows.forEach((_, q) => JS.push(`tl.fromTo("#${id}-r${q}",{clipPath:"inset(0 100% 0 0)"},{clipPath:"inset(0 0% 0 0)",duration:0.6,ease:"power2.out",immediateRender:false},${at(s0 + 0.7 + q * 0.6)});`));
     } else if (k?.type === "warranty") {
-      const wt = facts.product?.warrantyTerms ?? { cableYears: facts.product?.warrantyYears ?? 7 };
-      const ys = [wt.cableYears, wt.trackHardwareYears, wt.installationYears].filter((y) => y != null), labels = k.labels ?? L.wLabels;
+      const ys = warrantyYears(facts), labels = k.labels ?? L.wLabels;
       const phone = String(facts.company?.phone ?? "").replace(/^\+91\s*/, "");
       bg = `<div class="bg navy"></div><div class="bokeh"></div>`;
       layer = `<div class="wbox" id="${id}-wb"><div class="wt t" id="${id}-wt">${esc(k.title ?? L.wTitle)}</div>${k.sub ? `<div class="ws t" id="${id}-ws">${esc(k.sub)}</div>` : ""}
-<div class="rings">${ys.map((y, q) => `<div class="ring" id="${id}-g${q}"><svg viewBox="0 0 230 230"><circle cx="115" cy="115" r="104" class="rb"/><circle cx="115" cy="115" r="104" class="ra" id="${id}-a${q}"/></svg><em>${y}</em><u>${esc(k.unit ?? L.unit)}</u><s>${esc(labels[q] ?? "")}</s></div>`).join("")}</div>
+<div class="rings${ys.length === 1 ? " one" : ""}">${ys.map((y, q) => `<div class="ring" id="${id}-g${q}"><svg viewBox="0 0 230 230"><circle cx="115" cy="115" r="104" class="rb"/><circle cx="115" cy="115" r="104" class="ra" id="${id}-a${q}"/></svg><em>${y}</em><u>${esc(k.unit ?? L.unit)}</u><s>${esc(labels[q] ?? "")}</s></div>`).join("")}</div>
 <div class="wp t" id="${id}-wp">${esc(phone)}</div><div class="wf t" id="${id}-wf">${esc(k.fine ?? L.fine)}</div></div>`;
       // the title waits for the transition to finish (it showed over the fading quote sheet in the test)
       JS.push(blur(`#${id}-wt`, b.start + 0.1)); if (k.sub) JS.push(blur(`#${id}-ws`, b.start + 0.35));
@@ -964,7 +971,7 @@ ${rows.map((r, q) => `<div class="row" id="${id}-r${q}"><span>${esc(r.k)}</span>
 .qt{text-align:center;font-weight:700;font-size:46px;margin-bottom:40px}.row{display:flex;justify-content:space-between;align-items:baseline;padding:22px 4px;border-bottom:2px solid rgba(42,38,34,.16);font-size:36px}.row span{color:#6f6658}.row b{font-weight:700}
 .qw{text-align:center;margin-top:60px;font-weight:600;font-size:28px;color:#6f6658}
 .wbox{position:absolute;left:60px;right:60px;top:480px;text-align:center;color:#F6F2EA}.wt{font-weight:700;font-size:76px}.ws{font-weight:600;font-size:38px;color:${gold};margin-top:18px}
-.rings{display:flex;justify-content:space-between;margin:80px 10px 0}.ring{position:relative;width:290px;display:flex;flex-direction:column;align-items:center;opacity:0}.ring svg{width:230px;height:230px}
+.rings{display:flex;justify-content:space-between;margin:80px 10px 0}.ring{position:relative;width:290px;display:flex;flex-direction:column;align-items:center;opacity:0}.ring svg{width:230px;height:230px}.rings.one{justify-content:center}.rings.one .ring{width:440px}.rings.one .ring svg{width:340px;height:340px}.rings.one .ring em{top:66px;font-size:190px}.rings.one .ring u{font-size:42px}.rings.one .ring s{font-size:38px}
 .rb{fill:none;stroke:rgba(233,196,106,.22);stroke-width:3}.ra{fill:none;stroke:${gold};stroke-width:4;stroke-dasharray:654;stroke-dashoffset:654;transform:rotate(-90deg);transform-origin:115px 115px}
 .ring em{position:absolute;top:44px;left:0;right:0;font-family:'D Serif',serif;font-style:normal;font-size:130px;line-height:1}.ring u{text-decoration:none;font-weight:700;font-size:34px;color:${gold};margin-top:26px}.ring s{text-decoration:none;font-weight:700;font-size:30px;margin-top:22px}
 .wp{font-weight:700;font-size:56px;color:${gold};margin-top:80px;opacity:0}.wf{font-size:28px;color:rgba(246,242,234,.6);margin-top:16px;opacity:0}

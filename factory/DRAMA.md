@@ -105,7 +105,7 @@ Voices (ElevenLabs, our account; the cast names a voice id per role): men: Ravi 
 - **`gap`**: evenly spaced cables, a gold measure appears in every gap left to right, a glow runs across: "equal gap".
 - **`quote`**: the written quotation on a desk in window light; rows write in (cable SS 316, thickness 2.5 mm,
   warranty written; or your own `rows`, facts only).
-- **`warranty`**: navy card, three gold rings draw themselves around 7 / 3 / 1 (always from facts.json: the AI never
+- **`warranty`**: navy card, one gold ring draws itself around the cable's 7 years (always from facts.json: the AI never
   writes the years), labels, the phone, "limited warranty, conditions apply".
 - **`polaroid`**: the picture shrinks into a tilted polaroid on a beige table with a handwritten line ("નિરાંત, મારા
   તરફથી."): a memory, a gift.
@@ -203,7 +203,7 @@ mother's serious question), `"music": "swell"` lifts it (the payoff, the end car
   (2–3 % molybdenum, written as words).
 - "પચીસ વર્ષ પછી પણ…" (25 years later, the same tune): reads as a lifespan promise; the website promises none.
 - "Made in India": not on the website.
-- Load numbers, "100 %", "child-proof", any warranty other than 7 / 3 / 1 years, the banned words of facts.json.
+- Load numbers, "100 %", "child-proof", any warranty other than 7 years on the cable (no track, hardware or installation warranty: owner, 18 Dec 2026), the banned words of facts.json.
 - "Extra safety for children" is said carefully: a family feels at peace; never a promise that a child is safe.
 
 ## Making one (every step is a command; any AI)

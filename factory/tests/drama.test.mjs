@@ -13,7 +13,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 const EXAMPLE = JSON.parse(fs.readFileSync(path.join(ROOT, "factory", "drama", "example.drama.json"), "utf8"));
 const FACTS = {
   company: { name: "Top Grills", phone: "+91 74879 70605", website: "topgrills.in", instagram: "@topgrillsindia" },
-  product: { warrantyTerms: { cableYears: 7, trackHardwareYears: 3, installationYears: 1 } },
+  product: { warrantyTerms: { cableYears: 7 } },
   bannedWords: ["guaranteed for life"],
 };
 const results = [];
@@ -45,6 +45,7 @@ refuses("refuses a lifespan ('25 years later')", withLine("પચીસ વર�
 refuses("refuses Made in India", withLine("Made in India"), /Made in India/);
 refuses("refuses a load number", withLine("430 kgf ની તાકાત"), /load/);
 refuses("refuses a 10-year warranty", withLine("10 વર્ષની વૉરંટી"), /10-year warranty/);
+refuses("refuses a 3-year track warranty", withLine("ટ્રેક પર 3 વર્ષની વૉરંટી"), /3-year warranty/);
 refuses("refuses a banned word", withLine("guaranteed for life"), /banned/);
 ok("allows 2–3 % molybdenum", !check(withLine("2–3 % મોલિબ્ડેનમ")).errors.some((e) => /percentage/.test(e)));
 
@@ -102,7 +103,7 @@ ok("allows 2–3 % molybdenum", !check(withLine("2–3 % મોલિબ્ડ�
     ok("registers the GSAP timeline for HyperFrames", /__timelines/.test(html));
     ok("has one clip per beat and the end card", (html.match(/class="clip beat/g) ?? []).length === plan.beats.length + (plan.end ? 1 : 0), `${(html.match(/class="clip beat/g) ?? []).length}`);
     ok("draws the printed cable", html.includes("TopGrills 2.5 MM SS Wire 316"));
-    ok("warranty years come from facts (7 / 3 / 1)", /<em>7<\/em>[\s\S]*<em>3<\/em>[\s\S]*<em>1<\/em>/.test(html));
+    ok("the warranty card shows only the cable's 7 years (no track / installation years: owner, 18 Dec 2026)", /<em>7<\/em>/.test(html) && !/<em>3<\/em>|<em>1<\/em>/.test(html) && /rings one/.test(html));
     ok("two-tier captions", /class="ca[ "]/.test(html) && /class="cb[ "]/.test(html));
   } catch (e) {
     if (/gsap is missing/.test(e.message)) console.log("SKIP  the page build: engines/hyperframes is not installed here (run with FACTORY_ROOT=<the factory folder>)");
