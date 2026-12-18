@@ -101,7 +101,7 @@ export function chatBeats(dir, jsonName, durs, { log = console.log, prepare = nu
     const own = (spec.messages ?? []).map((m) => ({ ...m }));
     spec.messages = [...before.map((m, k) => ({ ...m, at: -2 + k * 0.001, type: false })), ...own];
     history.set(title, [...before, ...own.map(({ at, line, ...m }) => m)]);
-    if (spec.autoCamera) { spec.camera = liveCamera(own, spec.dur); delete spec.autoCamera; }
+    if (spec.autoCamera) { spec.camera = liveCamera(own, spec.dur); spec.cameraEase ??= "sine"; spec.sway ??= { x: 22, period: 2.7 }; delete spec.autoCamera; }
     const { clip, sound } = renderChatClip(dir, `b${String(i + 1).padStart(2, "0")}-chat`, spec, { log });
     if (b.clip !== clip || b.chatSound !== sound) { b.clip = clip; b.chatSound = sound; changed++; }
   });

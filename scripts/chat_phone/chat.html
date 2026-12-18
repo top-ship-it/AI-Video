@@ -206,7 +206,7 @@ function build() {
   function cam(t) {
     if (t <= cams[0].t) return cams[0];
     for (let i = 1; i < cams.length; i++) if (t < cams[i].t) {
-      const a = cams[i - 1], b = cams[i], k = easeInOut((t - a.t) / (b.t - a.t));
+      const a = cams[i - 1], b = cams[i], u = (t - a.t) / (b.t - a.t), k = S.cameraEase === "sine" ? .5 - .5 * Math.cos(Math.PI * clamp01(u)) : easeInOut(u);
       return { scale: lerp(a.scale, b.scale, k), x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) };
     }
     return cams[cams.length - 1];
@@ -224,7 +224,9 @@ function build() {
 
   // ---- one frame ----
   window.renderAt = (t) => {
-    const c = cam(t);
+    const c = { ...cam(t) };
+    // sway: a slow float on top of the keys ({ x, y, period } in stage px / s), out of step with them, so a living shot never stops
+    if (S.sway) { const w = 2 * Math.PI * t / (S.sway.period || 3); c.x += (S.sway.x || 0) * Math.sin(w); c.y += (S.sway.y || 0) * Math.sin(w * .5); }
     const s = baseScale * c.scale;
     const ph = $("#phone");
     ph.style.transform = `translate(${W / 2 - 213 + c.x}px, ${H / 2 - 449 + c.y}px) scale(${s})`;
