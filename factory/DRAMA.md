@@ -8,6 +8,12 @@ listens to them, draws the motion graphics and mixes the sound the same way ever
 What each reel does, measured frame by frame and line by line: `factory/drama/LEARNED.md` (boards in
 `factory/drama/references/`, numbers in `factory/drama/style.json`). Test: `node factory/tests/drama.test.mjs`.
 
+**Every new reel is a drama** (owner, 18 Dec 2026, sending the five drama references and the two Astra film reels
+of FILM.md again: "this type of reels i want my reel factory to create with any AI choosen"; asked how, "Drama
+every time"). The nightly plan's `new-reel` task is `drama-new` (it picks the next topic: a buyer topic after a story
+reel, in season, unused) followed by every drama step below, for whichever AI runs the factory; a drama still being
+made holds the next new reel back. Clip reels are made only from clips the owner uploads or asks for.
+
 ## The formula (all five reels follow it)
 1. **A character speaks, in the first person.** A wife, a brother and sister, a father, a homeowner: never a brand
    narrator explaining. 1–3 characters; a different, deeper voice says only the brand tag at the end.

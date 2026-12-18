@@ -2704,6 +2704,8 @@ async function cmdQueue() {
 }
 
 // ------------------------------------------------------------------ nightly plan
+/** Every step of a drama reel, for whichever AI runs the factory (factory/DRAMA.md). */
+const dramaHow = (id) => `read factory/DRAMA.md (and factory/drama/LEARNED.md: what the owner's reference reels do) → write or fix factory/reels/${id}/drama.json + script.md → node factory/run.mjs drama check ${id} → drama draw ${id} (beats with a prompt; look at every picture) → drama clips ${id} (the chosen AI turns each picture into a moving shot; a refused one stays a living picture) → drama voice ${id} (read the acting notes and any line not heard as written; fix and run again) → drama stills ${id} (look at every still and stills/draft.mp4: faces never covered) → drama render ${id}`;
 /** New reels are only made in the main run (runTime ± 1 h) once `frequency` days have passed: the date of that run. */
 function nextMainRun(a, freqDays, state) {
   const [h, m] = String(a.runTime ?? "01:00").split(":").map(Number);
@@ -2758,11 +2760,12 @@ async function cmdPlan() {
       if (scores.length && Math.min(...scores) < sc.target) T.push({ do: "improve-score", reel: r.id, score: Math.min(...scores), verdict: r.creedom?.verdict ?? r.scorecard?.verdict ?? "",
         how: `read factory/reels/${r.id}/scorecard.json (and creedom.json) → fix script.md / spec.json for every action item → node factory/run.mjs improve ${r.id} → continue ${r.id} --pause-after-stills → review stills → continue ${r.id}` });
     } }
-  for (const id of by("failed", "invalid")) T.push({ do: "repair-reel", reel: id, error: reels.find((r) => r.id === id)?.error ?? reels.find((r) => r.id === id)?.problems?.[0] ?? "" });
+  for (const id of by("failed", "invalid")) { const r = reels.find((x) => x.id === id), error = r?.error ?? r?.problems?.[0] ?? "";
+    T.push(r?.kind === "drama" ? { do: "repair-drama", reel: id, error, how: `fix what "${error.slice(0, 120)}" asks (factory/DRAMA.md: drama.json, or delete that beat's picture / clip and draw it again), then ${dramaHow(id)}` } : { do: "repair-reel", reel: id, error }); }
   for (const j of jobs.filter((j) => j.type === "style-clone" && (!j.status || j.status === "queued"))) T.push({ do: "analyse-style", style: j.style, how: "node factory/run.mjs queue" });
   for (const st of styles.filter((x) => x.status === "needs-claude")) T.push({ do: "write-style-pack", style: st.id });
   for (const id of by("needs-script")) T.push({ do: "write-script", reel: id });
-  for (const id of by("needs-drama", "drama-checked", "drama-voiced")) T.push({ do: "drama-reel", reel: id, how: `read factory/DRAMA.md → write or fix factory/reels/${id}/drama.json + script.md → node factory/run.mjs drama check ${id} → drama draw ${id} (beats with a prompt) → drama voice ${id} (read the acting notes and any line not heard as written; fix and run again) → drama stills ${id} (look at every still: faces never covered) → drama render ${id}` });
+  for (const id of by("needs-drama", "drama-checked", "drama-voiced")) T.push({ do: "drama-reel", reel: id, how: dramaHow(id) });
   // topic research (last30days): queued from the dashboard, or every research.everyDays days in the main run
   const rc = researchCfg(), rlog = researchLog(), lastR = Math.max(0, ...rlog.runs.map((r) => Date.parse(r.at) || 0));
   const openR = fs.existsSync(F("research")) ? fs.readdirSync(F("research")).filter((d) => readJson(F("research", d, "request.json"), {}).status === "needs-claude") : [];
@@ -2770,7 +2773,8 @@ async function cmdPlan() {
   const queuedResearch = jobs.find((j) => j.type === "research" && (!j.status || j.status === "queued"));
   if (!openR.length && queuedResearch) T.push({ do: "research-topics", job: queuedResearch.file, how: "node factory/run.mjs queue → reel-factory skill section 8" });
   const queuedReel = jobs.find((j) => j.type === "reel" && (!j.status || j.status === "queued"));
-  const pending = by("needs-script", "needs-voice").length + T.filter((t) => t.do === "write-script").length;
+  // a drama still being made counts too: one new reel at a time (owner, 18 Dec 2026: every new reel is a drama)
+  const pending = by("needs-script", "needs-voice", "needs-drama", "drama-checked", "drama-voiced").length + T.filter((t) => t.do === "write-script").length;
   // new reels only in the main (night) run: within 1 h of automation.runTime, or when forced
   const [rh, rm] = String(a.runTime ?? "01:00").split(":").map(Number), d0 = new Date(), mins = d0.getHours() * 60 + d0.getMinutes(), runMins = rh * 60 + (rm || 0);
   // the main run makes new reels; if it was missed (laptop asleep / off) the next run makes up for it once the reel
@@ -2781,7 +2785,9 @@ async function cmdPlan() {
   out.mainRun = mainRun;
   if (!openR.length && !queuedResearch && rc.enabled && mainRun && (Date.now() - lastR) / 864e5 >= rc.everyDays) T.push({ do: "research-topics", how: "node factory/run.mjs research → reel-factory skill section 8" });
   if (queuedReel && !pending) T.push({ do: "new-reel-from-queue", job: queuedReel.file, how: "node factory/run.mjs queue → write script + spec → continue (stops at needs-voice)" });
-  else if (!pending && mainRun && daysSince >= freqDays - 0.25) T.push({ do: "new-reel", how: "a clip reel, never a drawn template reel (owner, 14 Dec 2026): flow-plan (ask before spending Flow credits) or clips-new with Astra pictures animated by code" });
+  // every new reel is a drama like the owner's seven reference reels (owner, 18 Dec 2026: "Drama every time"):
+  // an acted story with an everyday object as the metaphor, made by whichever AI runs the factory (factory/DRAMA.md)
+  else if (!pending && mainRun && daysSince >= freqDays - 0.25) T.push({ do: "new-reel", kind: "drama", how: `node factory/run.mjs drama-new (picks the next topic: buyer first, in season; --topic <id> to choose) → then, with the reel id it prints: ${dramaHow("<id>")}` });
   if (s.voice?.mode === "api") { const el = await elevenCredits(); out.elevenCreditsLeft = el?.left ?? null; }
   if (!T.length) out.note = pending ? `Waiting for you: record the voice for ${by("needs-voice").join(", ") || "the reel being written"}.` : `Nothing due. The next new reel is made at the ${a.runTime ?? "01:00"} run on ${nextMainRun(a, freqDays, state)}.`;
   return out;
@@ -3004,9 +3010,22 @@ function cmdResearchAdd(folder) {
 
 // ------------------------------------------------------------------ drama reels (factory/DRAMA.md)
 /** A new drama reel: drama-new --topic <id> [--title "..."] → factory/reels/<date>-drama-<topic>/ waiting for drama.json. */
+/**
+ * The next topic for a drama (owner, 18 Dec 2026: every new reel is a drama): an unused topic in season, following
+ * the topic mix (a buyer topic after a story / child reel: variety.mjs nextGroupRule). A drama acts its own voices,
+ * so a topic needs no recording; one with a recording is still fine (its angle is the story's starting point).
+ */
+function pickDramaTopic() {
+  const topics = readJson(F("topics", "topics.json"), { topics: [] }).topics;
+  const used = new Set(fs.readdirSync(F("reels")).flatMap((d) => [readJson(path.join(reelDir(d), "recipe.json"), {}).topic, readJson(path.join(reelDir(d), "meta.json"), {}).topic, readJson(path.join(reelDir(d), "meta.json"), {}).request?.topic]).filter(Boolean));
+  const cands = topics.filter((t) => inSeason(t) && t.status !== "off" && t.status !== "used" && !used.has(t.id));
+  const must = nextGroupRule(recentGroups(topics));
+  return (must && cands.find((t) => topicGroup(t) === must)) || cands[0] || null;
+}
 function cmdDramaNew() {
-  const topic = opt("topic"), title = opt("title") ?? readJson(F("topics", "topics.json"), { topics: [] }).topics.find((t) => t.id === topic)?.title ?? topic;
-  if (!topic && !title) throw new Error("usage: drama-new --topic <topic id> [--title \"...\"]");
+  const picked = !opt("topic") && !opt("title") ? pickDramaTopic() : null;
+  const topic = opt("topic") ?? picked?.id, title = opt("title") ?? readJson(F("topics", "topics.json"), { topics: [] }).topics.find((t) => t.id === topic)?.title ?? topic;
+  if (!topic && !title) throw new Error("no unused topic in season left: drama-new --topic <topic id> [--title \"...\"] (or add topics: research)");
   let rid = `${today()}-drama-${slug(topic ?? title)}`; for (let k = 2; fs.existsSync(reelDir(rid)); k++) rid = `${today()}-drama-${slug(topic ?? title)}-${k}`;
   fs.mkdirSync(path.join(reelDir(rid), "pictures"), { recursive: true });
   writeJson(path.join(reelDir(rid), "meta.json"), { id: rid, kind: "drama", topic: topic ?? null, title, createdAt: now(), stage: "drama",

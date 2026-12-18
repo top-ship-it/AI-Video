@@ -28,8 +28,11 @@ Everything lives in `D:\AI Video\factory` (overview: `factory/README.md`). The r
      `node factory/run.mjs continue <id>` in the background (final render) and wait for it.
    - The plan also repairs crash leftovers by itself (`recovered`: reels whose render was interrupted are back to
      "stills ready" and show up as `review-stills-and-render`).
-   - `write-script`: step 2 for that reel. `new-reel` / `new-reel-from-queue`: step 1 (`new` or `queue`) then step 2,
-     then `continue <id>` (it stops at needs-voice when the voice is recorded on the website).
+   - `write-script`: step 2 for that reel. `new-reel-from-queue`: step 1 (`queue`) then step 2, then `continue <id>`
+     (it stops at needs-voice when the voice is recorded on the website).
+   - `new-reel` (kind `drama`): **every new reel is a drama** like the owner's reference reels (owner, 18 Dec 2026:
+     "Drama every time"): `node factory/run.mjs drama-new` (it picks the topic), then the drama steps in the task's
+     `how` (section "Drama reels" below). `drama-reel` / `repair-drama`: the same steps for a drama already started.
    Renders take 50–150 min: run `continue` in the background and wait for it (don't poll in a loop; use a Monitor
    until-loop on the reel's run.log for "Ready for review" / "failed"). Never start two renders at once.
 3. Always finish by writing `factory/runs/reports/<YYYY-MM-DD>.md`: what you did, what's ready for review, what waits
@@ -44,8 +47,9 @@ node factory/run.mjs queue             # takes the next queued job and prints JS
 ```
 - `status: "needs-script"` + `reel` → a new reel was created; go to step 2.
 - `type: "fix"` → the user asked for changes (note in the JSON / meta.json statusHistory); go to step 5.
-- `status: "empty"` and you were asked for a daily reel → a **clip reel**: `flow-plan` (Flow; ask before spending
-  credits) or `clips-new` with ChatGPT Astra pictures animated by code. **No drawn template reels** (owner, 14 Dec 2026):
+- `status: "empty"` and you were asked for a daily reel → a **drama reel** (owner, 18 Dec 2026: every new reel is a
+  drama): `drama-new`, then the drama steps. Clip reels (`flow-plan`, `clips-new`) only when the owner uploads clips or
+  asks for one. **No drawn template reels** (owner, 14 Dec 2026):
   `new` refuses without `--template`, which is only for a template reel the owner asks for by name.
 - A reel in `needs-voice` waits for the user to record the voice (voice mode "manual-website"): nothing to do.
 
@@ -325,7 +329,8 @@ New topic ideas from what real buyers said online in the last 30 days. The `last
 ## 9. Drama reels (an acted story with feelings in the voices; format in factory/DRAMA.md)
 Learned from the owner's five reference reels (16 Dec 2026; what each does: `factory/drama/LEARNED.md`). Any AI can
 make one: the AI writes `drama.json`, `scripts/drama.mjs` does the rest the same way every time.
-1. `node factory/run.mjs drama-new --topic <id>` → `factory/reels/<date>-drama-<topic>` (status needs-drama).
+1. `node factory/run.mjs drama-new` (picks the next topic: buyer first, in season; `--topic <id>` to choose) →
+   `factory/reels/<date>-drama-<topic>` (status needs-drama). Every new automatic reel is a drama (owner, 18 Dec 2026).
 2. Write `drama.json` + `script.md` (DRAMA.md: a character speaks in the first person, an everyday object carries the
    grill's quality, the hook is a line said to someone, the cable proof read off the printed cable, a callback ending,
    the brand tag in a different deeper voice, then the end card). Start from `factory/drama/example.drama.json`.
@@ -338,7 +343,8 @@ make one: the AI writes `drama.json`, `scripts/drama.mjs` does the rest the same
 4. `drama draw <id>` (beats with a "prompt"), `drama voice <id>`: read `voice/acting.json` notes (flat lines,
    too fast) and `voice/heard.json` (a line not heard as written is re-acted once by itself; if it is still wrong,
    reword it), fix and run again.
-4b. `drama clips <id>`: Astra (Codex, gpt-6.3-astra) turns every picture into a moving clip; look at each one.
+4b. `drama clips <id>`: the AI chosen in the dashboard (on Codex: Astra, gpt-6.3-astra) turns every picture into a
+   moving clip; a refused one stays a living picture; look at each one.
 5. `drama stills <id>`: depth layers run first; open every still and watch stills/draft.mp4. Faces never covered (move a caption with "at": "top" or "mid"); a "behind" word must read whole. Give people beats a `"behind"` word and sunny beats `"fx"` (DRAMA.md, Living pictures).
 6. `drama render <id>` → master.mp4 → exports + post.md, ready for the owner. Test: `node factory/tests/drama.test.mjs`.
 
