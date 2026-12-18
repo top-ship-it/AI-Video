@@ -154,6 +154,15 @@ node factory/run.mjs drama clips <id> --beat=3     # one shot; --redo makes it a
   `dramaClips.timeoutMinutes` (30).
 - Look at every clip (start, middle, end) before the render: faces, hands, cables.
 
+## A phone chat beat (18 Dec 2026, factory/CHAT.md)
+A beat can be a phone chat instead of a picture: `"chat": { "messages": [...], "chat": {...}, "lock": {...} }` (the
+spec in factory/CHAT.md; a file path relative to the reel works too). `render` and `stills` draw it as a clip as long as
+the beat the voice gives it (`clips/bNN-chat-<hash>.mp4`, redrawn only when the chat changes; `node scripts/drama.mjs
+chats <dir>` does it alone). The chat is not graded or vignetted (it is a phone screen), the caption moves to the top
+(the composer is at the bottom), and its own sounds (a click per letter typed, the send, the pop, the ding) go into the
+mix from the moment the clip plays. No `"behind"` word on a chat beat. Use it where a message IS the story: the
+neighbour texting the question, the family group, the site-visit booking. Facts as everywhere: facts.json only.
+
 ## The sound
 A piano / strings score under the voice (`"music"`, else the least-used track of the `cinematic` family, music pack 4),
 ducked under every line (sidechain) and up in the gaps; `"music": "drop"` on a beat takes it to almost nothing (the

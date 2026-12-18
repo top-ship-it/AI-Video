@@ -30,6 +30,11 @@ The spec (`factory/chat/sample-family.json` is a full example):
   sides of the phone in a 1080-wide frame (your gold bubbles sit at the right edge); `y` about -190 puts the
   composer near the bottom. The empty top of the frame is where the reel's hook or caption goes.
 
+**In a drama or film reel** a beat takes `"chat": { ...this spec... }` instead of a picture (see DRAMA.md / FILM.md):
+`render` and `stills` make the clip as long as the beat (`scripts/chat_shot.mjs`: Top Grills defaults, a slow camera on
+the bottom of the chat when none is given, redrawn only when the chat changes), keep it sharp and ungraded, and lay its
+sounds into the reel's mix. Message times are seconds from the start of the beat.
+
 Use it as **one shot inside a clip, film or drama reel** (a family chat, a customer asking the price, the site-visit
 booking), never as a whole reel on its own: template-only reels are retired (owner, 14 Dec 2026). Only facts from
 `brand/facts.json` go into the chat text, like everywhere else.
