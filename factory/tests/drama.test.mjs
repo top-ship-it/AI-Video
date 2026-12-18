@@ -7,13 +7,13 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { validateDrama, dramaPlan, dramaLines, heardLines, buildDrama, actingReport, DRAMA_BLOCKS, flatBand, dramaMotion, clipProblem, clipBrief, lookStats, gradeFor, gradeMedia, dramaLook, DRAMA_LOOK, loudnessRange, pickMusic, printOk, CABLE_PRINT, cableAxis } from "../../scripts/drama.mjs";
+import { filmSegment, validateDrama, dramaPlan, dramaLines, heardLines, buildDrama, actingReport, DRAMA_BLOCKS, flatBand, dramaMotion, clipProblem, clipBrief, lookStats, gradeFor, gradeMedia, dramaLook, DRAMA_LOOK, loudnessRange, pickMusic, printOk, CABLE_PRINT, cableAxis } from "../../scripts/drama.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const EXAMPLE = JSON.parse(fs.readFileSync(path.join(ROOT, "factory", "drama", "example.drama.json"), "utf8"));
 const FACTS = {
   company: { name: "Top Grills", phone: "+91 74879 70605", website: "topgrills.in", instagram: "@topgrillsindia" },
-  product: { warrantyTerms: { cableYears: 7, trackHardwareYears: 3, installationYears: 1 } },
+  product: { warrantyTerms: { cableYears: 7 } },
   bannedWords: ["guaranteed for life"],
 };
 const results = [];
@@ -45,6 +45,7 @@ refuses("refuses a lifespan ('25 years later')", withLine("પચીસ વર�
 refuses("refuses Made in India", withLine("Made in India"), /Made in India/);
 refuses("refuses a load number", withLine("430 kgf ની તાકાત"), /load/);
 refuses("refuses a 10-year warranty", withLine("10 વર્ષની વૉરંટી"), /10-year warranty/);
+refuses("refuses a 3-year track warranty", withLine("ટ્રેક પર 3 વર્ષની વૉરંટી"), /3-year warranty/);
 refuses("refuses a banned word", withLine("guaranteed for life"), /banned/);
 ok("allows 2–3 % molybdenum", !check(withLine("2–3 % મોલિબ્ડેનમ")).errors.some((e) => /percentage/.test(e)));
 
@@ -102,7 +103,7 @@ ok("allows 2–3 % molybdenum", !check(withLine("2–3 % મોલિબ્ડ�
     ok("registers the GSAP timeline for HyperFrames", /__timelines/.test(html));
     ok("has one clip per beat and the end card", (html.match(/class="clip beat/g) ?? []).length === plan.beats.length + (plan.end ? 1 : 0), `${(html.match(/class="clip beat/g) ?? []).length}`);
     ok("draws the printed cable", html.includes("TopGrills 2.5 MM SS Wire 316"));
-    ok("warranty years come from facts (7 / 3 / 1)", /<em>7<\/em>[\s\S]*<em>3<\/em>[\s\S]*<em>1<\/em>/.test(html));
+    ok("the warranty card shows only the cable's 7 years (no track / installation years: owner, 18 Dec 2026)", /<em>7<\/em>/.test(html) && !/<em>3<\/em>|<em>1<\/em>/.test(html) && /rings one/.test(html));
     ok("two-tier captions", /class="ca[ "]/.test(html) && /class="cb[ "]/.test(html));
   } catch (e) {
     if (/gsap is missing/.test(e.message)) console.log("SKIP  the page build: engines/hyperframes is not installed here (run with FACTORY_ROOT=<the factory folder>)");
@@ -254,6 +255,20 @@ ok("the clip brief keeps the letters still", /never re-draw, warp, blur or anima
   const score = lib.filter((t) => t.family === "cinematic").map((t) => path.basename(t.file));
   if (!score.length) console.log("SKIP  the drama score: no cinematic tracks in this library (node scripts/import_mixkit_music4.mjs)");
   else { const m = await pickMusic(os.tmpdir(), {}); ok("a drama with no music set gets a cinematic piano / strings track", m && score.includes(path.basename(m)), String(m)); }
+}
+
+// a film beat: the owner-approved Blender assembly (factory/house/films.json), dusk cut only, inside the film
+{
+  const film = (k, extra) => { const d = structuredClone(EXAMPLE); const b = d.beats[k]; for (const x of ["picture", "prompt", "clip", "chat", "block", "grill", "move"]) delete b[x]; Object.assign(b, extra); return d; };
+  const fv = check(film(2, { film: "grill-assembly-dusk", in: 5.6 }));
+  ok("a dusk film beat passes", !fv.errors.some((e) => /beat 3/.test(e)), JSON.stringify(fv.errors));
+  refuses("the sunlit film is refused in a drama (graded down, the cables went black)", film(2, { film: "grill-assembly", in: 5.6 }), /lit for clip reels/);
+  refuses("an unknown film is refused", film(2, { film: "grill-nope" }), /no house film/);
+  refuses("a film beat may not start past its end", film(2, { film: "grill-assembly-dusk", in: 12.9 }), /"in" 12\.9/);
+  refuses("a film beat may not run past the film's end", film(2, { film: "grill-assembly-dusk", in: 11.5 }), /past the film's end/);
+  refuses("a film beat carries no picture of its own", film(2, { film: "grill-assembly-dusk", in: 2.7, picture: "pictures/b03.png" }), /film beat shows the film/);
+  const P = dramaPlan(film(2, { film: "grill-assembly-dusk", in: 5.6 })), b = P.beats[2], seg = filmSegment("/tmp/r", P, b);
+  ok("a film beat's stretch covers the beat and both transitions", seg.len >= b.dur && seg.rel.startsWith("clips/film-grill-assembly-dusk-5.60-"), JSON.stringify(seg));
 }
 
 const failed = results.filter((r) => !r).length;

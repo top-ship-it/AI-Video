@@ -17,7 +17,8 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CWD = process.cwd(); // the factory folder (audio/ and the sound library are resolved from here)
-const at = (p) => (fs.existsSync(path.join(CWD, p)) ? path.join(CWD, p) : path.join(ROOT, p));
+// the registry and the Blender scripts come with this script; sounds and made films may live only in the factory folder
+const at = (p) => (fs.existsSync(path.join(ROOT, p)) ? path.join(ROOT, p) : path.join(CWD, p));
 const readJson = (p, d) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return d; } };
 
 export function films() { return readJson(at("factory/house/films.json"), { films: [] }).films; }
@@ -41,7 +42,7 @@ export function make(id, { force = false, samples = 16, log = console.log } = {}
   const have = fs.existsSync(frames) ? fs.readdirSync(frames).filter((x) => /^\d{4}\.png$/.test(x)).length : 0;
   if (force || !cues || have < cues.frames) {
     log(`${id}: rendering in Blender (about 10 min on this PC)…`);
-    const r = spawnSync(blender(), ["-b", "--factory-startup", "-P", at(f.script), "--", "--final", "--samples", String(samples)], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
+    const r = spawnSync(blender(), ["-b", "--factory-startup", "-P", at(f.script), "--", "--final", "--samples", String(samples)], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...(f.env ?? {}) } });
     if (r.status !== 0) throw new Error(`Blender failed: ${(r.stderr || r.stdout || "").trim().split("\n").slice(-3).join(" | ")}`);
   } else log(`${id}: ${have} frames already rendered, kept`);
   return sound(id, { log });

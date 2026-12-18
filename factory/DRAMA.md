@@ -105,7 +105,7 @@ Voices (ElevenLabs, our account; the cast names a voice id per role): men: Ravi 
 - **`gap`**: evenly spaced cables, a gold measure appears in every gap left to right, a glow runs across: "equal gap".
 - **`quote`**: the written quotation on a desk in window light; rows write in (cable SS 316, thickness 2.5 mm,
   warranty written; or your own `rows`, facts only).
-- **`warranty`**: navy card, three gold rings draw themselves around 7 / 3 / 1 (always from facts.json: the AI never
+- **`warranty`**: navy card, one gold ring draws itself around the cable's 7 years (always from facts.json: the AI never
   writes the years), labels, the phone, "limited warranty, conditions apply".
 - **`polaroid`**: the picture shrinks into a tilted polaroid on a beige table with a handwritten line ("નિરાંત, મારા
   તરફથી."): a memory, a gift.
@@ -173,6 +173,23 @@ chats <dir>` does it alone). The chat is not graded or vignetted (it is a phone 
 mix from the moment the clip plays. No `"behind"` word on a chat beat. Use it where a message IS the story: the
 neighbour texting the question, the family group, the site-visit booking. Facts as everywhere: facts.json only.
 
+## The grill going together: a film beat (18 Dec 2026, factory/house/films.json)
+A beat can show the owner-approved Blender close-up of the grill being assembled instead of a picture:
+`"film": "grill-assembly-dusk", "in": 5.6`. `"in"` is where in the 13.3 s film the beat starts. Its moments:
+- 0–2.6: the top track rises to the ceiling and the screws drive in.
+- 2.63–5.5: the cables drop one by one to the ledge.
+- 5.53–8.17: macro up the printed cable "TopGrills 2.5 MM SS Wire 316", then a pluck that rings taut.
+- 8.2–10.17: the cross cable zips across and the T-clips close.
+- 10.2–13.33: pull back to the finished grill.
+
+`render` and `stills` cut the beat's own stretch (as long as the voice gives the beat) into `clips/film-…mp4`. It is
+graded on its own frames like any clip, and the film's foley (drill, ticks, a steel twang, clicks) plays under the voice
+at `"filmSound"` (default 0.6, 0 = off). `node scripts/drama.mjs films <dir>` does the cutting alone. A drama takes the
+dusk film only: the sunlit `grill-assembly` graded down to the dramas' light turned the light-grey cables black, so the
+check refuses it. The beat must not run past the film's end, and it carries no picture, prompt, clip, chat or block. A
+`"behind"` word shows as the title (a film has no cut-out layer). Use it where the story says "this is how it goes in"
+or "just a 2.5 mm wire": the pluck at about 7.1 s lands on that line.
+
 ## The sound
 A piano / strings score under the voice (`"music"`, else the least-used track of the `cinematic` family, music pack 4),
 ducked under every line (sidechain) and up in the gaps; `"music": "drop"` on a beat takes it to almost nothing (the
@@ -186,7 +203,7 @@ mother's serious question), `"music": "swell"` lifts it (the payoff, the end car
   (2–3 % molybdenum, written as words).
 - "પચીસ વર્ષ પછી પણ…" (25 years later, the same tune): reads as a lifespan promise; the website promises none.
 - "Made in India": not on the website.
-- Load numbers, "100 %", "child-proof", any warranty other than 7 / 3 / 1 years, the banned words of facts.json.
+- Load numbers, "100 %", "child-proof", any warranty other than 7 years on the cable (no track, hardware or installation warranty: owner, 18 Dec 2026), the banned words of facts.json.
 - "Extra safety for children" is said carefully: a family feels at peace; never a promise that a child is safe.
 
 ## Making one (every step is a command; any AI)
@@ -220,7 +237,7 @@ modern homes, never looking into the lens (premium-cast rules).
   "model": "eleven_v3", "stability": "creative",   // creative = most feeling (the references); natural = steadier
   "bug": "logo", "music": "audio/…mp3",            // optional
   "beats": [                                        // 6–14 beats; a beat lasts its lines + pauses + "hold" (0.8 s)
-    { "picture": "pictures/b01.png" | "clip": "clips/x.mp4" | "bg": "navy|cream|carbon|desk|beige", "prompt": "…",
+    { "picture": "pictures/b01.png" | "clip": "clips/x.mp4" | "film": "grill-assembly-dusk" (+ "in": 5.6) | "bg": "navy|cream|carbon|desk|beige", "prompt": "…",
       "move": "in|out|left|right|up|down|still", "transition": "focus|zoom|cables|fade|flash|white|cut",
       "say": [ { "who": "papa", "line": "[worried, calling out] બેટા... ગાડી ત્યાં નહીં!" },
                { "who": "mummy", "line": "[gently] …", "pause": 0.5 } ],          // pause = silence before the line
