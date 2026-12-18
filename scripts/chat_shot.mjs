@@ -23,7 +23,11 @@ export function chatSpec(dir, chat, dur) {
   const own = typeof chat === "string" ? JSON.parse(fs.readFileSync(path.resolve(dir, chat), "utf8")) : { ...chat };
   const spec = { ...CHAT_DEFAULTS, ...own, brand: { ...CHAT_DEFAULTS.brand, ...(own.brand ?? {}) } };
   spec.dur = Math.max(+own.dur || 0, +dur || 0);
-  if (!spec.camera?.length) spec.camera = [{ t: 0, scale: 1.2, y: -190 }, { t: spec.dur, scale: 1.25, y: -225 }];
+  if (!spec.camera?.length) {
+    spec.camera = [{ t: 0, scale: 1.2, y: -190 }, { t: spec.dur, scale: 1.25, y: -225 }];
+    /* this camera shows the phone from about 320 px down in the frame's top third, where the caption sits: messages scroll out below it */
+    if (spec.viewTop == null) spec.viewTop = 330;
+  }
   return spec;
 }
 

@@ -188,7 +188,14 @@ function build() {
       m.typeFrom = m.at - .07 - dur; m.per = dur / Math.max(1, m.letters.length);
     }
   }
-  const viewH = 874 - 124 - 96;
+  // viewTop (phone px from the screen top, default 124 = under the header): older messages scroll out of view there,
+  // fading softly, so a caption laid over the top of the shot never sits on a bubble
+  const viewTop = S.viewTop || 124;
+  if (S.viewTop) {
+    const v = $(".view"); v.style.top = viewTop + "px";
+    v.style.webkitMaskImage = v.style.maskImage = "linear-gradient(to bottom, transparent 0, #000 34px)";
+  }
+  const viewH = 874 - viewTop - 96;
   // the newest bubble always sits just above the composer (a short chat hugs the bottom, like the chat apps do)
   msgs.forEach((m) => { m.level = m.bottom + 14 - viewH; });
   const firstLevel = msgs.length ? msgs[0].level : 0;

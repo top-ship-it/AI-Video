@@ -29,10 +29,12 @@ The spec (`factory/chat/sample-family.json` is a full example):
 - `camera`: keys `{ t, scale, x, y }`, eased in and out between keys. Scale 1.2 is the largest that still shows both
   sides of the phone in a 1080-wide frame (your gold bubbles sit at the right edge); `y` about -190 puts the
   composer near the bottom. The empty top of the frame is where the reel's hook or caption goes.
+- `viewTop`: phone pixels from the top of the screen where messages scroll out of view, fading softly (default 124,
+  under the chat header). With the -190 camera, 330 keeps every bubble below a caption in the frame's top third.
 
 **In a drama or film reel** a beat takes `"chat": { ...this spec... }` instead of a picture (see DRAMA.md / FILM.md):
 `render` and `stills` make the clip as long as the beat (`scripts/chat_shot.mjs`: Top Grills defaults, a slow camera on
-the bottom of the chat when none is given, redrawn only when the chat changes), keep it sharp and ungraded, and lay its
+the bottom of the chat and `viewTop` 330 when no camera is given, redrawn only when the chat changes), keep it sharp and ungraded, and lay its
 sounds into the reel's mix. Message times are seconds from the start of the beat.
 
 Use it as **one shot inside a clip, film or drama reel** (a family chat, a customer asking the price, the site-visit
